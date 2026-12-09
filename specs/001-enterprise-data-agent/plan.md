@@ -1,0 +1,63 @@
+# Plan d’implémentation : Enterprise Data Intelligence Agent
+
+**Branche Spec Kit** : 001-enterprise-data-agent | **Date** : 2026-12-09 | **Spécification** : spec.md  
+**Entrée** : specs/001-enterprise-data-agent/spec.md
+
+## Résumé
+
+Construire progressivement un agent générique d’analyse de données, en validant d’abord sur Olist un parcours de comparaison de revenus dans PostgreSQL. L’agent devra produire des calculs reproductibles, expliciter leur définition et leurs limites, puis décomposer les variations par catégorie et État. Le périmètre s’appuie sur le pipeline de données existant et ne suppose pas encore de RAG, MCP ni de conception multi-agent.
+
+## Contexte technique
+
+**Langage/version** : Python; version cible à fixer lors du prototype.  
+**Dépendances principales** : psycopg 3 existe déjà pour l’ingestion; LangGraph est envisagé pour l’orchestration et Streamlit pour l’interface, à confirmer avant implémentation.  
+**Stockage** : PostgreSQL, avec schémas staging et olist présents dans src/schema.sql.  
+**Vérification** : contrôles SQL reproductibles et scénarios de validation manuelle; aucun framework de test n’est imposé dans cette spécification.  
+**Plateforme cible** : poste de développement local au départ.  
+**Type de projet** : agent analytique avec interface légère, choix de forme à valider par le prototype.  
+**Objectifs de performance** : non fixés; le jeu Olist comporte environ 100 000 commandes et 1 000 163 lignes de géolocalisation brutes.  
+**Contraintes** : lecture seule à l’exécution; les fichiers source Olist restent inchangés; les requêtes doivent éviter les duplications dues aux relations un-à-plusieurs.  
+**Échelle** : une base PostgreSQL locale issue des neuf CSV Olist; aucune exigence multi-utilisateur ou production n’est définie.
+
+## Vérification de conformité à la constitution
+
+- Agent générique avec un premier cas d’usage Olist : conforme.
+- Calculs vérifiables, hypothèses et limites explicites : conforme.
+- Compte PostgreSQL et exécution en lecture seule : exigence bloquante.
+- Élargissement limité aux besoins observés : conforme.
+- Risque à traiter avant ingestion/agent : la transformation actuelle charge les catégories uniquement depuis le fichier de traduction. Deux valeurs présentes dans les produits ne sont pas traduites, ce qui peut faire échouer la clé étrangère produit-catégorie.
+
+## Architecture et séquencement
+
+1. **Stabiliser le socle Olist** : conserver la zone staging, corriger le chargement du référentiel de catégories pour inclure les valeurs source non traduites, et documenter les contrôles qualité.
+2. **Appliquer la sémantique de revenu approuvée** (2026-12-09, `docs/metrics/revenue.md`) : montant produit hors fret, fret et paiements comme mesures séparées.
+3. **Créer une tranche analytique en lecture seule** : schéma explicite, validation des requêtes, limites de temps et de lignes, résultats typés.
+4. **Ajouter le parcours US1** : produire la comparaison de périodes et une réponse justifiée à partir des résultats SQL.
+5. **Ajouter US2** : décomposer par catégorie et État; vérifier la conservation du total et gérer les traductions absentes.
+6. **Choisir l’orchestration et l’interface** : garder Python/PostgreSQL; confirmer LangGraph et Streamlit après le parcours SQL minimal.
+
+## Structure prévue
+
+    data/raw/olist/                  CSV Olist immuables
+    docs/schema.md                   schéma PostgreSQL existant
+    src/ingest_olist.py              ingestion Olist existante
+    src/schema.sql                   tables staging et Olist existantes
+    src/transform.sql                transformations existantes, à corriger avant ingestion
+    src/agent/                       futurs outils, flux et réponse analytique
+    specs/001-enterprise-data-agent/ spécification et documents de conception
+
+**Décision de structure** : garder le pipeline de données existant; ajouter les composants d’agent sous src/agent seulement au moment de l’implémentation. Aucun code applicatif n’est créé par ce plan.
+
+## Risques et arbitrages
+
+| Risque | Traitement prévu |
+|---|---|
+| « Revenu » peut désigner prix produit, prix + fret ou paiements | Définition approuvée : prix produit hors fret, annulations exclues; fret et paiements affichés séparément |
+| Deux catégories n’ont pas de traduction | Garder les noms source dans la dimension et éviter une perte ou erreur de FK |
+| 1 076 commandes présentent un écart de plus de 0,01 entre prix + fret et paiements | Utiliser les lignes d’articles pour l’indicateur approuvé et afficher le rapprochement comme contrôle qualité |
+| Jointures entre articles, paiements et avis peuvent multiplier les montants | Agréger chaque fait au grain commande avant de joindre |
+| Catégories, États ou dates incomplets | Signaler les valeurs non classées et préserver les totaux contrôlables |
+
+## Suivi de complexité
+
+Aucune architecture multi-service, RAG ou multi-agent n’est justifiée pour le premier parcours. LangGraph et Streamlit restent des options et ne sont pas des prérequis de spécification.

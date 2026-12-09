@@ -1,0 +1,12 @@
+# Données brutes : 121 Mo de CSV, à télécharger séparément (voir README).
+data/raw/olist/*.csv
+data/processed/*
+!data/processed/.gitkeep
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+
+# Environnement
+.env
