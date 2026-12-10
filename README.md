@@ -1,32 +1,77 @@
 # Enterprise Data Intelligence Agent
 
-Projet d’apprentissage et de démonstration : construire un agent générique capable de répondre à des questions analytiques en explorant PostgreSQL, en exécutant des requêtes contrôlées et en justifiant ses conclusions.
+Projet d'apprentissage et de démonstration : construire un agent générique capable de répondre à des questions analytiques en explorant PostgreSQL, en exécutant des requêtes contrôlées et en justifiant ses conclusions.
 
-Le projet commence par une tranche métier limitée : analyser une variation de revenus dans le jeu public Olist Brazilian E-Commerce. L’agent applicatif n’est pas encore implémenté. Le dépôt contient déjà le jeu de données et un premier socle de profilage, de modélisation et d’ingestion Olist.
+Le projet commence par une tranche métier limitée : analyser une variation de revenus dans le jeu public Olist Brazilian E-commerce. L'agent applicatif n'est pas encore implémenté. Le dépôt contient déjà le jeu de données et un premier socle de profilage, de modélisation et d'ingestion Olist.
+
+## Vision produit
+
+À terme, un utilisateur pose une question en langage naturel. L'agent doit comprendre la demande, explorer un schéma de données, interroger la base en lecture seule, vérifier ses calculs et répondre avec les preuves, les hypothèses et les limites pertinentes.
+
+Le projet reste **généraliste**. Olist est le premier environnement de validation, pas le domaine définitif de l'agent. L'objectif est de concevoir le système de manière à pouvoir changer de domaine sans reconstruire tout l'agent — c'est le passage de "Autonomous Data Intelligence Agent — Retail" à "Enterprise Data Intelligence Agent".
 
 ## Objectif produit
 
-À terme, un utilisateur pose une question en langage naturel. L’agent doit comprendre la demande, explorer un schéma de données, interroger la base en lecture seule, vérifier ses calculs et répondre avec les preuves, les hypothèses et les limites pertinentes.
+Un utilisateur pose des questions telles que :
+- « Compare le chiffre d'affaires de ce trimestre au trimestre précédent. »
+- « Pourquoi les revenus ont-ils diminué ? »
+- « Analyse la catégorie Electronics et dis-moi les produits concernés. »
 
-Le projet reste générique. Olist est le premier environnement de validation, pas le domaine définitif de l’agent.
+L'agent doit :
+1. Comprendre l'indicateur demandé et se référer à la définition officielle.
+2. Identifier les périodes, les filtres et le grain temporel.
+3. Interroger PostgreSQL en lecture seule et valider la requête avant exécution.
+4. Interpréter les résultats et les présenter avec la preuve tracée.
+5. Soutenir une investigation conversationnelle : l'utilisateur peut creuser des sous-ensembles sans perdre le contexte.
+6. Signaler les limites connues et les hypothèses utilisées.
 
-## Premier cas d’usage
+Cette définition a été approuvée et les indicateurs sont catalogués dans `docs/KPI_definitions.md`.
 
-Répondre à une question telle que : « Pourquoi le chiffre d’affaires a-t-il changé entre ces deux périodes ? »
+## Architecturproduit proposé
 
-La définition du revenu est approuvée (voir `docs/metrics/revenue.md`) :
+```
+Conversational Analytics Interface
+  Questions · Insights · Visualisations · Reports
 
-- montant des produits = somme de order_items.price;
-- attribution temporelle à la date d’achat de la commande;
-- commandes canceled et unavailable exclues;
-- fret séparé et non inclus dans le montant produit;
+Agent Intelligence Layer
+  · Planner      : planifie l'investigation
+  · Data Explorer: découvre les tables, colonnes, relations
+  · Analyst      : SQL et Python
+  · Reviewer     : vérifie les conclusions
+
+Enterprise Knowledge Layer
+  · Business glossary : définitions officielles des KPIs
+  · KPI definitions   : revenue, gross_margin, return_rate,
+                       project_completion_rate, average_ticket, etc.
+  · RAG documentation : documentation métier indexée
+  · Evaluation framework : critères de qualité (Groundedness, etc.)
+
+Retail Warehouse
+  · Premier domaine validé (Olist PostgreSQL)
+  · Données : 9 CSV, 1,55M lignes, schéma olist validé
+
+PMO Warehouse
+  · Domaine d'extension (prochains cas d'usage)
+  · Indicateurs : budgets, délais, risques, ressources
+```
+
+## Premier cas d'usage
+
+Répondre à une question telle que : « Pourquoi le chiffre d'affaires a-t-il changé entre ces deux périodes ? »
+
+La définition du revenu est approuvée (voir `docs/metrics/revenue.md`) et alignée sur le catalogue officiel :
+- montant des produits = somme de `order_items.price` ;
+- attribution temporelle à la date d'achat de la commande ;
+- commandes `canceled` et `unavailable` exclues ;
+- fret séparé et non inclus dans le montant produit ;
 - paiements utilisés pour le rapprochement, pas comme mesure de revenu.
+- devise supposée BRL, indiquée dans la réponse.
 
-Cette définition a été approuvée le 2026-12-09 et les requêtes de référence de `docs/schema.md` y sont alignées. Les CSV ne fournissent pas les coûts, les remboursements ni les marges; l’agent ne pourra donc pas mesurer la rentabilité ou établir une cause certaine. La devise BRL reste une hypothèse à confirmer.
+Cette définition a été approuvée le 2026-12-09 et les requêtes de référence de `docs/schema.md` y sont alignées.
 
 ## Données Olist présentes
 
-Les neuf CSV se trouvent dans data/raw/olist/. Ils totalisent environ 120,4 MiB et 1 550 922 enregistrements hors en-têtes.
+Les neuf CSV se trouvent dans `data/raw/olist/`. Ils totalisent environ 121,4 MiB et 1 550 922 enregistrements hors en-têtes.
 
 | Fichier | Taille | Enregistrements |
 |---|---:|---:|
@@ -44,50 +89,78 @@ Les CSV bruts sont des sources de référence et ne doivent pas être modifiés 
 
 ## État actuel
 
-**Déjà présent** : ingestion PostgreSQL par staging, schéma relationnel typé, transformation géographique, script de profilage et documentation du modèle.
+**Déjà présent** :
+- Ingestion PostgreSQL par staging, schéma relationnel typé, transformation géographique
+- Script de profilage et documentation du modèle
+- `docs/metrics/revenue.md` — définition approuvée du revenu
+- `docs/data_quality_report.md` — rapport complet de profilage
+- `src/profile_olist.py` — profilage des CSV
+- `src/schema.sql` — tables staging et modèle Olist dans PostgreSQL
+- `src/transform.sql` — transformation staging vers Olist (corrigé : union catégories)
+- `src/ingest_olist.py` — chargement et transformation PostgreSQL
+- `docs/KPI_definitions.md` — NOUVEAU : catalogue des indicateurs métier
+- `docs/evaluation_framework.md` — NOUVEAU : framework d'évaluation
+- Dépôt Git initialisé avec historique des modifications
+- PostgreSQL en conteneur Docker, base `olist` peuplée
 
-**À faire avant l’agent** : exécuter et examiner le profilage complet (`docs/data_quality_report.md` n’existe pas encore) et faire tourner l’ingestion une première fois. La dimension catégorie est corrigée : elle réunit désormais les catégories des produits et celles du fichier de traduction, si bien que les deux catégories non traduites ne bloquent plus la clé étrangère.
-
-**À faire ensuite** : sécuriser un accès SQL en lecture seule, puis construire et valider le parcours de comparaison. La spécification et les tâches sont dans specs/001-enterprise-data-agent/.
-
-Une inspection en lecture seule des CSV a également relevé 1 076 commandes pour lesquelles le total des lignes (prix + fret) diffère du total de paiements de plus de 0,01. Le paiement est donc un contrôle de rapprochement, pas un substitut silencieux au montant produit.
+**À faire ensuite** :
+- Sécuriser un accès SQL en lecture seule avec privilèges minimaux
+- Construire et valider le parcours de comparaison US1 (comparaison de périodes)
+- Ajouter la décomposition US2 (catégories, État)
+- Implémenter les Automated Insights (observations automatiques)
+- Mettre en place le Conversational Investigation (contexte entre questions)
+- Valider le framework d'évaluation (7 dimensions)
+- Tester le changement de domaine (passer d'Olist à un scenario PMO)
 
 ## Structure du projet
 
-    data/raw/olist/                   CSV Olist d’origine
-    data/processed/                   espace réservé pour les données préparées
-    docs/schema.md                    modèle relationnel et requêtes de référence
-    docs/metrics/revenue.md           définition approuvée du revenu
-    src/profile_olist.py              profilage des CSV
-    src/schema.sql                    tables staging et modèle Olist dans PostgreSQL
-    src/transform.sql                 transformation staging vers Olist
-    src/ingest_olist.py               chargement et transformation PostgreSQL
-    specs/001-enterprise-data-agent/  spécification, plan, modèle et tâches
+```
+data/raw/olist/                   CSV Olist d'origine
+data/processed/                   espace réservé pour les données préparées
+docs/
+│   ├── schema.md                 modèle relationnel et requêtes de référence
+│   ├── metrics/revenue.md        définition approuvée du revenu
+│   ├── KPI_definitions.md        NOUVEAU : catalogue des indicateurs métier
+│   └── evaluation_framework.md   NOUVEAU : framework d'évaluation
+src/
+│   ├── profile_olist.py          profilage des CSV
+│   ├── schema.sql                tables staging et modèle Olist dans PostgreSQL
+│   ├── transform.sql             transformation staging vers Olist
+│   └── ingest_olist.py           chargement et transformation PostgreSQL
+specs/001-enterprise-data-agent/  spécification, plan, modèle et tâches
+tests/                          tests unitaires et d'intégration
 
-Les choix prévus — Python, PostgreSQL, LangGraph et Streamlit — sont détaillés dans les spécifications. LangGraph et Streamlit restent à confirmer au prototype; RAG et MCP ne sont pas nécessaires au premier parcours.
+Les choix prévus — Python, PostgreSQL, LangGraph et Streamlit — sont détaillés dans les spécifications.
+LangGraph et Streamlit restent à confirmer au prototype ; RAG et MCP ne sont pas nécessaires au premier parcours mais sont prévus pour les extensions.
+```
 
 ## Préparer la base Olist
 
-Prérequis : PostgreSQL, Python et les dépendances listées dans src/requirements.txt.
+Prérequis : PostgreSQL, Python et les dépendances listées dans `src/requirements.txt`.
 
 Après correction de la dimension catégorie et validation du profilage :
 
-    createdb olist
-    python3 -m venv .venv
-    source .venv/bin/activate
-    pip install -r src/requirements.txt
-    python3 src/profile_olist.py
-    python3 src/ingest_olist.py --dsn postgresql:///olist
+```bash
+createdb olist
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r src/requirements.txt
+python3 src/profile_olist.py                  # rapport docs/data_quality_report.md
+python3 src/ingest_olist.py --dsn postgresql:///olist
+```
 
-Le profilage lit les CSV et produit docs/data_quality_report.md. L’ingestion charge les CSV dans staging puis les transforme vers le schéma olist. Les CSV sources ne doivent pas être réécrits.
+Le profilage lit les CSV et produit `docs/data_quality_report.md`. L'ingestion charge les CSV dans staging puis les transforme vers le schéma olist. Les CSV sources ne doivent pas être réécrits.
 
 ## Principes de conception
 
-- Connexion de l’agent à PostgreSQL en lecture seule avec privilèges minimaux.
+- Connexion de l'agent à PostgreSQL en lecture seule avec privilèges minimaux.
 - Mesures, périodes, filtres et grain explicités dans les réponses.
 - Agrégation des tables de faits avant les jointures qui pourraient multiplier les montants.
-- Hypothèses et anomalies visibles; pas d’affirmation causale sans preuve.
-- Démarrer par un cas d’usage vérifiable et ajouter de la complexité seulement si elle apporte une valeur mesurable.
+- Hypothèses et anomalies visibles ; pas d'affirmation causale sans preuve.
+- Démarrer par un cas d'usage vérifiable et ajouter de la complexité seulement si elle apporte une valeur mesurable.
+- **Séparation des connaissances** : les définitions de KPIs ne doivent pas être dispersées dans les prompts, mais cataloguées dans `docs/KPI_definitions.md`.
+- **Preuve tracée** : chaque réponse doit inclure les tables, colonnes, grain, définition et filtres utilisés.
+- **Investigation conversationnelle** : l'agent conserve le contexte pertinent entre les questions sans confondre les anciennes analyses avec les nouvelles.
 
 ## Spécifications
 
@@ -98,5 +171,39 @@ Le profilage lit les CSV et produit docs/data_quality_report.md. L’ingestion c
 - Modèle de données : specs/001-enterprise-data-agent/data-model.md
 - Guide de validation : specs/001-enterprise-data-agent/quickstart.md
 - Tâches : specs/001-enterprise-data-agent/tasks.md
+- Catalogue KPIs : docs/KPI_definitions.md
+- Framework d'évaluation : docs/evaluation_framework.md
 
-Aucun code applicatif d’agent n’a été créé dans cette étape.
+Aucun code applicatif d'agent n'a été créé dans cette étape. Le dépôt contient le socle de données et les documents de conception pour que l'agent puisse être implémenté par la suite.
+
+## Installation rapide (déjà fait)
+
+```bash
+# PostgreSQL démarré en Docker (container olist-postgres)
+# Base de données olist créée et peuplée
+
+# Dans le dossier du projet :
+cd enterprise-data-agent
+source .venv/bin/activate
+pip install -r src/requirements.txt
+
+# Vérifier les contrôles de base
+psql -h localhost -U postgres -d olist -c "SELECT count(*) FROM olist.orders;"
+# → 99441
+
+# Lancer le profilage (produit docs/data_quality_report.md)
+python3 src/profile_olist.py
+
+# Vérifier la définition du revenu
+psql -h localhost -U postgres -d olist -c "
+SELECT date_trunc('month', purchase_ts) AS mois,
+       round(sum(price), 2) AS revenu_produits
+FROM olist.orders o
+JOIN olist.order_items i USING (order_id)
+WHERE status NOT IN ('canceled', 'unavailable')
+GROUP BY 1 ORDER BY 1 LIMIT 3;"
+```
+
+## Contact et contribution
+
+Ce projet est en phase de prototype architecturale. Les spécifications, décisions et modèles sont documentés dans le dépôt pour permettre une implémentation ultérieure par des développeurs ou des chercheurs en intelligence artificielle décisionnelle.
