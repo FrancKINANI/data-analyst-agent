@@ -10,7 +10,7 @@
 
 - [x] T001 [P] Mettre à jour le chargement de product_category pour conserver les catégories de produits sans traduction dans src/transform.sql
 - [x] T002 Aligner les requêtes de référence de docs/schema.md sur l’indicateur approuvé (prix produit, fret séparé, annulations exclues) et documenter les catégories non traduites
-- [ ] T003 [P] Produire et examiner le rapport de qualité Olist via src/profile_olist.py et consigner les anomalies validées dans docs/data_quality_report.md
+- [x] T003 [P] Produire et examiner le rapport de qualité Olist via src/profile_olist.py et consigner les anomalies validées dans docs/data_quality_report.md
 
 ## Phase 2 : fondations analytiques
 

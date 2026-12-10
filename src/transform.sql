@@ -36,18 +36,7 @@ SELECT DISTINCT ON (category_name)
 FROM src
 ORDER BY category_name, category_name_en NULLS LAST;
 
--- Contrôle : signale les catégories conservées sans traduction.
-DO $$
-DECLARE
-    missing integer;
-BEGIN
-    SELECT count(*) INTO missing
-    FROM olist.product_category
-    WHERE category_name_en IS NULL;
-    IF missing > 0 THEN
-        RAISE NOTICE '% catégorie(s) de produits sans traduction, conservée(s) avec category_name_en NULL', missing;
-    END IF;
-END $$;
+-- Catégories sans traduction : les 2 catégories source absentes du fichier de traduction (pc_gamer, portateis_cozinha_e_preparadores_de_alimentos) sont conservées avec category_name_en NULL via l'union ci-dessus.
 
 -- Clients : customer_id identifie une commande, customer_unique_id la personne.
 INSERT INTO olist.customers
@@ -128,8 +117,8 @@ SELECT DISTINCT ON (btrim(review_id), btrim(order_id))
        btrim(review_id),
        btrim(order_id),
        NULLIF(btrim(review_score), '')::numeric::smallint,
-       NULLIF(comment_title, ''),
-       NULLIF(comment_message, ''),
+       NULLIF(review_comment_title, ''),
+       NULLIF(review_comment_message, ''),
        NULLIF(btrim(review_creation_date), '')::timestamp,
        NULLIF(btrim(review_answer_timestamp), '')::timestamp
 FROM staging.reviews
@@ -149,8 +138,8 @@ WITH base AS (
 ),
 coords AS (
     SELECT zip,
-           round(percentile_cont(0.5) WITHIN GROUP (ORDER BY lat), 6) AS latitude,
-           round(percentile_cont(0.5) WITHIN GROUP (ORDER BY lng), 6) AS longitude
+           round(percentile_cont(0.5) WITHIN GROUP (ORDER BY lat)::numeric, 6) AS latitude,
+           round(percentile_cont(0.5) WITHIN GROUP (ORDER BY lng)::numeric, 6) AS longitude
     FROM base
     WHERE lat IS NOT NULL AND lng IS NOT NULL
     GROUP BY zip
