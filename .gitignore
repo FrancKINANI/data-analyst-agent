@@ -10,3 +10,7 @@ __pycache__/
 
 # Environnement
 .env
+
+# Artefacts Archify : HTML interactif non versionné, SVG commités dans docs/diagrams/
+.archify/
+docs/diagrams/*.html

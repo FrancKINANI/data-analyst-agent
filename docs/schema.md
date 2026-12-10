@@ -3,6 +3,15 @@
 Modèle cible PostgreSQL, dérivé des 9 CSV de `data/raw/olist/`. DDL : `src/schema.sql`,
 transformation : `src/transform.sql`, chargement : `src/ingest_olist.py`.
 
+## Diagrammes
+
+![Modèle relationnel Olist — schéma olist](diagrams/olist-erd.svg)
+
+![Pipeline d'ingestion CSV → staging → olist](diagrams/olist-ingestion.svg)
+
+Les SVG sont générés avec [Archify](https://github.com/tt-a1i/archify) depuis
+`src/schema.sql` et `src/transform.sql` ; les données brutes restent hors du dépôt.
+
 ## Schémas
 
 - `staging` : une table par CSV, toutes les colonnes en `text`, aucune contrainte.
