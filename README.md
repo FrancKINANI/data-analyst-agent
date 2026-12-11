@@ -94,10 +94,10 @@ Les CSV bruts sont des sources de référence et ne doivent pas être modifiés 
 - Script de profilage et documentation du modèle
 - `docs/metrics/revenue.md` — définition approuvée du revenu
 - `docs/data_quality_report.md` — rapport complet de profilage
-- `src/profile_olist.py` — profilage des CSV
-- `src/schema.sql` — tables staging et modèle Olist dans PostgreSQL
-- `src/transform.sql` — transformation staging vers Olist (corrigé : union catégories)
-- `src/ingest_olist.py` — chargement et transformation PostgreSQL
+- `src/pipeline/profile_olist.py` — profilage des CSV
+- `src/pipeline/sql/schema.sql` — tables staging et modèle Olist dans PostgreSQL
+- `src/pipeline/sql/transform.sql` — transformation staging vers Olist (corrigé : union catégories)
+- `src/pipeline/ingest_olist.py` — chargement et transformation PostgreSQL
 - `docs/KPI_definitions.md` — NOUVEAU : catalogue des indicateurs métier
 - `docs/evaluation_framework.md` — NOUVEAU : framework d'évaluation
 - Dépôt Git initialisé avec historique des modifications
@@ -161,10 +161,11 @@ docs/
 │   ├── KPI_definitions.md        NOUVEAU : catalogue des indicateurs métier
 │   └── evaluation_framework.md   NOUVEAU : framework d'évaluation
 src/
-│   ├── profile_olist.py          profilage des CSV
-│   ├── schema.sql                tables staging et modèle Olist dans PostgreSQL
-│   ├── transform.sql             transformation staging vers Olist
-│   ├── ingest_olist.py           chargement et transformation PostgreSQL
+│   ├── pipeline/                 pipeline de données Olist : profilage, ingestion, DDL
+│   │   ├── profile_olist.py      profilage des CSV (rapport docs/data_quality_report.md)
+│   │   ├── ingest_olist.py       chargement staging puis transformation vers olist
+│   │   ├── requirements.txt      dépendance du pipeline (psycopg)
+│   │   └── sql/                  schema.sql (DDL) et transform.sql (staging → olist)
 │   ├── agent/core/               coeur générique : registre, linter, exécution, découverte,
 │   │                             orchestration, télémétrie, client LLM (aucun domaine)
 │   ├── agent/packs/olist/        pack Olist : schéma, source, outils, analyses, parcours
@@ -181,7 +182,7 @@ L'orchestration et la télémétrie sont écrites maison, sans LangGraph ni Lang
 
 ## Préparer la base Olist
 
-Prérequis : PostgreSQL, Python et les dépendances listées dans `src/requirements.txt`.
+Prérequis : PostgreSQL, Python et les dépendances listées dans `src/pipeline/requirements.txt`.
 
 Après correction de la dimension catégorie et validation du profilage :
 
@@ -189,9 +190,9 @@ Après correction de la dimension catégorie et validation du profilage :
 createdb olist
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r src/requirements.txt
-python3 src/profile_olist.py                  # rapport docs/data_quality_report.md
-python3 src/ingest_olist.py --dsn postgresql:///olist
+pip install -r src/pipeline/requirements.txt
+python3 src/pipeline/profile_olist.py                  # rapport docs/data_quality_report.md
+python3 src/pipeline/ingest_olist.py --dsn postgresql:///olist
 ```
 
 Le profilage lit les CSV et produit `docs/data_quality_report.md`. L'ingestion charge les CSV dans staging puis les transforme vers le schéma olist. Les CSV sources ne doivent pas être réécrits.
@@ -272,7 +273,7 @@ Ce qui est couvert :
 
 `.github/workflows/ci.yml` exécute tout à chaque push et pull request :
 unitaires sur Python 3.12 et 3.13, puis intégration sur PostgreSQL 16 chargé avec
-`src/schema.sql` et `tests/fixtures/seed_olist.sql` (jeu minimal reproductible,
+`src/pipeline/sql/schema.sql` et `tests/fixtures/seed_olist.sql` (jeu minimal reproductible,
 puisque les CSV Olist ne sont pas versionnés).
 
 **Limites connues, encodées en `xfail(strict=True)`** : un alias de CTE réutilisé
@@ -319,14 +320,14 @@ existent ; l'interface Next.js est le prochain chantier.
 # Dans le dossier du projet :
 cd enterprise-data-agent
 source .venv/bin/activate
-pip install -r src/requirements.txt
+pip install -r src/pipeline/requirements.txt
 
 # Vérifier les contrôles de base
 psql -h localhost -U postgres -d olist -c "SELECT count(*) FROM olist.orders;"
 # → 99441
 
 # Lancer le profilage (produit docs/data_quality_report.md)
-python3 src/profile_olist.py
+python3 src/pipeline/profile_olist.py
 
 # Vérifier la définition du revenu
 psql -h localhost -U postgres -d olist -c "

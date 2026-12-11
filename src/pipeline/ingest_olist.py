@@ -2,9 +2,9 @@
 """Ingestion des CSV Olist dans PostgreSQL.
 
 Étapes :
-  1. création des schémas `staging` et `olist` (src/schema.sql) ;
+  1. création des schémas `staging` et `olist` (src/pipeline/sql/schema.sql) ;
   2. COPY de chaque CSV dans sa table `staging` (tout en text) ;
-  3. transformation / typage vers `olist` (src/transform.sql), y compris
+  3. transformation / typage vers `olist` (src/pipeline/sql/transform.sql), y compris
      l'agrégation de la géolocalisation par préfixe postal ;
   4. affichage des volumétries avant / après.
 
@@ -12,10 +12,10 @@ Le script ne crée pas la base : elle doit exister au préalable.
     createdb olist
 
 Usage :
-    python3 src/ingest_olist.py --dsn postgresql:///olist
-    DATABASE_URL=postgresql://user:pass@localhost/olist python3 src/ingest_olist.py
+    python3 src/pipeline/ingest_olist.py --dsn postgresql:///olist
+    DATABASE_URL=postgresql://user:pass@localhost/olist python3 src/pipeline/ingest_olist.py
 
-Dépendance : psycopg 3 (voir src/requirements.txt).
+Dépendance : psycopg 3 (voir src/pipeline/requirements.txt).
 """
 
 from __future__ import annotations
@@ -25,10 +25,10 @@ import os
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DATA = ROOT / "data" / "raw" / "olist"
-DEFAULT_SCHEMA = ROOT / "src" / "schema.sql"
-DEFAULT_TRANSFORM = ROOT / "src" / "transform.sql"
+DEFAULT_SCHEMA = ROOT / "src" / "pipeline" / "sql" / "schema.sql"
+DEFAULT_TRANSFORM = ROOT / "src" / "pipeline" / "sql" / "transform.sql"
 
 # table staging -> (fichier CSV, colonnes dans l'ordre du schéma)
 SOURCES: dict[str, tuple[str, list[str]]] = {
@@ -205,7 +205,7 @@ def main() -> int:
         import psycopg
     except ImportError:
         print(
-            "psycopg 3 est requis : pip install -r src/requirements.txt",
+            "psycopg 3 est requis : pip install -r src/pipeline/requirements.txt",
             file=sys.stderr,
         )
         return 1

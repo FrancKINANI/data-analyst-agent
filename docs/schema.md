@@ -1,7 +1,7 @@
 # Modèle relationnel Olist
 
-Modèle cible PostgreSQL, dérivé des 9 CSV de `data/raw/olist/`. DDL : `src/schema.sql`,
-transformation : `src/transform.sql`, chargement : `src/ingest_olist.py`.
+Modèle cible PostgreSQL, dérivé des 9 CSV de `data/raw/olist/`. DDL : `src/pipeline/sql/schema.sql`,
+transformation : `src/pipeline/sql/transform.sql`, chargement : `src/pipeline/ingest_olist.py`.
 
 ## Diagrammes
 
@@ -10,7 +10,7 @@ transformation : `src/transform.sql`, chargement : `src/ingest_olist.py`.
 ![Pipeline d'ingestion CSV → staging → olist](diagrams/olist-ingestion.svg)
 
 Les SVG sont générés avec [Archify](https://github.com/tt-a1i/archify) depuis
-`src/schema.sql` et `src/transform.sql` ; les données brutes restent hors du dépôt.
+`src/pipeline/sql/schema.sql` et `src/pipeline/sql/transform.sql` ; les données brutes restent hors du dépôt.
 
 ## Schémas
 
@@ -81,7 +81,7 @@ légitimement nulles, notamment les dates de livraison et la catégorie produit)
    catégories présentes dans les produits (`pc_gamer`,
    `portateis_cozinha_e_preparadores_de_alimentos`, 13 produits) sont absentes du
    fichier de traduction : elles sont conservées avec `category_name_en NULL`, et
-   `src/transform.sql` émet un `NOTICE` avec leur nombre (tâche T001). Les libellés
+   `src/pipeline/sql/transform.sql` émet un `NOTICE` avec leur nombre (tâche T001). Les libellés
    anglais restent donc facultatifs ; le nom source est la clé.
 
 ## Chargement
@@ -89,13 +89,13 @@ légitimement nulles, notamment les dates de livraison et la catégorie produit)
 ```bash
 createdb olist
 python3 -m venv .venv && source .venv/bin/activate
-pip install -r src/requirements.txt
+pip install -r src/pipeline/requirements.txt
 
-python3 src/profile_olist.py                  # rapport docs/data_quality_report.md
-python3 src/ingest_olist.py --dsn postgresql:///olist
+python3 src/pipeline/profile_olist.py                  # rapport docs/data_quality_report.md
+python3 src/pipeline/ingest_olist.py --dsn postgresql:///olist
 ```
 
-`src/ingest_olist.py` exécute le DDL, vide puis recharge `staging`, puis promeut
+`src/pipeline/ingest_olist.py` exécute le DDL, vide puis recharge `staging`, puis promeut
 vers `olist` dans une transaction : une erreur de typage ou de FK annule la
 promotion sans perdre les données brutes.
 
@@ -163,7 +163,7 @@ GROUP BY c.state ORDER BY revenu_produits DESC;
 
 ## Anomalies à statuer après profilage
 
-Le script `src/profile_olist.py` produit `docs/data_quality_report.md` avec les
+Le script `src/pipeline/profile_olist.py` produit `docs/data_quality_report.md` avec les
 chiffres réels. Points à arbitrer : avis en doublon, commandes `delivered` sans date,
 incohérences chronologiques, paiements dont la somme diffère des lignes de commande,
 catégories absentes de la traduction, coordonnées hors emprise brésilienne, préfixes

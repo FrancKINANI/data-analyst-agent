@@ -11,7 +11,7 @@ Construire progressivement un agent générique d’analyse de données, en vali
 
 **Langage/version** : Python; version cible à fixer lors du prototype.  
 **Dépendances principales** : psycopg 3 existe déjà pour l’ingestion; L’orchestration et l’observabilité sont maison, sans LangGraph ni LangSmith (ADR-011). L’interface est décidée (2026-12-11) : **Next.js + React + TypeScript**, **Tailwind CSS + shadcn/ui**, servis par une API **FastAPI** ; PostgreSQL reste l’entrepôt. Streamlit est écarté (voir `docs/ui.md`).  
-**Stockage** : PostgreSQL, avec schémas staging et olist présents dans src/schema.sql.  
+**Stockage** : PostgreSQL, avec schémas staging et olist présents dans src/pipeline/sql/schema.sql.  
 **Vérification** : contrôles SQL reproductibles et scénarios de validation manuelle; aucun framework de test n’est imposé dans cette spécification.  
 **Plateforme cible** : poste de développement local au départ.  
 **Type de projet** : agent analytique avec interface légère, choix de forme à valider par le prototype.  
@@ -40,9 +40,9 @@ Construire progressivement un agent générique d’analyse de données, en vali
 
     data/raw/olist/                  CSV Olist immuables
     docs/schema.md                   schéma PostgreSQL existant
-    src/ingest_olist.py              ingestion Olist existante
-    src/schema.sql                   tables staging et Olist existantes
-    src/transform.sql                transformations existantes, à corriger avant ingestion
+    src/pipeline/ingest_olist.py              ingestion Olist existante
+    src/pipeline/sql/schema.sql                   tables staging et Olist existantes
+    src/pipeline/sql/transform.sql                transformations existantes, à corriger avant ingestion
     src/agent/                       futurs outils, flux et réponse analytique
     specs/001-enterprise-data-agent/ spécification et documents de conception
 

@@ -2,7 +2,7 @@
 """Profilage des CSV Olist avec la bibliothèque standard uniquement.
 
 Usage :
-    python3 src/profile_olist.py [--data DIR] [--out FICHIER]
+    python3 src/pipeline/profile_olist.py [--data DIR] [--out FICHIER]
 
 Produit un rapport Markdown (docs/data_quality_report.md) : colonnes, types
 observés, clés candidates, valeurs manquantes, doublons et anomalies.
@@ -19,7 +19,7 @@ from collections import Counter, defaultdict
 from datetime import datetime
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DATA = ROOT / "data" / "raw" / "olist"
 DEFAULT_OUT = ROOT / "docs" / "data_quality_report.md"
 
@@ -619,7 +619,7 @@ def build_report(profiles: list[dict], anomalies: dict[str, list[str]]) -> str:
     add("# Rapport d'exploration des données Olist")
     add("")
     add(
-        "Rapport généré par `src/profile_olist.py` à partir de `data/raw/olist/`. "
+        "Rapport généré par `src/pipeline/profile_olist.py` à partir de `data/raw/olist/`. "
         "Les comptages sont exacts ; les valeurs distinctes sont plafonnées à "
         f"{fmt(MAX_DISTINCT)} par colonne et les modalités à {fmt(MAX_TOP)}."
     )

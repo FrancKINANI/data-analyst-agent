@@ -89,7 +89,7 @@ non affichée est un défaut, pas un détail.
 
 ## Partie B — Instance Olist (`pack: olist`)
 
-Modèle relationnel défini dans `docs/schema.md` et `src/schema.sql`. Cette section
+Modèle relationnel défini dans `docs/schema.md` et `src/pipeline/sql/schema.sql`. Cette section
 expose le grain utile au premier cas d'usage.
 
 ### B.1 Entités et grain

@@ -1,5 +1,5 @@
 -- Schéma Olist : staging (text brut) + olist (relationnel typé).
--- À exécuter avec psql ou via src/ingest_olist.py.
+-- À exécuter avec psql ou via src/pipeline/ingest_olist.py.
 -- Modèle détaillé : docs/schema.md
 -- Le script d'ingestion encapsule l'exécution dans une transaction.
 
@@ -8,7 +8,7 @@ CREATE SCHEMA IF NOT EXISTS olist;
 
 -- ---------------------------------------------------------------------------
 -- STAGING : une table par CSV, toutes les colonnes en text, aucune contrainte.
--- Les tables sont truncatées puis rechargées par src/ingest_olist.py.
+-- Les tables sont truncatées puis rechargées par src/pipeline/ingest_olist.py.
 -- ---------------------------------------------------------------------------
 
 CREATE TABLE IF NOT EXISTS staging.customers (

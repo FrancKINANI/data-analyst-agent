@@ -1,5 +1,5 @@
 -- Transformation staging -> olist.
--- Exécuté par src/ingest_olist.py après le COPY des CSV dans staging.
+-- Exécuté par src/pipeline/ingest_olist.py après le COPY des CSV dans staging.
 -- À lancer dans une transaction unique : en cas d'erreur, rien n'est promu.
 
 TRUNCATE olist.product_category,

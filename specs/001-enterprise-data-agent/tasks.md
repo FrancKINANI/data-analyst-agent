@@ -8,9 +8,9 @@
 
 **But** : rendre les règles du modèle Olist assez solides pour l’analyse.
 
-- [x] T001 [P] Mettre à jour le chargement de product_category pour conserver les catégories de produits sans traduction dans src/transform.sql
+- [x] T001 [P] Mettre à jour le chargement de product_category pour conserver les catégories de produits sans traduction dans src/pipeline/sql/transform.sql
 - [x] T002 Aligner les requêtes de référence de docs/schema.md sur l’indicateur approuvé (prix produit, fret séparé, annulations exclues) et documenter les catégories non traduites
-- [x] T003 [P] Produire et examiner le rapport de qualité Olist via src/profile_olist.py et consigner les anomalies validées dans docs/data_quality_report.md
+- [x] T003 [P] Produire et examiner le rapport de qualité Olist via src/pipeline/profile_olist.py et consigner les anomalies validées dans docs/data_quality_report.md
 
 ## Phase 2 : fondations analytiques
 
@@ -133,7 +133,7 @@
 - Défaut corrigé grâce aux tests : un run terminé ou échoué conservait
   `pending_question`, donc le monitoring affichait une clarification déjà résolue.
 - CI : unitaires Python 3.12 et 3.13 sans base, puis intégration PostgreSQL 16
-  chargée avec `src/schema.sql` et `tests/fixtures/seed_olist.sql`.
+  chargée avec `src/pipeline/sql/schema.sql` et `tests/fixtures/seed_olist.sql`.
 - Déploiement non branché : aucune cible n’existe encore, rien n’est simulé.
 - `on_event` remplacé par un `lifespan` FastAPI (dépréciation levée).
 

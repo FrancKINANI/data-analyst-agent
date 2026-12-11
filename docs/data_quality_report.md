@@ -1,6 +1,6 @@
 # Rapport d'exploration des données Olist
 
-Rapport généré par `src/profile_olist.py` à partir de `data/raw/olist/`. Les comptages sont exacts ; les valeurs distinctes sont plafonnées à 200 000 par colonne et les modalités à 2 000.
+Rapport généré par `src/pipeline/profile_olist.py` à partir de `data/raw/olist/`. Les comptages sont exacts ; les valeurs distinctes sont plafonnées à 200 000 par colonne et les modalités à 2 000.
 
 ## Vue d'ensemble
 
