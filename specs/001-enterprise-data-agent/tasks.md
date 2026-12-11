@@ -60,6 +60,17 @@
 - [x] T019 [P] Écrire les tests d'intégration PostgreSQL (transaction READ ONLY, plafond de lignes, couverture) et un jeu de données reproductible dans `tests/fixtures/seed_olist.sql`
 - [x] T020 [P] Exécuter tout à chaque push et pull request dans `.github/workflows/ci.yml` : unitaires (Python 3.12 et 3.13), puis intégration PostgreSQL 16
 
+## Phase 6 : mémoire de conversation et traçage LLM
+
+**But** : passer de la question isolée à l'analyse par enchaînements (ADR-013), sans zone aveugle dans les traces (ADR-014).
+
+- [x] T021 [P] Écrire d'abord les tests de la mémoire (`tests/test_conversation_store.py`) : index et ordre des tours, historique borné, isolation des threads, persistance, résumé
+- [x] T022 [P] Écrire d'abord les tests de la réécriture (`tests/test_resolve_followup.py`) : prompt depuis l'historique, réécriture valide, déclin sur échec ou sortie vide, pas d'appel au modèle sans historique, interprétation de la question réécrite
+- [x] T023 [P] Écrire d'abord les tests de la span LLM (`tests/test_llm_tracing.py`) : modèle, statut, durée, aucun prompt ni secret écrit
+- [x] T024 Implémenter `core/conversation/` (store SQLite : tours structurés, bornés, isolés) et `packs/olist/workflows/resolve_followup.py`
+- [x] T025 Brancher `thread_id` sur `POST /api/ask`, ajouter `GET /api/conversations/{thread_id}` et `TracedLLM` dans `QuestionInterpreterStep`
+- [x] T026 Vérifier en réel avec NVIDIA NIM : suivi réécrit et exécuté, `llm.complete_json` identifie le modèle, aucun secret dans les artefacts
+
 ## Note d’exécution — Phase 2 (2026-12-11)
 
 - `src/agent/core/` : registre déclaratif, linter SQL (allowlist **par source**),
@@ -136,6 +147,20 @@
   chargée avec `src/pipeline/sql/schema.sql` et `tests/fixtures/seed_olist.sql`.
 - Déploiement non branché : aucune cible n’existe encore, rien n’est simulé.
 - `on_event` remplacé par un `lifespan` FastAPI (dépréciation levée).
+
+### Note d’exécution — mémoire et traçage LLM (2026-12-11)
+
+- Tests écrits avant le code (T021–T023), puis implémentation (T024–T025).
+- 157 tests passent contre la base Olist réelle ; 149 sans base, 8 ignorés.
+- Réel vérifié (T026) : `compare le revenu du T1 2017 avec le T1 2018` puis
+  `et le trimestre précédent ?` → réécriture `compare le revenu du T4 2016 avec
+  le T4 2017`, deux tours conservés dans le thread, deux runs distincts.
+- Le vrai modèle a décalé les deux périodes d'un trimestre ; une autre lecture
+  (« comparer le T4 2017 au T1 2018 ») serait défendable. C'est pourquoi la trace
+  garde question originale et réécrite : l'utilisateur peut contester.
+- Coût mesuré : ~13 s pour l'interprétation, ~6 s de plus pour la réécriture.
+  L'interface devra afficher une progression.
+- Résumé de session : stocké et exposé, génération non branchée (prochaine étape).
 
 ## Dépendances et ordre d’exécution
 

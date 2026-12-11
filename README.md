@@ -131,21 +131,39 @@ un schéma ou un format = ajouter un pack dans `src/agent/packs/`, sans toucher 
 - Décisions : `ADR-013` (conversation augmentée par récupération) et `ADR-014`
   (monitoring maison), `docs/ui.md` (interface cible Next.js + FastAPI)
 
+**Phase 4 livrée (2026-12-11)** :
+- `src/agent/core/conversation/` — mémoire du dialogue en SQLite : tours
+  structurés (question, réécriture, périodes validées, résultat agrégé, run),
+  bornés et isolés par `thread_id` ; aucun secret, aucune réponse complète
+- `src/agent/packs/olist/workflows/resolve_followup.py` — une question de suivi
+  (« et le trimestre précédent ? ») est réécrite en question autoportante avant
+  l'interprétation ; une réécriture vide ou en échec décline, elle n'invente rien
+- `src/agent/core/llm/tracing.py` — span dédiée `llm.complete_json` : durée,
+  modèle, statut ; le prompt n'est jamais tracé
+- `POST /api/ask` accepte un `thread_id`, le retourne, et expose la question
+  réécrite ; `GET /api/conversations/{thread_id}` rend les tours conservés
+
 **Tests et CI livrés (2026-12-11)** :
-- `tests/` — 128 tests : linter SQL, validation des périodes et des vocabulaires,
-  interprétation avec un faux modèle, comparaison, orchestration/reprise, spans,
-  API ; intégration PostgreSQL (transaction READ ONLY, plafond, couverture)
+- `tests/` — 157 tests : linter SQL, validation des périodes et des vocabulaires,
+  interprétation avec un faux modèle, réécriture des questions de suivi, mémoire
+  conversationnelle, comparaison, orchestration/reprise, spans, API ; intégration
+  PostgreSQL (transaction READ ONLY, plafond, couverture)
 - `.github/workflows/ci.yml` — unitaires sur Python 3.12 et 3.13, puis intégration
   sur un PostgreSQL 16 chargé avec le schéma et un jeu minimal reproductible
 - Un défaut trouvé par les tests a été corrigé : un run terminé ou échoué
   conservait la question de clarification en attente (`Runner`).
 
+**Vérifié avec le vrai modèle NVIDIA NIM (2026-12-11)** : JSON mode accepté,
+périodes exactes, `+276,93 %` identique à la requête de référence ; un suivi réel
+« et le trimestre précédent ? » a été réécrit et exécuté sans re-préciser
+l'indicateur. Coût mesuré : ~13 s pour l'interprétation, ~6 s de plus pour la
+réécriture — l'interface devra montrer une progression, pas un écran figé.
+
 **À faire ensuite** :
 - Construire le frontend Next.js (tableau de bord et écran Monitoring, `docs/ui.md`)
-- Implémenter la mémoire de conversation et la résolution des questions de suivi
-  (`ADR-013`)
+- Générer le résumé de session (ADR-013 le prévoit ; le stockage existe, pas la
+  génération) et résoudre les clarifications dans un thread
 - Ajouter la décomposition US2 (catégories, État)
-- Instrumenter l'appel LLM comme une span (`ADR-014`, seule zone encore aveugle)
 - Sécuriser un accès SQL en lecture seule avec privilèges minimaux (rôle dédié)
 - Valider le framework d'évaluation (7 dimensions)
 - Tester le changement de domaine (passer d'Olist à un scénario PMO)
@@ -167,7 +185,8 @@ src/
 │   │   ├── requirements.txt      dépendance du pipeline (psycopg)
 │   │   └── sql/                  schema.sql (DDL) et transform.sql (staging → olist)
 │   ├── agent/core/               coeur générique : registre, linter, exécution, découverte,
-│   │                             orchestration, télémétrie, client LLM (aucun domaine)
+│   │                             orchestration, télémétrie, client LLM et mémoire du
+│   │                             dialogue (aucun domaine)
 │   ├── agent/packs/olist/        pack Olist : schéma, source, outils, analyses, parcours
 │   └── api/main.py               API FastAPI (découverte, US1, monitoring)
 .github/workflows/                CI : tests et vérifications à chaque push
@@ -228,7 +247,8 @@ export LLM_MODEL=nvidia/nemotron-3-ultra-550b-a55b       # défaut
 | `GET /api/capabilities` | quelle mesure depuis quelle source, par quel outil |
 | `GET /api/metrics` | mesures approuvées et leur définition |
 | `POST /api/revenue/compare` | comparaison de deux périodes (US1), avec traces et limites |
-| `POST /api/ask` | question en langage naturel → comparaison (US1) ; **503** si aucune clé n'est exportée |
+| `POST /api/ask` | question en langage naturel → comparaison (US1) ; `thread_id` optionnel pour un suivi ; **503** si aucune clé n'est exportée |
+| `GET /api/conversations/{thread_id}` | tours conservés : question, réécriture, périodes, run |
 | `GET /api/runs` | derniers runs (entrée du monitoring) |
 | `GET /api/runs/{id}` | détail d'un run : étapes, événements, tentatives, erreur |
 | `GET /api/runs/{id}/result` | résultat produit par le run |
@@ -242,6 +262,16 @@ curl -X POST http://127.0.0.1:8000/api/revenue/compare \
   -H 'Content-Type: application/json' \
   -d '{"base_start":"2017-01-01","base_end":"2017-03-31",
        "current_start":"2018-01-01","current_end":"2018-03-31"}'
+```
+
+Question de suivi : le premier appel ouvre le thread, le second s'appuie dessus.
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/ask -H 'Content-Type: application/json' \
+  -d '{"question":"compare le revenu du T1 2017 avec le T1 2018","thread_id":"demo"}'
+
+curl -X POST http://127.0.0.1:8000/api/ask -H 'Content-Type: application/json' \
+  -d '{"question":"et le trimestre précédent ?","thread_id":"demo"}'
 ```
 
 ## Tests et CI
@@ -267,7 +297,11 @@ Ce qui est couvert :
   devinette, aucune clé dans les erreurs, JSON encadré de texte accepté ;
 - **Orchestration** : budget de tentatives, reprise après clarification,
   persistance SQLite, spans JSONL assainies ;
-- **API** : codes d'erreur, 503 sans clé, monitoring vide au départ ;
+- **Mémoire** : index et ordre des tours, bornes de l'historique, isolation des
+  `thread_id`, réécriture d'un suivi, déclin (pas de devinette) quand la
+  réécriture échoue, mémoire sans secret ;
+- **API** : codes d'erreur, 503 sans clé, monitoring vide au départ, thread
+  inconnu = objet vide, suivi de bout en bout réécrit puis exécuté ;
 - **Intégration** : le serveur refuse lui-même les écritures, plafond de lignes
   appliqué côté SQL, couverture déclarée vérifiée sur les données réelles.
 

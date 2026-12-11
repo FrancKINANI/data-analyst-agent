@@ -7,6 +7,7 @@ sur une machine sans PostgreSQL.
 
 from __future__ import annotations
 
+import importlib
 import os
 
 import pytest
@@ -17,6 +18,30 @@ from agent.core.llm.base import LLMError
 # Les packs déclarent leurs sources et outils au chargement. Sans cela, aucun
 # test de découverte, de registre ou d'outil n'aurait de contenu.
 agent.load_packs()
+
+
+@pytest.fixture()
+def api_module(tmp_path, monkeypatch):
+    """Application isolée : runs, spans et conversations dans un dossier temporaire."""
+    monkeypatch.setenv("RUNS_DB", str(tmp_path / "runs.sqlite3"))
+    monkeypatch.setenv("SPANS_FILE", str(tmp_path / "spans.jsonl"))
+    monkeypatch.setenv("CONVERSATIONS_DB", str(tmp_path / "conversations.sqlite3"))
+
+    import api.main as module
+
+    module = importlib.reload(module)
+    yield module
+    module.run_store.close()
+    module.conversation_store.close()
+
+
+@pytest.fixture()
+def api(api_module):
+    """Client HTTP branché sur une application isolée."""
+    from fastapi.testclient import TestClient
+
+    with TestClient(api_module.app) as client:
+        yield client
 
 
 class FakeLLM:

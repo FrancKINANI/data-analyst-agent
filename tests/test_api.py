@@ -7,26 +7,9 @@ modèle n'est pas configuré.
 
 from __future__ import annotations
 
-import importlib
-
 import pytest
-from fastapi.testclient import TestClient
 
 from agent.packs.olist import schema
-
-
-@pytest.fixture()
-def api(tmp_path, monkeypatch):
-    """Application isolée : runs et spans écrits dans un dossier temporaire."""
-    monkeypatch.setenv("RUNS_DB", str(tmp_path / "runs.sqlite3"))
-    monkeypatch.setenv("SPANS_FILE", str(tmp_path / "spans.jsonl"))
-
-    import api.main as module
-
-    module = importlib.reload(module)
-    with TestClient(module.app) as client:
-        yield client
-    module.run_store.close()
 
 
 def test_health_reports_registered_packs(api) -> None:

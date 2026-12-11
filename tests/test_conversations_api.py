@@ -1,0 +1,172 @@
+"""Contrat HTTP de la mémoire de conversation (ADR-013).
+
+Deux niveaux : l'endpoint de lecture, qui ne dépend ni du modèle ni de la base,
+et le parcours multi-tours complet, qui exige PostgreSQL et un faux modèle
+scripté (pas de réseau).
+"""
+
+from __future__ import annotations
+
+import pytest
+
+T1_2017_T1_2018 = {
+    "clarification_required": False,
+    "base_start": "2017-01-01",
+    "base_end": "2017-03-31",
+    "current_start": "2018-01-01",
+    "current_end": "2018-03-31",
+    "status_filter": None,
+    "reasoning": "deux premiers trimestres",
+}
+
+T4_2017_T1_2018 = {
+    "clarification_required": False,
+    "base_start": "2017-10-01",
+    "base_end": "2017-12-31",
+    "current_start": "2018-01-01",
+    "current_end": "2018-03-31",
+    "status_filter": None,
+    "reasoning": "trimestre précédent",
+}
+
+
+class ScriptedLLM:
+    """Rend une charge utile par appel, dans l'ordre ; trace les prompts reçus."""
+
+    def __init__(self, payloads: list[dict]) -> None:
+        self.payloads = list(payloads)
+        self.calls: list[tuple[str, str]] = []
+
+    def complete_json(self, system: str, user: str) -> dict:
+        self.calls.append((system, user))
+        if not self.payloads:
+            raise AssertionError("Le modèle a été appelé plus de fois que prévu.")
+        return dict(self.payloads.pop(0))
+
+
+def test_unknown_conversation_is_an_empty_object(api) -> None:
+    payload = api.get("/api/conversations/jamais-vue").json()
+
+    assert payload == {"thread_id": "jamais-vue", "summary": None, "turns": []}
+
+
+def test_recorded_turn_is_readable_and_indexed(api, api_module) -> None:
+    api_module.conversation_store.append_turn(
+        "demo",
+        "compare le revenu du T1 2017 avec le T1 2018",
+        rewritten_question=None,
+        periods={
+            "base": ["2017-01-01", "2017-03-31"],
+            "current": ["2018-01-01", "2018-03-31"],
+            "status_filter": None,
+        },
+        result={"change": {"relative_percent": 276.93}},
+        run_id="run-1",
+    )
+
+    [turn] = api.get("/api/conversations/demo").json()["turns"]
+    assert turn["index"] == 1
+    assert turn["periods"]["base"] == ["2017-01-01", "2017-03-31"]
+    assert turn["result"]["change"]["relative_percent"] == 276.93
+    assert turn["run_id"] == "run-1"
+
+
+def test_two_threads_never_mix_through_the_api(api, api_module) -> None:
+    api_module.conversation_store.append_turn("a", "question A")
+    api_module.conversation_store.append_turn("b", "question B")
+
+    assert [t["question"] for t in api.get("/api/conversations/a").json()["turns"]] == [
+        "question A"
+    ]
+    assert [t["question"] for t in api.get("/api/conversations/b").json()["turns"]] == [
+        "question B"
+    ]
+
+
+def test_invalid_thread_id_is_rejected(api) -> None:
+    response = api.post(
+        "/api/ask",
+        json={"question": "compare le revenu T1 et T2 2017", "thread_id": "pas d'espace"},
+    )
+
+    assert response.status_code == 422
+
+
+def test_clarification_echoes_the_thread_without_storing_a_turn(
+    api, monkeypatch, make_llm
+) -> None:
+    fake = make_llm(
+        payload={
+            "clarification_required": True,
+            "clarification_question": "Quelles périodes comparer ?",
+        }
+    )
+    monkeypatch.setattr(
+        "agent.core.llm.OpenAICompatibleLLM.from_env", classmethod(lambda cls: fake)
+    )
+
+    response = api.post(
+        "/api/ask",
+        json={"question": "compare le revenu des deux périodes", "thread_id": "clarif"},
+    )
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["status"] == "needs_input"
+    assert payload["thread_id"] == "clarif"
+    assert payload["question"] == "Quelles périodes comparer ?"
+    assert api.get("/api/conversations/clarif").json()["turns"] == []
+
+
+@pytest.mark.db
+def test_followup_question_is_rewritten_and_stored(api, monkeypatch, olist_dsn) -> None:
+    monkeypatch.setenv("DATABASE_URL", olist_dsn)
+    llm = ScriptedLLM(
+        [
+            T1_2017_T1_2018,
+            {"standalone_question": "compare le revenu du T4 2017 avec le T1 2018"},
+            T4_2017_T1_2018,
+        ]
+    )
+    monkeypatch.setattr(
+        "agent.core.llm.OpenAICompatibleLLM.from_env", classmethod(lambda cls: llm)
+    )
+
+    first = api.post(
+        "/api/ask",
+        json={
+            "question": "compare le revenu du T1 2017 avec le T1 2018",
+            "thread_id": "analyse",
+        },
+    )
+    assert first.status_code == 200, first.text
+    assert first.json()["thread_id"] == "analyse"
+    assert first.json()["rewritten_question"] is None
+
+    second = api.post(
+        "/api/ask",
+        json={"question": "et le trimestre précédent ?", "thread_id": "analyse"},
+    )
+    assert second.status_code == 200, second.text
+    payload = second.json()
+    assert payload["rewritten_question"] == (
+        "compare le revenu du T4 2017 avec le T1 2018"
+    )
+    assert payload["result"]["base"]["start"] == "2017-10-01"
+    assert payload["result"]["current"]["start"] == "2018-01-01"
+    assert payload["run_id"] != first.json()["run_id"]
+
+    # La question de suivi est bien réécrite depuis l'historique du thread.
+    rewrite_prompt = llm.calls[1][1]
+    assert "2018-01-01" in rewrite_prompt
+    assert "et le trimestre précédent ?" in rewrite_prompt
+
+    conversation = api.get("/api/conversations/analyse").json()
+    assert [turn["index"] for turn in conversation["turns"]] == [1, 2]
+    second_turn = conversation["turns"][1]
+    assert second_turn["question"] == "et le trimestre précédent ?"
+    assert second_turn["rewritten_question"] == (
+        "compare le revenu du T4 2017 avec le T1 2018"
+    )
+    assert second_turn["periods"]["base"] == ["2017-10-01", "2017-12-31"]
+    assert second_turn["run_id"] == payload["run_id"]

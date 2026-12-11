@@ -207,8 +207,12 @@ class QuestionInterpreterStep:
         if self._telemetry is not None:
             llm = TracedLLM(llm, self._telemetry, run_id=state.run_id)
 
+        # Une question de suivi a été réécrite en amont (ADR-013) ; la question
+        # d'origine reste dans `state.question` pour la trace et l'interface.
+        question = str(state.data.get("rewritten_question") or state.question)
+
         try:
-            result = interpret_question(state.question, llm)
+            result = interpret_question(question, llm)
         except LLMError as error:
             # Génération ou transport : réessayer a du sens (ADR-007).
             return StepOutcome(state, Outcome.RETRY, message=str(error))

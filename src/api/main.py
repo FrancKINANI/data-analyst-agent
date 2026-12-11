@@ -26,6 +26,7 @@ from pydantic import BaseModel, Field
 
 from agent import load_packs
 from agent.core import discovery, registry
+from agent.core.conversation import DEFAULT_RECENT_LIMIT, ConversationStore
 from agent.core.postgres import resolve_dsn
 from agent.core.telemetry.span import sanitize
 from agent.core.types import SqlSafetyError, ToolInputError, UnknownSourceError
@@ -43,10 +44,13 @@ from agent.packs.olist.workflows.revenue_change import (
 
 RUNS_DB = os.environ.get("RUNS_DB", "data/runs.sqlite3")
 SPANS_FILE = os.environ.get("SPANS_FILE", "data/spans.jsonl")
+CONVERSATIONS_DB = os.environ.get("CONVERSATIONS_DB", "data/conversations.sqlite3")
 
-os.makedirs(os.path.dirname(RUNS_DB) or ".", exist_ok=True)
+for _path in (RUNS_DB, SPANS_FILE, CONVERSATIONS_DB):
+    os.makedirs(os.path.dirname(_path) or ".", exist_ok=True)
 run_store = RunStore(RUNS_DB)
 span_recorder = SpanRecorder(SPANS_FILE)
+conversation_store = ConversationStore(CONVERSATIONS_DB)
 
 
 def _runner(steps: dict[str, Any], router) -> Runner:
@@ -107,6 +111,16 @@ class AskRequest(BaseModel):
     """Corps de `POST /api/ask`."""
 
     question: str = Field(min_length=3, description="Question en langage naturel.")
+    thread_id: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=64,
+        pattern=r"^[A-Za-z0-9._-]+$",
+        description=(
+            "Conversation à poursuivre ; absent = question isolée. "
+            "Le client choisit l'identifiant, le serveur ne l'invente pas."
+        ),
+    )
 
 
 class RevenueCompareRequest(BaseModel):
@@ -232,13 +246,16 @@ def revenue_compare(request: RevenueCompareRequest) -> dict[str, Any]:
 def ask(request: AskRequest) -> dict[str, Any]:
     """Question en langage naturel → comparaison de revenu (US1).
 
-    Le modèle ne produit que des paramètres ; ils sont validés contre le domaine
-    avant toute requête. Si la question est ambiguë, l'API renvoie une demande de
-    clarification plutôt que de deviner.
+    Avec un `thread_id`, la question est replacée dans son historique
+    (ADR-013) : une question de suivi est réécrite en question autoportante
+    avant d'être interprétée. Le modèle ne produit que des paramètres ; ils sont
+    validés contre le domaine avant toute requête. Si la question reste ambiguë,
+    l'API renvoie une demande de clarification plutôt que de deviner.
     """
     from agent.core.llm import LLMNotConfigured, OpenAICompatibleLLM
     from agent.core.orchestration import Runner, RunState
     from agent.packs.olist.workflows.interpret_question import QuestionInterpreterStep
+    from agent.packs.olist.workflows.resolve_followup import FollowupResolutionStep
     from agent.packs.olist.workflows.revenue_change import RevenueComparisonStep
 
     try:
@@ -246,22 +263,46 @@ def ask(request: AskRequest) -> dict[str, Any]:
     except LLMNotConfigured as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
 
+    history: list[dict[str, Any]] = []
+    summary = None
+    if request.thread_id:
+        conversation = conversation_store.get_conversation(request.thread_id)
+        summary = conversation.summary
+        history = [
+            turn.to_dict()
+            for turn in conversation_store.recent_turns(
+                request.thread_id, limit=DEFAULT_RECENT_LIMIT
+            )
+        ]
+
     runner = _runner(
         {
+            "resolve_followup": FollowupResolutionStep(
+                llm=llm, telemetry=span_recorder
+            ),
             "interpret_question": QuestionInterpreterStep(
                 llm=llm, telemetry=span_recorder
             ),
             "revenue_comparison": RevenueComparisonStep(),
         },
-        lambda state: state.data.get("next", "interpret_question"),
+        lambda state: state.data.get(
+            "next", "resolve_followup" if history else "interpret_question"
+        ),
     )
-    state = runner.run(RunState(question=request.question))
+    state = runner.run(
+        RunState(
+            question=request.question,
+            data={"history": history, "conversation_summary": summary},
+        )
+    )
 
     if state.status.value == "needs_input":
         return {
             "status": "needs_input",
             "question": state.pending_question,
             "run_id": state.run_id,
+            "thread_id": request.thread_id,
+            "interpretation": state.data.get("interpretation"),
         }
     if state.status.value != "done":
         raise HTTPException(
@@ -270,10 +311,30 @@ def ask(request: AskRequest) -> dict[str, Any]:
         )
 
     comparison = state.data.get("comparison", {})
+
+    if request.thread_id:
+        conversation_store.append_turn(
+            request.thread_id,
+            request.question,
+            rewritten_question=state.data.get("rewritten_question"),
+            periods=state.data.get("periods"),
+            result={
+                "metric": comparison.get("metric"),
+                "currency": comparison.get("currency"),
+                "change": comparison.get("change"),
+                "base": (comparison.get("base") or {}).get("comparable_revenue"),
+                "current": (comparison.get("current") or {}).get("comparable_revenue"),
+            },
+            run_id=state.run_id,
+        )
+
     return sanitize(
         {
             "status": "done",
             "run_id": state.run_id,
+            "thread_id": request.thread_id,
+            "question": state.question,
+            "rewritten_question": state.data.get("rewritten_question"),
             "response": comparison.get("answer"),
             "result": {
                 "base": comparison.get("base"),
@@ -322,6 +383,24 @@ def get_run_result(run_id: str) -> dict[str, Any]:
     if state is None:
         raise HTTPException(status_code=404, detail=f"Run inconnu : {run_id}.")
     return sanitize({"run_id": run_id, "data": state.data})
+
+
+@app.get("/api/conversations/{thread_id}", tags=["mémoire"])
+def get_conversation(thread_id: str, limit: int = 20) -> dict[str, Any]:
+    """Tours conservés d'une conversation : question, réécriture, périodes, run.
+
+    Un `thread_id` inconnu est un objet vide valide, pas une erreur : le client
+    peut l'utiliser pour vérifier qu'une conversation existe.
+    """
+    conversation = conversation_store.get_conversation(thread_id)
+    turns = conversation_store.recent_turns(thread_id, limit=limit)
+    return sanitize(
+        {
+            "thread_id": conversation.thread_id,
+            "summary": conversation.summary,
+            "turns": [turn.to_dict() for turn in turns],
+        }
+    )
 
 
 @app.get("/api/spans", tags=["monitoring"])

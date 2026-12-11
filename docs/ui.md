@@ -117,7 +117,8 @@ rendue visible.
 | `GET /api/sources` | `list_data_sources()` |
 | `GET /api/sources/{id}` | `describe_data_source(id)` |
 | `GET /api/capabilities` | `list_capabilities()` |
-| `POST /api/ask` | question → réponse structurée (`result`, `charts`, `trace`, `limitations`) |
+| `POST /api/ask` | question → réponse structurée (`result`, `charts`, `trace`, `limitations`) ; `thread_id` optionnel pour un suivi |
+| `GET /api/conversations/{thread_id}` | tours d'une conversation : question, réécriture, périodes, run |
 | `POST /api/dashboards` | créer / enregistrer une page de tableau de bord |
 
 La réponse de `POST /api/ask` réutilise le format d'ADR-008 :
