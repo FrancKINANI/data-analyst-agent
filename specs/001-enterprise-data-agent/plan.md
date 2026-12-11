@@ -5,7 +5,7 @@
 
 ## Résumé
 
-Construire progressivement un agent générique d’analyse de données, en validant d’abord sur Olist un parcours de comparaison de revenus dans PostgreSQL. L’agent devra produire des calculs reproductibles, expliciter leur définition et leurs limites, puis décomposer les variations par catégorie et État. Le périmètre s’appuie sur le pipeline de données existant et ne suppose pas encore de RAG, MCP ni de conception multi-agent.
+Construire progressivement un agent générique d’analyse de données, en validant d’abord sur Olist un parcours de comparaison de revenus dans PostgreSQL. L’agent devra produire des calculs reproductibles, expliciter leur définition et leurs limites, puis décomposer les variations par catégorie et État. Le périmètre s’appuie sur le pipeline de données existant et ne suppose pas de RAG ni de MCP au premier parcours. La cible d’architecture est le **multi-agent** (ADR-003), avec l’agent unique comme repli assumé si le temps disponible ne permet pas le découpage.
 
 ## Contexte technique
 
@@ -60,4 +60,4 @@ Construire progressivement un agent générique d’analyse de données, en vali
 
 ## Suivi de complexité
 
-Aucune architecture RAG ou multi-agent n’est justifiée pour le premier parcours. L’orchestration est écrite explicitement (étapes typées, routage, reprise, budget de tentatives) plutôt qu’obtenue d’un framework (ADR-011). L’interface web (Next.js/React/TypeScript + FastAPI) ajoute un service frontend et une API : c’est un choix de produit assumé, pas une nécessité du premier parcours SQL, qui se valide d’abord en ligne de commande.
+Le premier parcours ne dépend ni de RAG ni de MCP, mais il est conçu pour les accueillir (ADR-002 §6) ; le multi-agent est la cible d’architecture (ADR-003) et s’obtient par ajout d’étapes, sans framework externe. L’orchestration est écrite explicitement (étapes typées, routage, reprise, budget de tentatives) plutôt qu’obtenue d’un framework (ADR-011). L’interface web (Next.js/React/TypeScript + FastAPI) ajoute un service frontend et une API : c’est un choix de produit assumé, pas une nécessité du premier parcours SQL, qui se valide d’abord en ligne de commande.

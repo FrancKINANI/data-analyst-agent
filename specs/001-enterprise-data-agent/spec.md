@@ -56,7 +56,7 @@ Après la comparaison, l’analyste demande où la variation s’est produite. L
 - **FR-007** : Pour US2, l’agent doit décomposer les montants par catégorie et par État du client sans dupliquer les lignes de commande.
 - **FR-008** : L’agent doit préserver les catégories source même si leur traduction est absente.
 - **FR-009** : L’agent doit indiquer quand une conclusion est descriptive et ne pas affirmer une causalité non démontrée.
-- **FR-010** : L’interface et l’orchestration restent des décisions d’implémentation; le premier périmètre ne doit pas exiger RAG, MCP ou multi-agent.
+- **FR-010** : L’interface et l’orchestration restent des décisions d’implémentation; le premier périmètre ne doit pas exiger RAG, MCP ou multi-agent. Le multi-agent reste la cible d’architecture (ADR-003), mais il ne conditionne aucune exigence du MVP.
 
 ## Entités métier
 

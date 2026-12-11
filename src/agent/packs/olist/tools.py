@@ -9,6 +9,7 @@ Aucun outil n'accède à la base autrement que par le cœur.
 
 from __future__ import annotations
 
+import calendar
 from datetime import date, datetime
 from typing import Any
 
@@ -63,12 +64,21 @@ def _validate_period(start: Any, end: Any) -> tuple[date, date, tuple[str, ...]]
         warnings.append(
             f"Période élargie : les données s'arrêtent le {schema.COVERAGE_END}."
         )
-    if start_date.day != 1 or end_date.day != 1:
+    if not _starts_month(start_date) or not _ends_month(end_date):
         warnings.append(
             "La période commence ou se termine en cours de mois : les mois partiels "
             "ne sont pas comparables à des mois complets."
         )
     return start_date, end_date, tuple(warnings)
+
+
+def _starts_month(value: date) -> bool:
+    return value.day == 1
+
+
+def _ends_month(value: date) -> bool:
+    """Vrai si la date est le dernier jour de son mois."""
+    return value.day == calendar.monthrange(value.year, value.month)[1]
 
 
 def _validate_status(status_filter: Any) -> str | None:

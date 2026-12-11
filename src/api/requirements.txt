@@ -1,0 +1,6 @@
+# Dépendances du service HTTP (le pipeline de données reste sur psycopg seul).
+fastapi>=0.115
+uvicorn[standard]>=0.30
+psycopg[binary]>=3.1
+# `uvicorn --env-file .env` (option documentée dans le README)
+python-dotenv>=1.0

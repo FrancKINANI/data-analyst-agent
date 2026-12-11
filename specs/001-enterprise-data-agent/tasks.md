@@ -30,12 +30,15 @@
 
 **Vérification indépendante** : comparer une réponse à la requête de référence décrite dans quickstart.md pour les mêmes périodes et filtres.
 
-- [ ] T008 [US1] Interpréter l’indicateur, les périodes et les filtres dans src/agent/workflows/revenue_change.py
-- [ ] T008 [US1] Interpréter l’indicateur, les périodes et les filtres dans src/agent/workflows/revenue_change.py — **en attente du LLM** (l’étape consomme déjà `state.data["periods"]`)
+- [x] T008 [US1] Interpréter l’indicateur, les périodes et les filtres dans src/agent/packs/olist/workflows/interpret_question.py (sortie JSON validée contre le domaine ; clarification demandée plutôt que devinée)
 - [x] T009 [US1] Générer, valider et exécuter la requête de comparaison mensuelle dans src/agent/packs/olist/workflows/revenue_change.py
 - [x] T010 [US1] Calculer les variations absolue et relative sans inclure les mois incomplets comme périodes complètes dans src/agent/packs/olist/analysis/period_comparison.py
 - [x] T011 [US1] Présenter les valeurs, la définition, les filtres et les limites dans src/agent/packs/olist/workflows/revenue_change.py
-- [ ] T012 [US1] Exposer le parcours US1 par une API FastAPI (POST /api/ask) consommée par le frontend Next.js + React + TypeScript (Tailwind + shadcn/ui), selon docs/ui.md
+- [x] T012 [US1] Exposer le parcours US1 par une API FastAPI dans src/api/main.py : `/api/health`, `/api/sources`, `/api/sources/{id}`, `/api/capabilities`, `/api/metrics`, `/api/revenue/compare`, `/api/ask` ; sans clé de modèle, `/api/ask` répond **503** (et non plus 501)
+- [ ] T008b [US1] Résoudre les questions de suivi à partir de l'historique (réécriture autoportante) dans src/agent/packs/olist/workflows/resolve_followup.py, selon ADR-013
+- [ ] T008c [US1] Créer la mémoire de conversation (tours structurés, résumé de session, thread_id) dans src/agent/core/conversation/
+- [ ] T012c [US1] Construire l'écran Monitoring du frontend (liste des runs, chronologie, SQL, indicateurs) selon docs/ui.md et ADR-014
+- [ ] T012b [US1] Construire le frontend Next.js + React + TypeScript (Tailwind + shadcn/ui) consommant cette API, selon docs/ui.md
 
 ## Phase 4 : US2 — Décomposer les facteurs (P2)
 
@@ -78,7 +81,36 @@
   (2017-01-15 → 2017-03-31) : janvier exclu du comparable (613 300,67 vs 719 451,41).
 - Le parcours s’exécute comme `Step` d’orchestration : statut `done`, spans
   `step.revenue_comparison` et `run` écrites.
-- Reste T008 (interprétation en langage naturel) : bloquée par l’absence de LLM branché.
+- Reste T008b/T008c (questions de suivi, mémoire de conversation) : spécifiées par ADR-013, non implémentées.
+
+### Note d’exécution — API (2026-12-11)
+
+- `src/api/main.py` : l’API ne calcule rien, elle sérialise les `ToolResult` et
+  filtre les secrets (`sanitize`) avant réponse.
+- Vérifié en HTTP : `/api/revenue/compare` retourne 733 398,94 → 2 764 402,78 BRL,
+  +276,93 %, deux traces `olist_postgres`, zéro avertissement sur des périodes
+  complètes ; `/api/health` 200, `/openapi.json` 200.
+- Codes d’erreur vérifiés : dates inversées et statut inconnu → 422, source
+  inconnue → 404, `/api/ask` sans clé → **503** (explicite, pas de simulation de compréhension).
+- Correction au passage : la détection de mois partiel comparait `end.day != 1`
+  au lieu du dernier jour du mois, ce qui signalait à tort `2017-03-31`.
+- Dépendances ajoutées : `fastapi`, `uvicorn` (src/api/requirements.txt).
+
+### Note d’exécution — interprétation (2026-12-11)
+
+- `src/agent/core/llm/` : contrat `LLM` + client compatible OpenAI (NVIDIA NIM inclus),
+  sans SDK (bibliothèque standard). La clé est lue dans l’environnement, jamais journalisée.
+- Le modèle ne produit que des paramètres ; `parse_interpretation()` valide dates,
+  couverture et statut. Une sortie hors domaine est refusée, pas corrigée.
+- Vérifié avec un faux client (déterministe, sans clé) : chaîne complète
+  question → périodes → comparaison → réponse (+276,93 %, 2 étapes) ; clarification
+  → `needs_input` ; six sorties invalides refusées (hors couverture, statut inconnu,
+  dates inversées, date illisible, périodes incomplètes, clarification sans question) ;
+  erreur de transport → 3 tentatives puis échec (ADR-007).
+- `/api/ask` : **503** explicite sans clé, **422** si la question est trop courte,
+  200 avec réponse, preuves et limites quand le modèle est configuré.
+- Reste à faire : essai réel contre NVIDIA NIM, qui exige d’exporter la clé
+  (jamais lue depuis `.env` par le code).
 
 ## Dépendances et ordre d’exécution
 

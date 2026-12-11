@@ -2,7 +2,7 @@
 
 Projet d'apprentissage et de démonstration : construire un agent générique capable de répondre à des questions analytiques en explorant PostgreSQL, en exécutant des requêtes contrôlées et en justifiant ses conclusions.
 
-Le projet commence par une tranche métier limitée : analyser une variation de revenus dans le jeu public Olist Brazilian E-commerce. L'agent applicatif n'est pas encore implémenté. Le dépôt contient déjà le jeu de données et un premier socle de profilage, de modélisation et d'ingestion Olist.
+Le projet commence par une tranche métier limitée : analyser une variation de revenus dans le jeu public Olist Brazilian E-commerce. Le socle de données (profilage, modélisation, ingestion), le cœur d'agent, les outils Olist et le parcours US1 exposé par l'API existent ; l'interface Next.js reste à construire.
 
 ## Vision produit
 
@@ -27,7 +27,7 @@ L'agent doit :
 
 Cette définition a été approuvée et les indicateurs sont catalogués dans `docs/KPI_definitions.md`.
 
-## Architecturproduit proposé
+## Architecture produit proposée
 
 ```
 Conversational Analytics Interface
@@ -120,14 +120,27 @@ un schéma ou un format = ajouter un pack dans `src/agent/packs/`, sans toucher 
 `core/`. L'agent commence par découvrir ce qui existe (`list_data_sources`,
 `describe_data_source`, `list_capabilities`) avant toute analyse.
 
+**Phase 3 livrée (2026-12-11)** :
+- `src/agent/core/llm/` — contrat `LLM` et client compatible OpenAI/NVIDIA NIM sans
+  SDK ; la clé vient de l'environnement et n'apparaît jamais dans une erreur ni une trace
+- `src/agent/packs/olist/workflows/interpret_question.py` — question → périodes
+  validées ; le modèle ne produit que des paramètres, une sortie hors domaine est
+  refusée et une ambiguïté déclenche une clarification
+- `src/api/main.py` — API FastAPI : découverte, `/api/revenue/compare`, `/api/ask`,
+  et monitoring (`/api/runs`, `/api/spans`, `/api/stats`)
+- Décisions : `ADR-013` (conversation augmentée par récupération) et `ADR-014`
+  (monitoring maison), `docs/ui.md` (interface cible Next.js + FastAPI)
+
 **À faire ensuite** :
-- Sécuriser un accès SQL en lecture seule avec privilèges minimaux (rôle dédié)
-- Construire et valider le parcours de comparaison US1 (comparaison de périodes)
+- Écrire les tests automatisés (le dépôt n'en contient aucun aujourd'hui)
+- Construire le frontend Next.js (tableau de bord et écran Monitoring, `docs/ui.md`)
+- Implémenter la mémoire de conversation et la résolution des questions de suivi
+  (`ADR-013`)
 - Ajouter la décomposition US2 (catégories, État)
-- Implémenter les Automated Insights (observations automatiques)
-- Mettre en place le Conversational Investigation (contexte entre questions)
+- Instrumenter l'appel LLM comme une span (`ADR-014`, seule zone encore aveugle)
+- Sécuriser un accès SQL en lecture seule avec privilèges minimaux (rôle dédié)
 - Valider le framework d'évaluation (7 dimensions)
-- Tester le changement de domaine (passer d'Olist à un scenario PMO)
+- Tester le changement de domaine (passer d'Olist à un scénario PMO)
 
 ## Structure du projet
 
@@ -143,12 +156,17 @@ src/
 │   ├── profile_olist.py          profilage des CSV
 │   ├── schema.sql                tables staging et modèle Olist dans PostgreSQL
 │   ├── transform.sql             transformation staging vers Olist
-│   └── ingest_olist.py           chargement et transformation PostgreSQL
+│   ├── ingest_olist.py           chargement et transformation PostgreSQL
+│   ├── agent/core/               coeur générique : registre, linter, exécution, découverte,
+│   │                             orchestration, télémétrie, client LLM (aucun domaine)
+│   ├── agent/packs/olist/        pack Olist : schéma, source, outils, analyses, parcours
+│   └── api/main.py               API FastAPI (découverte, US1, monitoring)
+.github/workflows/                CI : tests et vérifications à chaque push
 specs/001-enterprise-data-agent/  spécification, plan, modèle et tâches
-tests/                          tests unitaires et d'intégration
+tests/                            tests automatisés (pytest)
 
 La stack est décidée (2026-12-11) : **Next.js + React + TypeScript** et **Tailwind CSS + shadcn/ui** pour l'interface, **FastAPI** pour l'API et l'agent, **PostgreSQL** pour l'entrepôt. Streamlit est écarté. Le détail de l'écran cible et du contrat d'API est dans `docs/ui.md`.
-L'orchestration et la télémétrie sont écrites maison, sans LangGraph ni LangSmith : étapes typées, routage explicite, reprise après clarification, budget de tentatives, traces locales au format OpenTelemetry (`ADR-011`). RAG et MCP ne sont pas nécessaires au premier parcours.
+L'orchestration et la télémétrie sont écrites maison, sans LangGraph ni LangSmith : étapes typées, routage explicite, reprise après clarification, budget de tentatives, traces locales au format OpenTelemetry (`ADR-011`). RAG, MCP et multi-agent sont pensés **dès la conception** (ADR-002, ADR-003) : le MVP n'en dépend pas, mais les coutures existent déjà — un agent est une étape typée, le contrat d'outils est exposable en MCP, et le Knowledge Layer est séparé des prompts, donc indexable.
 
 **Ce que ça change concrètement** : ajouter une base, un schéma PostgreSQL différent ou un autre format = créer `src/agent/packs/<nom>/` et une ligne dans `src/agent/packs/__init__.py`. Zéro modification de `src/agent/core/`. Et l'agent commence par demander ce qui existe (`list_data_sources`, `describe_data_source`, `list_capabilities`) au lieu de tout charger.
 ```
@@ -169,6 +187,53 @@ python3 src/ingest_olist.py --dsn postgresql:///olist
 ```
 
 Le profilage lit les CSV et produit `docs/data_quality_report.md`. L'ingestion charge les CSV dans staging puis les transforme vers le schéma olist. Les CSV sources ne doivent pas être réécrits.
+
+## Lancer l'API
+
+```bash
+pip install -r src/api/requirements.txt
+PYTHONPATH=src DATABASE_URL=postgresql:///olist \
+    .venv/bin/uvicorn api.main:app --reload --port 8000
+```
+
+Documentation interactive : `http://127.0.0.1:8000/docs`.
+
+Pour `/api/ask`, la clé doit être dans l'environnement du processus — le code de
+l'agent ne lit jamais `.env` (`docs/security.md`) :
+
+```bash
+# Option 1 : exporter dans le shell
+export LLM_API_KEY=…            # ou NVIDIA_NIM_API_KEY
+export LLM_BASE_URL=https://integrate.api.nvidia.com/v1   # défaut
+export LLM_MODEL=nvidia/nemotron-3-ultra-550b-a55b       # défaut
+
+# Option 2 : laisser uvicorn charger le fichier (l'agent lit toujours os.environ)
+.venv/bin/uvicorn api.main:app --env-file .env --reload --port 8000
+```
+
+| Endpoint | Rôle |
+|---|---|
+| `GET /api/health` | état du service, sources et outils enregistrés |
+| `GET /api/sources` | sources déclarées, avec vérification d'accès |
+| `GET /api/sources/{id}` | contenu, grain, mesures, vocabulaires, outils |
+| `GET /api/capabilities` | quelle mesure depuis quelle source, par quel outil |
+| `GET /api/metrics` | mesures approuvées et leur définition |
+| `POST /api/revenue/compare` | comparaison de deux périodes (US1), avec traces et limites |
+| `POST /api/ask` | question en langage naturel → comparaison (US1) ; **503** si aucune clé n'est exportée |
+| `GET /api/runs` | derniers runs (entrée du monitoring) |
+| `GET /api/runs/{id}` | détail d'un run : étapes, événements, tentatives, erreur |
+| `GET /api/runs/{id}/result` | résultat produit par le run |
+| `GET /api/spans` | spans récentes (durées d'étapes et d'appels SQL) |
+| `GET /api/stats` | volumes, statuts, durées médiane et maximale |
+
+Exemple :
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/revenue/compare \
+  -H 'Content-Type: application/json' \
+  -d '{"base_start":"2017-01-01","base_end":"2017-03-31",
+       "current_start":"2018-01-01","current_end":"2018-03-31"}'
+```
 
 ## Principes de conception
 
@@ -193,7 +258,8 @@ Le profilage lit les CSV et produit `docs/data_quality_report.md`. L'ingestion c
 - Catalogue KPIs : docs/KPI_definitions.md
 - Framework d'évaluation : docs/evaluation_framework.md
 
-Aucun code applicatif d'agent n'a été créé dans cette étape. Le dépôt contient le socle de données et les documents de conception pour que l'agent puisse être implémenté par la suite.
+Le socle de données, le cœur d'agent, les outils Olist et l'API existent ; les
+tests automatisés et l'interface Next.js sont les prochains chantiers.
 
 ## Installation rapide (déjà fait)
 

@@ -1,0 +1,68 @@
+"""Contrat du fournisseur de langage et configuration.
+
+Règles de sécurité (`docs/security.md`) :
+
+- la clé d'API est lue dans l'environnement, jamais écrite dans le code ni dans
+  un fichier du dépôt ;
+- elle n'apparaît dans aucune erreur, aucun log, aucune trace ;
+- `.env` n'est jamais lu par le code : c'est à l'opérateur d'exporter la variable.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from typing import Any, Protocol, runtime_checkable
+
+
+class LLMError(RuntimeError):
+    """Échec d'appel au modèle : réseau, quota, réponse inexploitable."""
+
+
+class LLMNotConfigured(LLMError):
+    """Aucune clé fournie : le service doit répondre explicitement, pas deviner."""
+
+
+@dataclass(frozen=True)
+class LLMConfig:
+    """Configuration lue dans l'environnement au moment de l'usage."""
+
+    api_key: str
+    base_url: str = "https://integrate.api.nvidia.com/v1"
+    model: str = "nvidia/nemotron-3-ultra-550b-a55b"
+    timeout_s: float = 30.0
+    temperature: float = 0.0
+
+    @classmethod
+    def from_env(cls) -> LLMConfig:
+        """Construit la configuration depuis `os.environ`.
+
+        Raises:
+            LLMNotConfigured: si aucune clé n'est disponible.
+        """
+        key = (
+            os.environ.get("LLM_API_KEY")
+            or os.environ.get("NVIDIA_NIM_API_KEY")
+            or ""
+        ).strip()
+        if not key:
+            raise LLMNotConfigured(
+                "Aucune clé de modèle configurée. Exportez LLM_API_KEY "
+                "(ou NVIDIA_NIM_API_KEY) avant de lancer le service."
+            )
+        return cls(
+            api_key=key,
+            base_url=os.environ.get("LLM_BASE_URL", cls.base_url).rstrip("/"),
+            model=os.environ.get("LLM_MODEL", cls.model),
+            timeout_s=float(os.environ.get("LLM_TIMEOUT_S", cls.timeout_s)),
+            temperature=float(os.environ.get("LLM_TEMPERATURE", cls.temperature)),
+        )
+
+
+@runtime_checkable
+class LLM(Protocol):
+    """Ce qu'une étape métier attend d'un modèle : du JSON, et rien d'autre."""
+
+    def complete_json(self, system: str, user: str) -> dict[str, Any]:
+        """Retourne un objet JSON. Lève `LLMError` si la réponse est inexploitable."""
+        ...

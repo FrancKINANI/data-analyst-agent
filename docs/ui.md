@@ -134,6 +134,56 @@ s'ajoute `visualization` (`null` si une réponse textuelle suffit).
   pas des requêtes écrites côté client.
 - Aucune donnée sensible dans les résultats : les outils n'exposent que des agrégats.
 
+## Écran Monitoring — tout ce que l'agent fait est visible
+
+Accès depuis le rail de navigation. Deux colonnes.
+
+### Colonne gauche — liste des runs
+
+`GET /api/runs` alimente une liste triée du plus récent au plus ancien :
+
+| Colonne | Contenu |
+|---|---|
+| Statut | `done` / `needs_input` / `failed` / `running`, avec pastille de couleur |
+| Question | question posée, tronquée |
+| Étapes | nombre d'étapes exécutées |
+| Mise à jour | horodatage relatif |
+
+Un clic sélectionne le run et charge son détail.
+
+### Colonne droite — chronologie du run
+
+`GET /api/runs/{id}` puis `GET /api/spans`.
+
+1. **En-tête** : run id (copiable), statut, question, durée totale (`span run`).
+2. **Chronologie** : une ligne par étape — nom, statut, durée, attributs. Les
+   attributs reprennent la trace d'ADR-006 : `provider`, `sql_generated`,
+   `row_count`, `row_limit`, `truncated`.
+3. **SQL exécuté** : bloc repliable, en police monospace, avec le nombre de lignes
+   et la durée. C'est la preuve, pas un détail de debug.
+4. **Événements** : `step_started`, `step_finished`, `needs_input`, `failed`.
+5. **Résultat** : `GET /api/runs/{id}/result`, tel que l'utilisateur l'a reçu.
+
+### Bandeau d'indicateurs
+
+`GET /api/stats` : nombre de runs, répartition par statut, durée médiane et maximale.
+Un run en `failed` ou une durée anormale doit être visible sans cliquer.
+
+### Règles d'affichage
+
+- **Aucune donnée inventée** : si un champ manque, l'afficher vide plutôt que de
+  calculer une valeur plausible.
+- **Aucun secret** : les payloads sont déjà assainis par l'API ; l'interface ne
+  doit pas contourner cet assainissement.
+- **Erreurs lisibles** : `error` brut, jamais reformulé en message rassurant.
+- **États vides** : « aucun run » est une information, pas une page blanche.
+
+### Ce qui reste aveugle
+
+L'appel au modèle de langage n'est pas encore instrumenté comme une span : la durée
+du run inclut la latence LLM, mais on ne la distingue pas. C'est la prochaine
+zone à rendre visible.
+
 ## Ce qui reste à décider
 
 - Bibliothèque de graphiques (Recharts vs ECharts vs visx) — à trancher au

@@ -14,3 +14,7 @@ __pycache__/
 # Artefacts Archify : HTML interactif non versionné, SVG commités dans docs/diagrams/
 .archify/
 docs/diagrams/*.html
+
+# Artefacts de monitoring local (runs, traces)
+data/runs.sqlite3
+data/spans.jsonl

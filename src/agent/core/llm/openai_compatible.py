@@ -1,0 +1,104 @@
+"""Client JSON pour toute API compatible OpenAI (dont NVIDIA NIM).
+
+Aucun SDK : `urllib.request` de la bibliothèque standard suffit, ce qui évite une
+dépendance lourde pour un seul appel HTTP.
+
+Sécurité : la clé ne sort jamais de cet objet. Elle est envoyée dans l'en-tête
+`Authorization`, n'est jamais journalisée et n'apparaît pas dans les exceptions.
+"""
+
+from __future__ import annotations
+
+import json
+import urllib.error
+import urllib.request
+from typing import Any
+
+from agent.core.llm.base import LLMConfig, LLMError
+
+
+class OpenAICompatibleLLM:
+    """Implémente le contrat `LLM` au-dessus de `/chat/completions`."""
+
+    def __init__(self, config: LLMConfig) -> None:
+        self._config = config
+
+    @classmethod
+    def from_env(cls) -> "OpenAICompatibleLLM":
+        """Instancie depuis l'environnement. Lève `LLMNotConfigured` si absent."""
+        return cls(LLMConfig.from_env())
+
+    def complete_json(self, system: str, user: str) -> dict[str, Any]:
+        payload = {
+            "model": self._config.model,
+            "temperature": self._config.temperature,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+            "response_format": {"type": "json_object"},
+        }
+        body = json.dumps(payload).encode("utf-8")
+        request = urllib.request.Request(
+            f"{self._config.base_url}/chat/completions",
+            data=body,
+            method="POST",
+            headers={
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "Authorization": f"Bearer {self._config.api_key}",
+            },
+        )
+
+        try:
+            with urllib.request.urlopen(request, timeout=self._config.timeout_s) as response:
+                raw = response.read().decode("utf-8")
+        except urllib.error.HTTPError as error:
+            # Le corps d'erreur d'un fournisseur peut contenir la clé : on ne le remonte pas.
+            raise LLMError(
+                f"Le fournisseur a refusé la requête (HTTP {error.code})."
+            ) from None
+        except urllib.error.URLError as error:
+            raise LLMError(f"Fournisseur injoignable : {error.reason}") from None
+        except TimeoutError:
+            raise LLMError(
+                f"Le modèle n'a pas répondu en {self._config.timeout_s:.0f} s."
+            ) from None
+
+        try:
+            envelope = json.loads(raw)
+            content = envelope["choices"][0]["message"]["content"]
+        except (ValueError, KeyError, IndexError, TypeError) as error:
+            raise LLMError("Réponse du modèle illisible (enveloppe inattendue).") from error
+
+        return _parse_json_content(content)
+
+
+def _parse_json_content(content: Any) -> dict[str, Any]:
+    """Extrait un objet JSON d'un contenu qui peut être encapsulé en texte."""
+    if isinstance(content, dict):
+        return content
+    if not isinstance(content, str):
+        raise LLMError("Le contenu du message n'est pas du texte.")
+
+    text = content.strip()
+    if text.startswith("```"):
+        text = text.strip("`")
+        if text.lower().startswith("json"):
+            text = text[4:]
+        text = text.strip()
+
+    try:
+        parsed = json.loads(text)
+    except ValueError:
+        start, end = text.find("{"), text.rfind("}")
+        if start == -1 or end <= start:
+            raise LLMError("Le modèle n'a pas renvoyé de JSON exploitable.") from None
+        try:
+            parsed = json.loads(text[start : end + 1])
+        except ValueError:
+            raise LLMError("Le modèle n'a pas renvoyé de JSON exploitable.") from None
+
+    if not isinstance(parsed, dict):
+        raise LLMError("Le modèle a renvoyé un JSON qui n'est pas un objet.")
+    return parsed
