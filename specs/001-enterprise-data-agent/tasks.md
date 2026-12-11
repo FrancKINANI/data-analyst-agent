@@ -17,9 +17,12 @@
 **But** : fournir une couche SQL bornée et traçable avant les parcours agent.
 
 - [x] T004 Définir et documenter l’indicateur approuvé par l’utilisateur dans docs/metrics/revenue.md
-- [ ] T005 Créer l’accès PostgreSQL analytique en lecture seule dans src/agent/tools/sql.py
-- [ ] T006 Valider les requêtes et borner les tables, la durée et le volume de résultats dans src/agent/tools/sql.py
-- [ ] T007 Créer le contexte du schéma et les règles de grain Olist dans src/agent/context/olist_schema.py
+- [x] T005 Créer l’accès PostgreSQL analytique en lecture seule dans src/agent/core/postgres.py
+- [x] T006 Valider les requêtes et borner les tables, la durée et le volume de résultats dans src/agent/core/guard.py et src/agent/core/postgres.py
+- [x] T007 Créer le contexte du schéma et les règles de grain Olist dans src/agent/packs/olist/schema.py
+- [x] T007b Fournir la découverte des sources de données multi-provider (registre src/agent/core/registry.py, outils src/agent/core/discovery.py) pour ne pas figer l’agent sur PostgreSQL
+- [x] T007c Séparer le cœur générique (src/agent/core/) des packs de domaine (src/agent/packs/), documenté par ADR-009 et docs/security.md
+- [x] T007d Fournir l’orchestration maison (étapes typées, routage, budget de tentatives, reprise SQLite) et la télémétrie locale (spans JSONL, assainissement des secrets) dans src/agent/core/orchestration/ et src/agent/core/telemetry/, documenté par ADR-011
 
 ## Phase 3 : US1 — Comparer les revenus (P1)
 
@@ -28,10 +31,11 @@
 **Vérification indépendante** : comparer une réponse à la requête de référence décrite dans quickstart.md pour les mêmes périodes et filtres.
 
 - [ ] T008 [US1] Interpréter l’indicateur, les périodes et les filtres dans src/agent/workflows/revenue_change.py
-- [ ] T009 [US1] Générer, valider et exécuter la requête de comparaison mensuelle dans src/agent/workflows/revenue_change.py
-- [ ] T010 [US1] Calculer les variations absolue et relative sans inclure les mois incomplets comme périodes complètes dans src/agent/analysis/period_comparison.py
-- [ ] T011 [US1] Présenter les valeurs, la définition, les filtres et les limites dans src/agent/answers/revenue_change.py
-- [ ] T012 [US1] Ajouter une interface de question/réponse minimale dans src/app.py après validation du choix Streamlit
+- [ ] T008 [US1] Interpréter l’indicateur, les périodes et les filtres dans src/agent/workflows/revenue_change.py — **en attente du LLM** (l’étape consomme déjà `state.data["periods"]`)
+- [x] T009 [US1] Générer, valider et exécuter la requête de comparaison mensuelle dans src/agent/packs/olist/workflows/revenue_change.py
+- [x] T010 [US1] Calculer les variations absolue et relative sans inclure les mois incomplets comme périodes complètes dans src/agent/packs/olist/analysis/period_comparison.py
+- [x] T011 [US1] Présenter les valeurs, la définition, les filtres et les limites dans src/agent/packs/olist/workflows/revenue_change.py
+- [ ] T012 [US1] Exposer le parcours US1 par une API FastAPI (POST /api/ask) consommée par le frontend Next.js + React + TypeScript (Tailwind + shadcn/ui), selon docs/ui.md
 
 ## Phase 4 : US2 — Décomposer les facteurs (P2)
 
@@ -42,7 +46,39 @@
 - [ ] T013 [US2] Calculer les contributions par catégorie, en préservant les catégories non traduites, dans src/agent/analysis/revenue_drivers.py
 - [ ] T014 [US2] Calculer les contributions par État client sans multiplier les lignes d’articles dans src/agent/analysis/revenue_drivers.py
 - [ ] T015 [US2] Rendre les segments triés et expliciter la différence entre décomposition et causalité dans src/agent/answers/revenue_drivers.py
-- [ ] T016 [US2] Ajouter les visualisations de comparaison et de contributions dans src/app.py
+- [ ] T016 [US2] Ajouter les visualisations de comparaison et de contributions dans l’interface Next.js (voir docs/ui.md : règle de choix graphique/texte et badge de preuve)
+
+## Note d’exécution — Phase 2 (2026-12-11)
+
+- `src/agent/core/` : registre déclaratif, linter SQL (allowlist **par source**),
+  exécution `READ ONLY` avec `statement_timeout` à 10 s et plafond de 500 lignes
+  appliqué côté SQL, découverte. Aucun nom de domaine dans ce paquet (ADR-009).
+- `src/agent/packs/olist/` : schéma, source déclarée, 4 outils du contrat ADR-006.
+- Trace conforme à ADR-006, enrichie d’un champ `provider` (extension nécessaire
+  au multi-provider).
+- Limite assumée du linter : analyse lexicale, pas syntaxique. La garantie
+  d’absence d’écriture vient de la transaction `READ ONLY`, pas du linter.
+- Sécurité et secrets : `docs/security.md`.
+- Extensibilité vérifiée : ajout d’une seconde source (`staging_postgres`) sans
+  modifier le cœur ; refus croisé des tables entre sources confirmé.
+- Vérification du 2026-12-11 : `get_monthly_revenue` reproduit la requête de
+  référence sur les 24 mois de couverture, écart 0,00 BRL (SC-001) ; la
+  décomposition par État reconstitué le total (écart 0,00) ; les 8 cas de refus
+  attendus sont refusés (écriture, table hors périmètre, multi-instructions,
+  statut, État, dates inversées, hors couverture, catégorie inconnue).
+
+### Note d’exécution — US1 (2026-12-11)
+
+- `compare_revenue_periods()` réutilise les outils, ne calcule aucun montant lui-même
+  hors agrégation, et produit une réponse qui énonce valeur, définition, filtres, limites.
+- Mois incomplets : détectés via `(année, mois)` et **exclus du total comparable**
+  (le total affiché reste visible). Base à zéro → variation relative `None`, jamais 0 %.
+- Vérifié : T1 2017 → T1 2018 = 733 398,94 → 2 764 402,78 BRL (+276,93 %),
+  **écart 0,0000 BRL** avec la requête de référence SQL ; période tronquée
+  (2017-01-15 → 2017-03-31) : janvier exclu du comparable (613 300,67 vs 719 451,41).
+- Le parcours s’exécute comme `Step` d’orchestration : statut `done`, spans
+  `step.revenue_comparison` et `run` écrites.
+- Reste T008 (interprétation en langage naturel) : bloquée par l’absence de LLM branché.
 
 ## Dépendances et ordre d’exécution
 
@@ -51,7 +87,7 @@
 - US1 (P1) dépend de Phase 2.
 - US2 (P2) dépend du modèle et des règles établis pour US1; l’analyse peut commencer après Phase 2 mais doit réutiliser exactement la même mesure.
 - Le MVP est US1. US2 ne démarre qu’après validation de la définition et de la réponse de comparaison.
-- Le choix d’orchestration (LangGraph) et d’interface (Streamlit) est confirmé au moment où T008 et T012 sont planifiées.
+- L’orchestration est maison (étapes typées, routage, reprise, budget de tentatives) et la télémétrie aussi : ADR-011. L’interface est fixée : Next.js + React + TypeScript, Tailwind + shadcn/ui, API FastAPI (docs/ui.md).
 
 ## Opportunités de travail en parallèle
 

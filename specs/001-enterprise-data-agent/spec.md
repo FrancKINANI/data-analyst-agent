@@ -79,5 +79,6 @@ Après la comparaison, l’analyste demande où la variation s’est produite. L
 - Olist représente des commandes e-commerce brésiliennes; les montants sont supposés en BRL.
 - Les neuf CSV Olist présents dans data/raw/olist sont les sources initiales.
 - La définition du revenu est **approuvée** : montant produit hors fret (`sum(order_items.price)`), par date d’achat, hors statuts canceled et unavailable; fret séparé; paiements pour le rapprochement; devise supposée BRL. Référence : `docs/metrics/revenue.md`.
-- LangGraph et Streamlit sont envisagés, mais le prototype doit d’abord confirmer leur nécessité et leurs versions.
+- L’interface est décidée (2026-12-11) : Next.js + React + TypeScript, Tailwind CSS + shadcn/ui, API FastAPI, PostgreSQL (`docs/ui.md`). Streamlit est écarté.
+- L’orchestration et l’observabilité sont maison : étapes typées, routage explicite, reprise, budget de tentatives, traces locales au format OpenTelemetry — sans LangGraph ni LangSmith (`ADR-011`).
 - Le corpus ne contient pas les coûts, marges, remboursements ou objectifs; l’agent ne peut pas conclure à une rentabilité ni attribuer causalement une variation.

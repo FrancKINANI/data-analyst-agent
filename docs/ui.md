@@ -1,0 +1,142 @@
+# Interface cible — Enterprise Data Intelligence System
+
+**Statut** : décidé le 2026-12-11 par le porteur du projet.
+**Remplace** : l'hypothèse Streamlit de `plan.md`.
+
+## Stack
+
+| Couche | Technologie | Rôle |
+|---|---|---|
+| Frontend | **Next.js + React + TypeScript** | Interface utilisateur |
+| Design system | **Tailwind CSS + shadcn/ui** | Composants et thème (dark par défaut) |
+| Backend | **FastAPI** | API HTTP, expose l'agent et ses outils |
+| Données | **PostgreSQL** | Entrepôt analytique (premier temps : Olist) |
+
+Streamlit est écarté : l'interface demandée est un produit (éditeur de tableau de
+bord, panneau assistants, états d'édition, partage), pas un script de démonstration.
+
+## Le principe de présentation
+
+L'agent se comporte comme **un vrai data analyst**, pas comme un terminal SQL :
+
+- si la question appelle **une valeur ou une réponse directe** → **du texte**,
+  court, avec la définition de l'indicateur et les limites ;
+- si elle appelle **une évolution, une répartition ou une comparaison** →
+  **un graphique**, choisi selon la forme des données ;
+- dans les deux cas, la **preuve est accessible** : SQL exécuté, durée, nombre de
+  lignes, source interrogée ;
+- l'agent **n'affiche jamais un tableau brut** en guise de réponse : il conclut,
+  puis laisse la preuve consultable.
+
+### Règle de choix graphique / texte
+
+| Forme du résultat | Rendu |
+|---|---|
+| Une valeur unique (total, moyenne, écart) | Texte + carte de métrique |
+| Série temporelle (revenu par mois) | Courbe / aire |
+| Répartition par catégorie ou État | Barres verticales ou horizontales |
+| Comparaison de deux périodes | Barres groupées ou deux courbes |
+| Corrélation entre deux mesures | Nuage de points |
+| Distribution d'une variable | Histogramme |
+| Plus de ~12 catégories | Barres horizontales triées, top N + « autres » |
+| Aucune donnée | Texte explicite, jamais un graphique vide |
+
+## Anatomie de l'écran
+
+Référence visuelle : tableau de bord sombre « Q4 Sales Analysis » fourni par le
+porteur du projet.
+
+### 1. Rail de navigation (gauche, ~64 px)
+
+Icônes verticales : tableau de bord, édition, recherche, chat, grille, base de
+données, avatar. Un seul item actif à la fois, surligné.
+
+### 2. Barre supérieure
+
+- Bouton retour + **titre du document** (« Q4 Sales Analysis ») ;
+- horodatage de dernière sauvegarde (« 1m ago ») + bouton de rafraîchissement ;
+- **AI Chat**, annuler / rétablir ;
+- actions : **Save**, **Edit**, **View**, **Published**, **Move**, **Scheduled**, **Share**.
+
+### 3. Barre d'onglets
+
+`Overview` (sélecteur), `All Charts`, `All Inputs`, `KPI & Metrics`,
+`Text & Content`, `Page Test`, `+ New Page`.
+
+Chaque onglet est une page du tableau de bord ; les mêmes cartes s'y répartissent.
+
+### 4. Rangée de filtres (cartes)
+
+| Carte | Contenu |
+|---|---|
+| **Date Range** | boutons rapides `7d` `30d` `90d` `MTD`, puis deux sélecteurs de date (`mm/dd/yyyy`) |
+| **Region** | sélecteur « Select… » alimenté par les valeurs déclarées par la source |
+| **Product** | sélecteur « Select… » alimenté par les valeurs de la source |
+
+Les options ne sont **jamais devinées** : elles viennent de
+`describe_data_source()`, qui publie les vocabulaires et entités disponibles.
+
+### 5. Rangée de métriques (cartes)
+
+Chaque carte porte un titre, un bouton d'expansion et un onglet **SQL**.
+
+- **Total Revenue** : valeur principale en gros, formatée (`$2.8M`), unité et devise.
+- **Health Metrics** : lignes clé/valeur (`MRR Growth 18.5`, `Churn Rate 2.3`).
+- **Orders Summary** : plusieurs sous-métriques en colonnes
+  (`ORDERS 12.8K`, `REVENUE $2.8M`, `AVG_ORDER $221`).
+
+### 6. Rangée de graphiques (cartes)
+
+En-tête : icône, titre, badge **SQL** avec contexte (`6 rows · 156ms`), sélecteur
+de type, plein écran.
+
+- **Revenue Trend** : courbe multi-séries, légende, axes libellés.
+- **Revenue by Category** : barres verticales, valeurs sur l'axe.
+
+Le badge de preuve (`rows · ms`) est obligatoire : c'est la trace d'ADR-006
+rendue visible.
+
+### 7. Panneau AI Assistant (droite, ~300 px)
+
+- en-tête « AI Assistant » repliable ;
+- fil de conversation : message utilisateur, indicateur d'étapes
+  (« 3 steps completed »), réponse structurée ;
+- la réponse suit toujours : **constat → preuve → recommandation** ;
+- zone de saisie fixée en bas, avec pièce jointe, mention et envoi.
+
+### 8. États d'interface à prévoir
+
+`idle`, `loading` (étapes de l'agent : découverte → requête → analyse),
+`empty` (aucune donnée), `error` (requête refusée, source indisponible),
+`truncated` (résultat partiel — doit être visible, pas silencieux).
+
+## Contrat d'API (esquisse)
+
+| Endpoint | Rôle |
+|---|---|
+| `GET /api/sources` | `list_data_sources()` |
+| `GET /api/sources/{id}` | `describe_data_source(id)` |
+| `GET /api/capabilities` | `list_capabilities()` |
+| `POST /api/ask` | question → réponse structurée (`result`, `charts`, `trace`, `limitations`) |
+| `POST /api/dashboards` | créer / enregistrer une page de tableau de bord |
+
+La réponse de `POST /api/ask` réutilise le format d'ADR-008 :
+`response`, `evidence`, `result`, `trace`, `limitations_globales`, auxquels
+s'ajoute `visualization` (`null` si une réponse textuelle suffit).
+
+## Implications pour l'implémentation
+
+- Le backend expose les outils **déjà écrits** (`core/`, `packs/`) ; il n'accède
+  jamais à PostgreSQL autrement que par eux.
+- Le frontend ne calcule **aucun chiffre** : il affiche ce que l'API retourne, y
+  compris la trace et les limites.
+- Les filtres (Date Range, Region, Product) deviennent des paramètres d'outils,
+  pas des requêtes écrites côté client.
+- Aucune donnée sensible dans les résultats : les outils n'exposent que des agrégats.
+
+## Ce qui reste à décider
+
+- Bibliothèque de graphiques (Recharts vs ECharts vs visx) — à trancher au
+  moment du frontend, pas avant.
+- Pagination et export (CSV, PNG) des cartes.
+- Authentification et partage : hors périmètre du MVP local.

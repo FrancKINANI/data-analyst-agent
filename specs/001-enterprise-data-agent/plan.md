@@ -10,7 +10,7 @@ Construire progressivement un agent générique d’analyse de données, en vali
 ## Contexte technique
 
 **Langage/version** : Python; version cible à fixer lors du prototype.  
-**Dépendances principales** : psycopg 3 existe déjà pour l’ingestion; LangGraph est envisagé pour l’orchestration et Streamlit pour l’interface, à confirmer avant implémentation.  
+**Dépendances principales** : psycopg 3 existe déjà pour l’ingestion; L’orchestration et l’observabilité sont maison, sans LangGraph ni LangSmith (ADR-011). L’interface est décidée (2026-12-11) : **Next.js + React + TypeScript**, **Tailwind CSS + shadcn/ui**, servis par une API **FastAPI** ; PostgreSQL reste l’entrepôt. Streamlit est écarté (voir `docs/ui.md`).  
 **Stockage** : PostgreSQL, avec schémas staging et olist présents dans src/schema.sql.  
 **Vérification** : contrôles SQL reproductibles et scénarios de validation manuelle; aucun framework de test n’est imposé dans cette spécification.  
 **Plateforme cible** : poste de développement local au départ.  
@@ -34,7 +34,7 @@ Construire progressivement un agent générique d’analyse de données, en vali
 3. **Créer une tranche analytique en lecture seule** : schéma explicite, validation des requêtes, limites de temps et de lignes, résultats typés.
 4. **Ajouter le parcours US1** : produire la comparaison de périodes et une réponse justifiée à partir des résultats SQL.
 5. **Ajouter US2** : décomposer par catégorie et État; vérifier la conservation du total et gérer les traductions absentes.
-6. **Choisir l’orchestration et l’interface** : garder Python/PostgreSQL; confirmer LangGraph et Streamlit après le parcours SQL minimal.
+6. **Orchestration et interface** : garder Python/PostgreSQL; orchestration et télémétrie maison, sans LangGraph ni LangSmith (ADR-011). L’interface est fixée : Next.js + React + TypeScript, Tailwind + shadcn/ui, API FastAPI (`docs/ui.md`).
 
 ## Structure prévue
 
@@ -60,4 +60,4 @@ Construire progressivement un agent générique d’analyse de données, en vali
 
 ## Suivi de complexité
 
-Aucune architecture multi-service, RAG ou multi-agent n’est justifiée pour le premier parcours. LangGraph et Streamlit restent des options et ne sont pas des prérequis de spécification.
+Aucune architecture RAG ou multi-agent n’est justifiée pour le premier parcours. L’orchestration est écrite explicitement (étapes typées, routage, reprise, budget de tentatives) plutôt qu’obtenue d’un framework (ADR-011). L’interface web (Next.js/React/TypeScript + FastAPI) ajoute un service frontend et une API : c’est un choix de produit assumé, pas une nécessité du premier parcours SQL, qui se valide d’abord en ligne de commande.

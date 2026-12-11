@@ -103,8 +103,25 @@ Les CSV bruts sont des sources de référence et ne doivent pas être modifiés 
 - Dépôt Git initialisé avec historique des modifications
 - PostgreSQL en conteneur Docker, base `olist` peuplée
 
+**Phase 2 livrée (2026-12-11)** :
+- `src/agent/core/` — cœur générique : registre déclaratif des sources, linter SQL
+  dont l'allowlist vient de la source, exécution `READ ONLY` (`statement_timeout`
+  10 s, plafond 500 lignes côté serveur), découverte des sources
+- `src/agent/packs/olist/` — pack de domaine : schéma et grain, source déclarée,
+  4 outils du contrat ADR-006 (`get_monthly_revenue`, `get_revenue_by_category`,
+  `get_state_distribution`, `get_order_count`)
+- Vérifié : revenu mensuel identique à la requête de référence sur 24/24 mois
+  (écart 0,00 BRL), décomposition par État réconciliée au total, 8 cas de refus
+  refusés, ajout d'une seconde source sans modifier le cœur
+- Décisions et sécurité : `ADR-009` (cœur/packs, découverte) et `docs/security.md`
+
+**Architecture des sources** : le cœur ne connaît aucun domaine. Ajouter une base,
+un schéma ou un format = ajouter un pack dans `src/agent/packs/`, sans toucher à
+`core/`. L'agent commence par découvrir ce qui existe (`list_data_sources`,
+`describe_data_source`, `list_capabilities`) avant toute analyse.
+
 **À faire ensuite** :
-- Sécuriser un accès SQL en lecture seule avec privilèges minimaux
+- Sécuriser un accès SQL en lecture seule avec privilèges minimaux (rôle dédié)
 - Construire et valider le parcours de comparaison US1 (comparaison de périodes)
 - Ajouter la décomposition US2 (catégories, État)
 - Implémenter les Automated Insights (observations automatiques)
@@ -130,8 +147,10 @@ src/
 specs/001-enterprise-data-agent/  spécification, plan, modèle et tâches
 tests/                          tests unitaires et d'intégration
 
-Les choix prévus — Python, PostgreSQL, LangGraph et Streamlit — sont détaillés dans les spécifications.
-LangGraph et Streamlit restent à confirmer au prototype ; RAG et MCP ne sont pas nécessaires au premier parcours mais sont prévus pour les extensions.
+La stack est décidée (2026-12-11) : **Next.js + React + TypeScript** et **Tailwind CSS + shadcn/ui** pour l'interface, **FastAPI** pour l'API et l'agent, **PostgreSQL** pour l'entrepôt. Streamlit est écarté. Le détail de l'écran cible et du contrat d'API est dans `docs/ui.md`.
+L'orchestration et la télémétrie sont écrites maison, sans LangGraph ni LangSmith : étapes typées, routage explicite, reprise après clarification, budget de tentatives, traces locales au format OpenTelemetry (`ADR-011`). RAG et MCP ne sont pas nécessaires au premier parcours.
+
+**Ce que ça change concrètement** : ajouter une base, un schéma PostgreSQL différent ou un autre format = créer `src/agent/packs/<nom>/` et une ligne dans `src/agent/packs/__init__.py`. Zéro modification de `src/agent/core/`. Et l'agent commence par demander ce qui existe (`list_data_sources`, `describe_data_source`, `list_capabilities`) au lieu de tout charger.
 ```
 
 ## Préparer la base Olist

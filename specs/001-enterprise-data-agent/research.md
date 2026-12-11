@@ -25,7 +25,7 @@ Cette note consigne les décisions de conception tirées du projet existant et d
 
 ### D5 — Adopter un parcours agent minimal
 **Décision** : commencer par une connexion PostgreSQL en lecture seule, génération et validation SQL, exécution bornée et réponse sourcée.  
-**Raison** : cette tranche valide le cœur du projet; LangGraph et Streamlit restent des choix prévus à confirmer durant le prototype.
+**Raison** : cette tranche valide le cœur du projet; L’orchestration et l’observabilité sont maison, sans LangGraph ni LangSmith (ADR-011). L’interface, elle, est décidée : Next.js + React + TypeScript, Tailwind + shadcn/ui, API FastAPI (`docs/ui.md`).
 
 ## Contrôles locaux en lecture seule
 
@@ -38,6 +38,7 @@ Cette note consigne les décisions de conception tirées du projet existant et d
 
 ## Non-décisions
 
-- Version précise de Python, modèle de langage, fournisseur LLM et versions de LangGraph/Streamlit.
+- Version précise de Python, modèle de langage et fournisseur LLM.
+- Version de Next.js, de React et de FastAPI, et bibliothèque de graphiques (Recharts, ECharts ou visx).
 - Déploiement, authentification multi-utilisateur, quotas de production et stratégie de rafraîchissement.
 - Revenu brut, revenu net, remboursements, marge ou reconnaissance comptable : ces notions ne sont pas déductibles des seuls CSV.

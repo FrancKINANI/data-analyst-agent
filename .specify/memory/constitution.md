@@ -22,7 +22,7 @@ Commencer par un flux complet et vérifiable pour l’analyse de revenus Olist. 
 
 - Source initiale : les neuf CSV publics Olist déjà placés dans data/raw/olist; les fichiers bruts restent immuables.
 - Base analytique : PostgreSQL, avec séparation staging / modèle typé Olist.
-- Langage prévu : Python. LangGraph et Streamlit sont envisagés pour l’orchestration et l’interface; versions et adoption finale à confirmer au prototype.
+- Langage prévu : Python pour l’agent et l’API (FastAPI). Interface décidée le 2026-12-11 : Next.js + React + TypeScript, Tailwind CSS + shadcn/ui. PostgreSQL comme entrepôt. L’orchestration et l’observabilité sont maison, sans LangGraph ni LangSmith (ADR-011).
 - Le montant produit et le fret sont des mesures distinctes. La définition de « chiffre d’affaires » est provisoire jusqu’à validation utilisateur.
 - Aucun code applicatif ne doit être produit avant validation des spécifications et de la définition du revenu.
 
