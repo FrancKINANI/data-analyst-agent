@@ -7,6 +7,8 @@ data/processed/*
 .venv/
 __pycache__/
 *.py[cod]
+.pytest_cache/
+.coverage
 
 # Environnement
 .env

@@ -5,8 +5,8 @@ outils, calcule l'écart, puis produit une réponse qui énonce la valeur, la
 définition, les filtres et les limites.
 
 Ce module ne parle pas à l'utilisateur en langage naturel libre : il assemble une
-réponse structurée et son texte. L'interprétation d'une question en périodes
-(T008) viendra avec le LLM ; elle remplira `state.data["periods"]`.
+réponse structurée et son texte. L'interprétation d'une question en périodes est
+faite en amont par `interpret_question` ; elle remplit `state.data["periods"]`.
 """
 
 from __future__ import annotations

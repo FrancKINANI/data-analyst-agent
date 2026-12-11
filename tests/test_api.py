@@ -1,0 +1,149 @@
+"""API FastAPI : contrat HTTP minimal, sans dépendre de la base.
+
+L'API ne calcule rien : elle relaie des outils. Les tests vérifient donc les
+codes de retour, la présence des preuves et l'absence de simulation quand le
+modèle n'est pas configuré.
+"""
+
+from __future__ import annotations
+
+import importlib
+
+import pytest
+from fastapi.testclient import TestClient
+
+from agent.packs.olist import schema
+
+
+@pytest.fixture()
+def api(tmp_path, monkeypatch):
+    """Application isolée : runs et spans écrits dans un dossier temporaire."""
+    monkeypatch.setenv("RUNS_DB", str(tmp_path / "runs.sqlite3"))
+    monkeypatch.setenv("SPANS_FILE", str(tmp_path / "spans.jsonl"))
+
+    import api.main as module
+
+    module = importlib.reload(module)
+    with TestClient(module.app) as client:
+        yield client
+    module.run_store.close()
+
+
+def test_health_reports_registered_packs(api) -> None:
+    payload = api.get("/api/health").json()
+    assert payload["status"] == "ok"
+    assert payload["sources"] >= 1
+    assert payload["tools"] >= 4
+
+
+def test_metrics_expose_approved_definitions(api) -> None:
+    payload = api.get("/api/metrics").json()
+    assert "revenue" in payload["measures"]
+    assert payload["measures"]["revenue"] == schema.MEASURES["revenue"]
+
+
+def test_capabilities_map_measures_to_tools(api) -> None:
+    rows = api.get("/api/capabilities").json()["rows"]
+    revenue = next(row for row in rows if row["measure"] == "revenue")
+    assert revenue["tools"]
+    assert "olist_postgres" in revenue["sources"]
+
+
+def test_sources_can_be_listed_without_touching_the_database(api) -> None:
+    payload = api.get("/api/sources", params={"probe": "false"}).json()
+    assert payload["rows"]
+    assert payload["warnings"], "l'absence de sonde doit être annoncée"
+
+
+def test_unknown_source_returns_404(api) -> None:
+    response = api.get("/api/sources/inconnue", params={"probe": "false"})
+    assert response.status_code == 404
+    assert "Source inconnue" in response.json()["detail"]
+
+
+def test_monitoring_starts_empty(api) -> None:
+    assert api.get("/api/runs").json() == {"runs": []}
+    assert api.get("/api/spans").json() == {"spans": [], "count": 0}
+    stats = api.get("/api/stats").json()
+    assert stats["runs"] == 0
+    assert stats["durations_ms"]["median"] is None
+
+
+def test_unknown_run_returns_404(api) -> None:
+    assert api.get("/api/runs/inexistant").status_code == 404
+    assert api.get("/api/runs/inexistant/result").status_code == 404
+
+
+def test_ask_without_model_key_returns_503(api, monkeypatch) -> None:
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    monkeypatch.delenv("NVIDIA_NIM_API_KEY", raising=False)
+
+    response = api.post("/api/ask", json={"question": "compare le revenu T1 et T2 2017"})
+
+    assert response.status_code == 503
+    assert "Aucune clé" in response.json()["detail"]
+
+
+def test_ask_rejects_too_short_questions(api) -> None:
+    assert api.post("/api/ask", json={"question": "ok"}).status_code == 422
+
+
+def test_revenue_compare_rejects_reversed_dates_before_any_query(api) -> None:
+    response = api.post(
+        "/api/revenue/compare",
+        json={
+            "base_start": "2017-03-31",
+            "base_end": "2017-01-01",
+            "current_start": "2017-04-01",
+            "current_end": "2017-06-30",
+        },
+    )
+    assert response.status_code == 422
+    assert "postérieure" in response.json()["detail"]
+
+
+def test_revenue_compare_rejects_unknown_status_before_any_query(api) -> None:
+    response = api.post(
+        "/api/revenue/compare",
+        json={
+            "base_start": "2017-01-01",
+            "base_end": "2017-03-31",
+            "current_start": "2017-04-01",
+            "current_end": "2017-06-30",
+            "status_filter": "refunded",
+        },
+    )
+    assert response.status_code == 422
+    assert "Statut inconnu" in response.json()["detail"]
+
+
+@pytest.mark.db
+def test_ask_end_to_end_with_a_fake_model(api, monkeypatch, make_llm, olist_dsn) -> None:
+    monkeypatch.setenv("DATABASE_URL", olist_dsn)
+    fake = make_llm(
+        payload={
+            "clarification_required": False,
+            "base_start": "2017-01-01",
+            "base_end": "2017-03-31",
+            "current_start": "2017-04-01",
+            "current_end": "2017-06-30",
+            "status_filter": None,
+            "reasoning": "deux trimestres",
+        }
+    )
+    monkeypatch.setattr(
+        "agent.core.llm.OpenAICompatibleLLM.from_env", classmethod(lambda cls: fake)
+    )
+
+    response = api.post("/api/ask", json={"question": "compare le revenu T1 et T2 2017"})
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["status"] == "done"
+    assert payload["run_id"]
+    assert len(payload["evidence"]) == 2
+    assert payload["interpretation"]["reasoning"] == "deux trimestres"
+
+    monitored = api.get(f"/api/runs/{payload['run_id']}").json()
+    assert monitored["status"] == "done"
+    assert monitored["question"] == "compare le revenu T1 et T2 2017"

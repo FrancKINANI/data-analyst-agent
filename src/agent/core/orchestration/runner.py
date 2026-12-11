@@ -54,6 +54,10 @@ class Runner:
             state.error = f"{type(error).__name__}: {error}"
             self._event(state, {"type": "failed", "error": state.error})
         finally:
+            # Une clarification n'a de sens que tant que le run l'attend :
+            # un run terminé ou échoué ne doit plus afficher de question en attente.
+            if state.status in (RunStatus.DONE, RunStatus.FAILED):
+                state.pending_question = None
             if run_span is not None and self.telemetry is not None:
                 run_span.finish(status=state.status.value)
                 self.telemetry.record(run_span)

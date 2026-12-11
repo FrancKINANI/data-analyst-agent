@@ -131,8 +131,16 @@ un schéma ou un format = ajouter un pack dans `src/agent/packs/`, sans toucher 
 - Décisions : `ADR-013` (conversation augmentée par récupération) et `ADR-014`
   (monitoring maison), `docs/ui.md` (interface cible Next.js + FastAPI)
 
+**Tests et CI livrés (2026-12-11)** :
+- `tests/` — 128 tests : linter SQL, validation des périodes et des vocabulaires,
+  interprétation avec un faux modèle, comparaison, orchestration/reprise, spans,
+  API ; intégration PostgreSQL (transaction READ ONLY, plafond, couverture)
+- `.github/workflows/ci.yml` — unitaires sur Python 3.12 et 3.13, puis intégration
+  sur un PostgreSQL 16 chargé avec le schéma et un jeu minimal reproductible
+- Un défaut trouvé par les tests a été corrigé : un run terminé ou échoué
+  conservait la question de clarification en attente (`Runner`).
+
 **À faire ensuite** :
-- Écrire les tests automatisés (le dépôt n'en contient aucun aujourd'hui)
 - Construire le frontend Next.js (tableau de bord et écran Monitoring, `docs/ui.md`)
 - Implémenter la mémoire de conversation et la résolution des questions de suivi
   (`ADR-013`)
@@ -235,6 +243,47 @@ curl -X POST http://127.0.0.1:8000/api/revenue/compare \
        "current_start":"2018-01-01","current_end":"2018-03-31"}'
 ```
 
+## Tests et CI
+
+La majorité des tests ne demandent ni base, ni clé de modèle : le client LLM est
+remplacé par un faux client déterministe.
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest            # unitaires ; les tests `db` sont ignorés sans DSN
+
+OLIST_TEST_DSN=postgresql://postgres:postgres@127.0.0.1:5432/olist \
+    python -m pytest -m db  # intégration : vraie base, vraie transaction READ ONLY
+```
+
+Ce qui est couvert :
+
+- **Linter SQL** : écritures refusées, multi-instructions, tables hors périmètre,
+  CTE, faux positifs documentés ;
+- **Domaine** : dates et couvertures, statuts et États, mois incomplets exclus du
+  total comparable, base à zéro sans pourcentage inventé ;
+- **Modèle** : sortie validée contre le domaine, clarification plutôt que
+  devinette, aucune clé dans les erreurs, JSON encadré de texte accepté ;
+- **Orchestration** : budget de tentatives, reprise après clarification,
+  persistance SQLite, spans JSONL assainies ;
+- **API** : codes d'erreur, 503 sans clé, monitoring vide au départ ;
+- **Intégration** : le serveur refuse lui-même les écritures, plafond de lignes
+  appliqué côté SQL, couverture déclarée vérifiée sur les données réelles.
+
+`.github/workflows/ci.yml` exécute tout à chaque push et pull request :
+unitaires sur Python 3.12 et 3.13, puis intégration sur PostgreSQL 16 chargé avec
+`src/schema.sql` et `tests/fixtures/seed_olist.sql` (jeu minimal reproductible,
+puisque les CSV Olist ne sont pas versionnés).
+
+**Limites connues, encodées en `xfail(strict=True)`** : un alias de CTE réutilisé
+et `EXTRACT(x FROM y)` sont lus comme des tables. Sans effet sur le SQL actuel,
+bloquant pour du SQL généré par un modèle. Le test échouera bruyamment le jour où
+la limite sera levée, pour forcer la mise à jour du contrat.
+
+**CD** : pas encore branché, faute de cible. Le frontend Next.js n'existe pas et
+aucun environnement de déploiement n'est décidé ; plutôt que de simuler un
+déploiement, le workflow s'arrête à l'intégration continue.
+
 ## Principes de conception
 
 - Connexion de l'agent à PostgreSQL en lecture seule avec privilèges minimaux.
@@ -258,8 +307,8 @@ curl -X POST http://127.0.0.1:8000/api/revenue/compare \
 - Catalogue KPIs : docs/KPI_definitions.md
 - Framework d'évaluation : docs/evaluation_framework.md
 
-Le socle de données, le cœur d'agent, les outils Olist et l'API existent ; les
-tests automatisés et l'interface Next.js sont les prochains chantiers.
+Le socle de données, le cœur d'agent, les outils Olist, l'API, les tests et la CI
+existent ; l'interface Next.js est le prochain chantier.
 
 ## Installation rapide (déjà fait)
 

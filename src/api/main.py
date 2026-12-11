@@ -16,6 +16,7 @@ Documentation interactive : http://127.0.0.1:8000/docs
 from __future__ import annotations
 
 import os
+from contextlib import asynccontextmanager
 from datetime import date
 from typing import Any, Literal
 
@@ -69,6 +70,13 @@ def _describe_run(state) -> dict[str, Any]:
         }
     )
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Enregistre les packs au démarrage : sans eux, aucun outil n'existe."""
+    load_packs()
+    yield
+
+
 app = FastAPI(
     title="Enterprise Data Intelligence API",
     version="0.1.0",
@@ -76,6 +84,7 @@ app = FastAPI(
         "Découverte des sources de données et parcours analytiques. "
         "Les réponses portent toujours la trace de l'exécution et ses limites."
     ),
+    lifespan=lifespan,
 )
 
 # Le frontend Next.js tourne sur un autre port en développement.
@@ -87,12 +96,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-
-@app.on_event("startup")
-def _startup() -> None:
-    """Enregistre les packs au démarrage : sans eux, aucun outil n'existe."""
-    load_packs()
 
 
 # ---------------------------------------------------------------------------

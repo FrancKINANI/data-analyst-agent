@@ -1,0 +1,193 @@
+"""Interprétation d'une question en périodes (T008).
+
+Le modèle ne produit que des paramètres ; tout ce qui sort du domaine est
+refusé. Aucun test ici n'appelle le réseau : le client est injecté.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from agent.core.llm.base import LLMError
+from agent.core.orchestration.state import RunState
+from agent.core.orchestration.step import Outcome
+from agent.core.types import ToolInputError
+from agent.packs.olist import schema
+from agent.packs.olist.workflows.interpret_question import (
+    Clarification,
+    PeriodsRequest,
+    QuestionInterpreterStep,
+    build_system_prompt,
+    interpret_question,
+    parse_interpretation,
+)
+
+VALID = {
+    "clarification_required": False,
+    "clarification_question": None,
+    "base_start": "2017-01-01",
+    "base_end": "2017-03-31",
+    "current_start": "2017-04-01",
+    "current_end": "2017-06-30",
+    "status_filter": None,
+    "reasoning": "deux trimestres complets",
+}
+
+
+def payload(**overrides):
+    return {**VALID, **overrides}
+
+
+# ---------------------------------------------------------------------------
+# Prompt système
+# ---------------------------------------------------------------------------
+
+
+def test_system_prompt_states_coverage_and_statuses() -> None:
+    prompt = build_system_prompt()
+    assert schema.COVERAGE_START.isoformat() in prompt
+    assert schema.COVERAGE_END.isoformat() in prompt
+    assert "canceled" in prompt
+    assert "status_filter" in prompt
+
+
+# ---------------------------------------------------------------------------
+# Validation de la sortie du modèle
+# ---------------------------------------------------------------------------
+
+
+def test_valid_payload_becomes_typed_periods() -> None:
+    result = parse_interpretation(payload())
+    assert isinstance(result, PeriodsRequest)
+    assert result.to_periods() == {
+        "base": ["2017-01-01", "2017-03-31"],
+        "current": ["2017-04-01", "2017-06-30"],
+        "status_filter": None,
+    }
+    assert result.reasoning == "deux trimestres complets"
+
+
+def test_status_is_normalised_to_lowercase() -> None:
+    result = parse_interpretation(payload(status_filter=" DELIVERED "))
+    assert isinstance(result, PeriodsRequest)
+    assert result.status_filter == "delivered"
+
+
+def test_clarification_is_returned_when_model_cannot_decide() -> None:
+    result = parse_interpretation(
+        payload(
+            clarification_required=True,
+            clarification_question="Quelle période comparer à avril 2017 ?",
+        )
+    )
+    assert result == Clarification("Quelle période comparer à avril 2017 ?")
+
+
+def test_clarification_without_question_is_refused() -> None:
+    with pytest.raises(LLMError, match="sans formuler de question"):
+        parse_interpretation(payload(clarification_required=True, clarification_question=None))
+
+
+def test_non_object_payload_is_refused() -> None:
+    with pytest.raises(LLMError, match="n'est pas un objet"):
+        parse_interpretation(["2017-01-01"])  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    "field", ["base_start", "base_end", "current_start", "current_end"]
+)
+def test_missing_period_field_is_named_in_the_error(field: str) -> None:
+    incomplete = payload()
+    incomplete.pop(field)
+    with pytest.raises(ToolInputError, match=field):
+        parse_interpretation(incomplete)
+
+
+@pytest.mark.parametrize("value", ["2017-13-01", "01/02/2017", "demain"])
+def test_non_iso_date_is_refused(value: str) -> None:
+    with pytest.raises(ToolInputError, match="date ISO"):
+        parse_interpretation(payload(base_start=value))
+
+
+def test_reversed_period_is_refused() -> None:
+    with pytest.raises(ToolInputError, match="postérieur"):
+        parse_interpretation(payload(base_start="2017-03-31", base_end="2017-01-01"))
+
+
+def test_period_outside_coverage_is_refused() -> None:
+    with pytest.raises(ToolInputError, match="hors couverture"):
+        parse_interpretation(
+            payload(current_start="2019-01-01", current_end="2019-03-31")
+        )
+
+
+def test_period_end_before_coverage_start_is_refused() -> None:
+    with pytest.raises(ToolInputError, match="hors couverture"):
+        parse_interpretation(
+            payload(base_start="2016-01-01", base_end="2016-02-29")
+        )
+
+
+def test_unknown_status_is_refused_with_the_vocabulary() -> None:
+    with pytest.raises(ToolInputError, match="Statut inconnu"):
+        parse_interpretation(payload(status_filter="refunded"))
+
+
+def test_empty_question_is_refused_before_calling_the_model(make_llm) -> None:
+    llm = make_llm(payload=payload())
+    with pytest.raises(ToolInputError, match="vide"):
+        interpret_question("   ", llm)
+    assert llm.calls == []
+
+
+# ---------------------------------------------------------------------------
+# Étape d'orchestration
+# ---------------------------------------------------------------------------
+
+
+def test_step_without_model_fails_explicitly() -> None:
+    outcome = QuestionInterpreterStep().run(RunState(question="compare 2017"))
+    assert outcome.outcome is Outcome.FAILED
+    assert "Aucun modèle" in (outcome.message or "")
+
+
+def test_step_retries_on_transport_error(make_llm) -> None:
+    llm = make_llm(error=LLMError("timeout"))
+    outcome = QuestionInterpreterStep(llm=llm).run(RunState(question="compare 2017"))
+    assert outcome.outcome is Outcome.RETRY
+
+
+def test_step_fails_without_retry_on_invalid_parameters(make_llm) -> None:
+    llm = make_llm(payload=payload(status_filter="refunded"))
+    outcome = QuestionInterpreterStep(llm=llm).run(RunState(question="compare 2017"))
+    assert outcome.outcome is Outcome.FAILED
+    assert "Statut inconnu" in (outcome.message or "")
+
+
+def test_step_asks_for_clarification_instead_of_guessing(make_llm) -> None:
+    llm = make_llm(
+        payload=payload(
+            clarification_required=True,
+            clarification_question="Quel trimestre ?",
+        )
+    )
+    outcome = QuestionInterpreterStep(llm=llm).run(RunState(question="et le trimestre ?"))
+    assert outcome.outcome is Outcome.NEEDS_INPUT
+    assert outcome.message == "Quel trimestre ?"
+    assert "periods" not in outcome.state.data
+
+
+def test_step_writes_validated_periods_for_the_next_step(make_llm) -> None:
+    llm = make_llm(payload=payload(status_filter="delivered"))
+    state = RunState(question="revenu livré T1 vs T2 2017")
+    outcome = QuestionInterpreterStep(llm=llm).run(state)
+
+    assert outcome.outcome is Outcome.CONTINUE
+    assert outcome.state.data["periods"]["status_filter"] == "delivered"
+    assert outcome.state.data["next"] == "revenue_comparison"
+    assert outcome.state.data["interpretation"]["reasoning"] == "deux trimestres complets"
+    assert outcome.attributes == {
+        "base": "2017-01-01→2017-03-31",
+        "current": "2017-04-01→2017-06-30",
+        "status_filter": "delivered",
+    }

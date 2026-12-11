@@ -2,7 +2,7 @@
 
 **Entrée** : documents de conception de specs/001-enterprise-data-agent/  
 **Prérequis** : spec.md, plan.md, research.md, data-model.md  
-**Tests** : aucune tâche de test automatisé n’est ajoutée; les critères de validation manuelle sont dans quickstart.md.
+**Tests** : harnais pytest livré le 2026-12-11 (T017–T020) ; les critères de validation manuelle restent dans quickstart.md.
 
 ## Phase 1 : préparation commune
 
@@ -50,6 +50,15 @@
 - [ ] T014 [US2] Calculer les contributions par État client sans multiplier les lignes d’articles dans src/agent/analysis/revenue_drivers.py
 - [ ] T015 [US2] Rendre les segments triés et expliciter la différence entre décomposition et causalité dans src/agent/answers/revenue_drivers.py
 - [ ] T016 [US2] Ajouter les visualisations de comparaison et de contributions dans l’interface Next.js (voir docs/ui.md : règle de choix graphique/texte et badge de preuve)
+
+## Phase 5 : tests automatisés et CI
+
+**But** : rendre l'acquis vérifiable automatiquement avant toute nouvelle fonctionnalité.
+
+- [x] T017 [P] Poser le harnais pytest (`pyproject.toml`, `tests/conftest.py`) : faux client LLM, saut explicite des tests `db` sans `OLIST_TEST_DSN`
+- [x] T018 [P] Écrire les tests unitaires du cœur et de l'US1 dans `tests/` : linter, périodes, interprétation, vocabulaires, télémétrie, runner/store, API
+- [x] T019 [P] Écrire les tests d'intégration PostgreSQL (transaction READ ONLY, plafond de lignes, couverture) et un jeu de données reproductible dans `tests/fixtures/seed_olist.sql`
+- [x] T020 [P] Exécuter tout à chaque push et pull request dans `.github/workflows/ci.yml` : unitaires (Python 3.12 et 3.13), puis intégration PostgreSQL 16
 
 ## Note d’exécution — Phase 2 (2026-12-11)
 
@@ -111,6 +120,22 @@
   200 avec réponse, preuves et limites quand le modèle est configuré.
 - Reste à faire : essai réel contre NVIDIA NIM, qui exige d’exporter la clé
   (jamais lue depuis `.env` par le code).
+
+### Note d’exécution — tests et CI (2026-12-11)
+
+- `pytest` et `httpx` ajoutés dans `requirements-dev.txt` ; configuration dans
+  `pyproject.toml` (`pythonpath = ["src"]`, marqueur `db`).
+- 128 tests passent contre la base Olist réelle. Aucun ne lit `.env` ni n’appelle
+  le réseau : le client LLM est remplacé par un faux client déterministe.
+- Deux limites connues sont encodées en `xfail(strict=True)` : alias de CTE
+  réutilisé, `EXTRACT(x FROM y)` lu comme une table. Elles n’affectent pas le SQL
+  actuel mais bloqueraient du SQL généré par un modèle.
+- Défaut corrigé grâce aux tests : un run terminé ou échoué conservait
+  `pending_question`, donc le monitoring affichait une clarification déjà résolue.
+- CI : unitaires Python 3.12 et 3.13 sans base, puis intégration PostgreSQL 16
+  chargée avec `src/schema.sql` et `tests/fixtures/seed_olist.sql`.
+- Déploiement non branché : aucune cible n’existe encore, rien n’est simulé.
+- `on_event` remplacé par un `lifespan` FastAPI (dépréciation levée).
 
 ## Dépendances et ordre d’exécution
 

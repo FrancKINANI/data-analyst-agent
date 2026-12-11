@@ -1,0 +1,3 @@
+# Outils de développement et de test (jamais requis par le service en production).
+pytest>=8.0
+httpx>=0.27
