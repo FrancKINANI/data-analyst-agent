@@ -147,3 +147,10 @@ def test_ask_end_to_end_with_a_fake_model(api, monkeypatch, make_llm, olist_dsn)
     monitored = api.get(f"/api/runs/{payload['run_id']}").json()
     assert monitored["status"] == "done"
     assert monitored["question"] == "compare le revenu T1 et T2 2017"
+
+    spans = api.get("/api/spans").json()["spans"]
+    names = {span["name"] for span in spans}
+    assert {"run", "step.interpret_question", "llm.complete_json"} <= names
+    llm_span = next(span for span in spans if span["name"] == "llm.complete_json")
+    assert llm_span["status"] == "ok"
+    assert llm_span["run_id"] == payload["run_id"]

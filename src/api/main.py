@@ -248,7 +248,9 @@ def ask(request: AskRequest) -> dict[str, Any]:
 
     runner = _runner(
         {
-            "interpret_question": QuestionInterpreterStep(llm=llm),
+            "interpret_question": QuestionInterpreterStep(
+                llm=llm, telemetry=span_recorder
+            ),
             "revenue_comparison": RevenueComparisonStep(),
         },
         lambda state: state.data.get("next", "interpret_question"),

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from agent.core.llm.base import LLM, LLMConfig, LLMError, LLMNotConfigured
 from agent.core.llm.openai_compatible import OpenAICompatibleLLM, _parse_json_content
+from agent.core.llm.tracing import TracedLLM
 
 __all__ = [
     "LLM",
@@ -16,4 +17,5 @@ __all__ = [
     "LLMError",
     "LLMNotConfigured",
     "OpenAICompatibleLLM",
+    "TracedLLM",
 ]

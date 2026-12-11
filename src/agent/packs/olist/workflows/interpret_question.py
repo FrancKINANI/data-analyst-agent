@@ -16,8 +16,10 @@ from datetime import date
 from typing import Any, Mapping
 
 from agent.core.llm.base import LLM, LLMError
+from agent.core.llm.tracing import TracedLLM
 from agent.core.orchestration.state import RunState
 from agent.core.orchestration.step import Outcome, StepOutcome
+from agent.core.telemetry.span import SpanRecorder
 from agent.core.types import ToolInputError
 from agent.packs.olist import schema
 
@@ -183,9 +185,15 @@ class QuestionInterpreterStep:
 
     name = "interpret_question"
 
-    def __init__(self, llm: LLM | None = None, next_step: str = "revenue_comparison") -> None:
+    def __init__(
+        self,
+        llm: LLM | None = None,
+        next_step: str = "revenue_comparison",
+        telemetry: SpanRecorder | None = None,
+    ) -> None:
         self._llm = llm
         self._next_step = next_step
+        self._telemetry = telemetry
 
     def run(self, state: RunState) -> StepOutcome:
         if self._llm is None:
@@ -195,8 +203,12 @@ class QuestionInterpreterStep:
                 message="Aucun modèle configuré pour interpréter la question.",
             )
 
+        llm = self._llm
+        if self._telemetry is not None:
+            llm = TracedLLM(llm, self._telemetry, run_id=state.run_id)
+
         try:
-            result = interpret_question(state.question, self._llm)
+            result = interpret_question(state.question, llm)
         except LLMError as error:
             # Génération ou transport : réessayer a du sens (ADR-007).
             return StepOutcome(state, Outcome.RETRY, message=str(error))

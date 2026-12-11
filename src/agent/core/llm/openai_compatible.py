@@ -28,6 +28,11 @@ class OpenAICompatibleLLM:
         """Instancie depuis l'environnement. Lève `LLMNotConfigured` si absent."""
         return cls(LLMConfig.from_env())
 
+    @property
+    def model(self) -> str:
+        """Nom du modèle, pour la télémétrie (jamais la clé)."""
+        return self._config.model
+
     def complete_json(self, system: str, user: str) -> dict[str, Any]:
         payload = {
             "model": self._config.model,
