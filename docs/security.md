@@ -48,6 +48,19 @@ Conséquence assumée : ce dispositif est adapté à du SQL **écrit par le proj
 généré librement par un LLM. Si ce mode est ajouté un jour, il faudra une
 validation syntaxique (AST) en plus, et un ADR dédié.
 
+## SQL généré par un modèle (niveau 2) — non activé
+
+Le dispositif décrit ci-dessus est adapté au SQL **écrit par le projet**. Il ne
+suffit pas pour du SQL généré librement : le linter est lexical et ne voit pas
+les constructions exotiques.
+
+L'activation d'un mode « SQL généré » est donc conditionnée, dans la révision
+d'ADR-005, à six exigences : validation syntaxique (AST), autorisation par
+source, rôle PostgreSQL dédié en lecture seule, bornes d'exécution et estimation
+de coût, corpus de tests adverses, évaluation de la justesse SQL. Tant que ces
+conditions ne sont pas réunies, une question hors outils reçoit une réponse
+honnête ou une clarification — jamais un SQL approximatif.
+
 ## Secrets et identifiants
 
 - Aucun identifiant n'est écrit dans le code. La connexion vient de
@@ -82,6 +95,7 @@ aucun extrait de données.
 | Risque | État |
 |---|---|
 | Données personnelles (commentaires d'avis, villes) exposées dans les résultats | Non traité — les outils actuels n'exposent que des agrégats |
-| Rôle PostgreSQL en lecture seule distinct du rôle d'ingestion | Non traité — recommandé par `plan.md`, à faire avant tout déploiement |
-| Injection via prompt (LLM) | Hors périmètre de la Phase 2 : aucun LLM n'est branché |
+| Rôle PostgreSQL en lecture seule distinct du rôle d'ingestion | **Non traité — prérequis bloquant avant tout déploiement et avant le niveau 2 d'ADR-005** |
+| Injection via prompt (LLM) | Partiellement traité — le modèle ne reçoit que la question et un prompt fixe, ne déclenche aucun outil librement et ne peut pas écrire de SQL. Aucun document externe n'est encore ingéré ; les documents seront traités comme des données non fiables (ADR-013, `docs/knowledge/`) |
+| Injection via document récupéré (RAG futur) | Non traité — règle posée : un passage récupéré n'est jamais une instruction |
 | Coût d'une requête lourde | Partiellement traité (`statement_timeout`) ; pas de `EXPLAIN` préalable |

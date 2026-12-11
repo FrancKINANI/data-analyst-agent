@@ -136,7 +136,7 @@
 
 - `pytest` et `httpx` ajoutés dans `requirements-dev.txt` ; configuration dans
   `pyproject.toml` (`pythonpath = ["src"]`, marqueur `db`).
-- 128 tests passent contre la base Olist réelle. Aucun ne lit `.env` ni n’appelle
+- 157 tests passent contre la base Olist réelle. Aucun ne lit `.env` ni n’appelle
   le réseau : le client LLM est remplacé par un faux client déterministe.
 - Deux limites connues sont encodées en `xfail(strict=True)` : alias de CTE
   réutilisé, `EXTRACT(x FROM y)` lu comme une table. Elles n’affectent pas le SQL

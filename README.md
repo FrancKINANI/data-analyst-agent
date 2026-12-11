@@ -98,8 +98,10 @@ Les CSV bruts sont des sources de référence et ne doivent pas être modifiés 
 - `src/pipeline/sql/schema.sql` — tables staging et modèle Olist dans PostgreSQL
 - `src/pipeline/sql/transform.sql` — transformation staging vers Olist (corrigé : union catégories)
 - `src/pipeline/ingest_olist.py` — chargement et transformation PostgreSQL
-- `docs/KPI_definitions.md` — NOUVEAU : catalogue des indicateurs métier
-- `docs/evaluation_framework.md` — NOUVEAU : framework d'évaluation
+- `docs/KPI_definitions.md` — catalogue des indicateurs, avec statut de disponibilité
+- `docs/evaluation_framework.md` — framework d'évaluation (documenté, non outillé)
+- `docs/architecture/` — architecture cible et roadmap (propositions à valider)
+- `docs/knowledge/` — connaissance d'entreprise et semantic layer (propositions)
 - Dépôt Git initialisé avec historique des modifications
 - PostgreSQL en conteneur Docker, base `olist` peuplée
 
@@ -128,8 +130,9 @@ un schéma ou un format = ajouter un pack dans `src/agent/packs/`, sans toucher 
   refusée et une ambiguïté déclenche une clarification
 - `src/api/main.py` — API FastAPI : découverte, `/api/revenue/compare`, `/api/ask`,
   et monitoring (`/api/runs`, `/api/spans`, `/api/stats`)
-- Décisions : `ADR-013` (conversation augmentée par récupération) et `ADR-014`
-  (monitoring maison), `docs/ui.md` (interface cible Next.js + FastAPI)
+- Décisions : `ADR-013` (mémoire de conversation ; le RAG documentaire est un
+  sous-système distinct, non livré) et `ADR-014` (monitoring maison),
+  `docs/ui.md` (interface cible Next.js + FastAPI)
 
 **Phase 4 livrée (2026-12-11)** :
 - `src/agent/core/conversation/` — mémoire du dialogue en SQLite : tours
@@ -159,13 +162,21 @@ périodes exactes, `+276,93 %` identique à la requête de référence ; un suiv
 l'indicateur. Coût mesuré : ~13 s pour l'interprétation, ~6 s de plus pour la
 réécriture — l'interface devra montrer une progression, pas un écran figé.
 
-**À faire ensuite** :
-- Construire le frontend Next.js (tableau de bord et écran Monitoring, `docs/ui.md`)
-- Générer le résumé de session (ADR-013 le prévoit ; le stockage existe, pas la
-  génération) et résoudre les clarifications dans un thread
+**Prochaine étape : revue d'architecture, pas de nouvelle fonctionnalité** :
+- Valider ou amender les propositions de `docs/architecture/` et la constitution
+  0.2.0 ; tant qu'elles ne sont pas approuvées, elles restent des propositions
+- Trancher les points ouverts listés dans `docs/architecture/adr-review.md`
+  (multi-agent, introspection, SQL généré, séparation mémoire/documents)
+- Ne pas construire le frontend Next.js avant que les capacités à afficher
+  existent (jalon J4 de la roadmap)
+
+**Ensuite, par ordre de dépendance** :
+- Semantic layer : registre unique des définitions, avant la connaissance documentaire
+- Introspection de schéma bornée et sélection de capacité
+- Générer le résumé de session (stockage existe, génération non branchée)
 - Ajouter la décomposition US2 (catégories, État)
 - Sécuriser un accès SQL en lecture seule avec privilèges minimaux (rôle dédié)
-- Valider le framework d'évaluation (7 dimensions)
+- Outiller le framework d'évaluation (7 dimensions)
 - Tester le changement de domaine (passer d'Olist à un scénario PMO)
 
 ## Structure du projet
@@ -176,8 +187,11 @@ data/processed/                   espace réservé pour les données préparées
 docs/
 │   ├── schema.md                 modèle relationnel et requêtes de référence
 │   ├── metrics/revenue.md        définition approuvée du revenu
-│   ├── KPI_definitions.md        NOUVEAU : catalogue des indicateurs métier
-│   └── evaluation_framework.md   NOUVEAU : framework d'évaluation
+│   ├── KPI_definitions.md        catalogue des indicateurs et leur disponibilité
+│   ├── evaluation_framework.md   framework d'évaluation (documenté, non outillé)
+│   ├── architecture/             cible logique, flux, confiance, roadmap, revue ADR
+│   ├── knowledge/                connaissance documentaire et semantic layer
+│   └── diagrams/                 diagrammes Archify (HTML + SVG)
 src/
 │   ├── pipeline/                 pipeline de données Olist : profilage, ingestion, DDL
 │   │   ├── profile_olist.py      profilage des CSV (rapport docs/data_quality_report.md)
@@ -194,7 +208,7 @@ specs/001-enterprise-data-agent/  spécification, plan, modèle et tâches
 tests/                            tests automatisés (pytest)
 
 La stack est décidée (2026-12-11) : **Next.js + React + TypeScript** et **Tailwind CSS + shadcn/ui** pour l'interface, **FastAPI** pour l'API et l'agent, **PostgreSQL** pour l'entrepôt. Streamlit est écarté. Le détail de l'écran cible et du contrat d'API est dans `docs/ui.md`.
-L'orchestration et la télémétrie sont écrites maison, sans LangGraph ni LangSmith : étapes typées, routage explicite, reprise après clarification, budget de tentatives, traces locales au format OpenTelemetry (`ADR-011`). RAG, MCP et multi-agent sont pensés **dès la conception** (ADR-002, ADR-003) : le MVP n'en dépend pas, mais les coutures existent déjà — un agent est une étape typée, le contrat d'outils est exposable en MCP, et le Knowledge Layer est séparé des prompts, donc indexable.
+L'orchestration et la télémétrie sont écrites maison, sans LangGraph ni LangSmith : étapes typées, routage explicite, reprise après clarification, budget de tentatives, traces locales au format OpenTelemetry (`ADR-011`). L'architecture cible est décrite dans `docs/architecture/system-architecture.md`. Elle distingue trois connaissances — catalogue de données, semantic layer, base documentaire — dont seules les deux premières sont partielles aujourd'hui. Le RAG documentaire n'est pas livré, et le multi-agent n'est pas une cible : ADR-003 (révision proposée) le conditionne à des mesures de fiabilité, de latence et de coût.
 
 **Ce que ça change concrètement** : ajouter une base, un schéma PostgreSQL différent ou un autre format = créer `src/agent/packs/<nom>/` et une ligne dans `src/agent/packs/__init__.py`. Zéro modification de `src/agent/core/`. Et l'agent commence par demander ce qui existe (`list_data_sources`, `describe_data_source`, `list_capabilities`) au lieu de tout charger.
 ```
@@ -375,4 +389,8 @@ GROUP BY 1 ORDER BY 1 LIMIT 3;"
 
 ## Contact et contribution
 
-Ce projet est en phase de prototype architecturale. Les spécifications, décisions et modèles sont documentés dans le dépôt pour permettre une implémentation ultérieure par des développeurs ou des chercheurs en intelligence artificielle décisionnelle.
+Ce dépôt contient un prototype fonctionnel : pipeline Olist, cœur d'agent, API
+FastAPI, tests et CI. La vision complète et l'ordre de construction sont décrits
+dans `docs/architecture/` ; les propositions y sont marquées comme telles et
+attendent la validation du porteur du projet. Toute contribution doit distinguer
+ce qui est livré, partiel ou prévu.

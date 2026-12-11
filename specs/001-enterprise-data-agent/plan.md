@@ -1,5 +1,10 @@
 # Plan d’implémentation : Enterprise Data Intelligence Agent
 
+> **Document initial (2026-12-09), conservé pour l'historique.** Les décisions
+> postérieures (ADR-010, ADR-011, ADR-013, ADR-014) et la vision cible sont dans
+> `docs/architecture/`. Les mentions « aucun code applicatif » et « aucun
+> framework de test » ci-dessous décrivent l'état d'origine, plus l'état actuel.
+
 **Branche Spec Kit** : 001-enterprise-data-agent | **Date** : 2026-12-09 | **Spécification** : spec.md  
 **Entrée** : specs/001-enterprise-data-agent/spec.md
 
