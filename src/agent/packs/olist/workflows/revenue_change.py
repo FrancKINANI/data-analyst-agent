@@ -17,6 +17,7 @@ from typing import Any, Mapping
 
 from agent.core.orchestration.state import RunState
 from agent.core.orchestration.step import Outcome, StepOutcome
+from agent.core.semantic import get_measure
 from agent.core.types import ToolInputError
 from agent.packs.olist import schema
 from agent.packs.olist.analysis.period_comparison import (
@@ -54,9 +55,11 @@ class RevenueComparison:
     warnings: tuple[str, ...]
 
     def to_dict(self) -> dict[str, Any]:
+        definition = get_measure("revenue")
         return {
-            "metric": "revenue",
-            "definition": schema.MEASURES["revenue"],
+            "metric": definition.id,
+            "metric_version": definition.version,
+            "definition": definition.definition,
             "currency": schema.CURRENCY,
             "status_filter": self.status_filter,
             "base": {
@@ -167,7 +170,7 @@ def _render_answer(
             f"de {comparison.direction} ({_pct(comparison.relative_change)})."
         ),
         "",
-        f"Définition : {schema.MEASURES['revenue']}.",
+        f"Définition ({get_measure('revenue').cite()}) : {get_measure('revenue').definition}.",
         f"Devise : {schema.CURRENCY}.",
         f"Statuts : {excluded}.",
         f"Commandes : {base.comparable_orders} puis {current.comparable_orders}.",

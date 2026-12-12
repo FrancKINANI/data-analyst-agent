@@ -83,6 +83,62 @@ def test_two_threads_never_mix_through_the_api(api, api_module) -> None:
     ]
 
 
+def test_summary_requires_a_model_key(api, monkeypatch) -> None:
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    monkeypatch.delenv("NVIDIA_NIM_API_KEY", raising=False)
+
+    response = api.post("/api/conversations/demo/summary")
+
+    assert response.status_code == 503
+
+
+def test_summary_of_an_empty_thread_is_refused(api, monkeypatch, make_llm) -> None:
+    fake = make_llm(payload={"summary": "inutile"})
+    monkeypatch.setattr(
+        "agent.core.llm.OpenAICompatibleLLM.from_env", classmethod(lambda cls: fake)
+    )
+
+    response = api.post("/api/conversations/jamais-vue/summary")
+
+    assert response.status_code == 422
+    assert "Aucun tour" in response.json()["detail"]
+    assert fake.calls == []
+
+
+def test_summary_is_generated_stored_and_readable(api, api_module, monkeypatch, make_llm) -> None:
+    api_module.conversation_store.append_turn(
+        "resume",
+        "compare le revenu du T1 2017 et du T1 2018",
+        rewritten_question=None,
+        periods={
+            "base": ["2017-01-01", "2017-03-31"],
+            "current": ["2018-01-01", "2018-03-31"],
+        },
+        result={"change": {"relative_percent": 276.93}},
+        run_id="run-1",
+    )
+    fake = make_llm(
+        payload={"summary": "Comparaison trimestrielle du revenu, sans question ouverte."}
+    )
+    monkeypatch.setattr(
+        "agent.core.llm.OpenAICompatibleLLM.from_env", classmethod(lambda cls: fake)
+    )
+
+    response = api.post("/api/conversations/resume/summary")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["turns_covered"] == 1
+    assert "Comparaison trimestrielle" in response.json()["summary"]
+
+    # Le résumé est conservé et relu par la mémoire de conversation.
+    assert api.get("/api/conversations/resume").json()["summary"] == (
+        "Comparaison trimestrielle du revenu, sans question ouverte."
+    )
+    prompt = fake.calls[0][1]
+    assert "compare le revenu du T1 2017" in prompt
+    assert "276.93" in prompt
+
+
 def test_invalid_thread_id_is_rejected(api) -> None:
     response = api.post(
         "/api/ask",

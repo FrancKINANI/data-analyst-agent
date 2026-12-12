@@ -117,8 +117,9 @@ rendue visible.
 | `GET /api/sources` | `list_data_sources()` |
 | `GET /api/sources/{id}` | `describe_data_source(id)` |
 | `GET /api/capabilities` | `list_capabilities()` |
-| `POST /api/ask` | question → réponse structurée (`result`, `charts`, `trace`, `limitations`) ; `thread_id` optionnel pour un suivi |
-| `GET /api/conversations/{thread_id}` | tours d'une conversation : question, réécriture, périodes, run |
+| `POST /api/ask` | question → réponse structurée (`result`, `charts`, `trace`, `limitations`) ; capacité choisie par le modèle (`capability`) ; `thread_id` optionnel pour un suivi |
+| `GET /api/conversations/{thread_id}` | tours d'une conversation : question, réécriture, périodes, run, résumé |
+| `POST /api/conversations/{thread_id}/summary` | génère le résumé de session (action explicite, coût d'un appel modèle) |
 | `POST /api/dashboards` | créer / enregistrer une page de tableau de bord |
 
 La réponse de `POST /api/ask` réutilise le format d'ADR-008 :
@@ -162,7 +163,9 @@ Un clic sélectionne le run et charge son détail.
    attributs reprennent la trace d'ADR-006 : `provider`, `sql_generated`,
    `row_count`, `row_limit`, `truncated`.
 3. **SQL exécuté** : bloc repliable, en police monospace, avec le nombre de lignes
-   et la durée. C'est la preuve, pas un détail de debug.
+   et la durée. C'est la preuve, pas un détail de debug. Une étape `capability`
+   (introspection, découverte) affiche `sql_generated: null` : aucune requête
+   métier n'a été exécutée.
 4. **Événements** : `step_started`, `step_finished`, `needs_input`, `failed`.
 5. **Résultat** : `GET /api/runs/{id}/result`, tel que l'utilisateur l'a reçu.
 
@@ -180,11 +183,18 @@ Un run en `failed` ou une durée anormale doit être visible sans cliquer.
 - **Erreurs lisibles** : `error` brut, jamais reformulé en message rassurant.
 - **États vides** : « aucun run » est une information, pas une page blanche.
 
-### Ce qui reste aveugle
+### Latence du modèle
 
-L'appel au modèle de langage n'est pas encore instrumenté comme une span : la durée
-du run inclut la latence LLM, mais on ne la distingue pas. C'est la prochaine
-zone à rendre visible.
+L'appel au modèle est instrumenté depuis le 2026-12-11 (`core/llm/tracing.py`) :
+chaque appel écrit une span `llm.complete_json` avec le fournisseur, le modèle, le
+statut et la durée. La latence du modèle est donc distincte de celle du SQL, et
+l'écran doit l'afficher comme une étape.
+
+Deux zones restent aveugles, et l'interface ne doit pas les combler :
+
+- **Tokens et coût** : non mesurés à ce jour, aucun champ ne doit être estimé ;
+- **Corrélation fine** : la span LLM porte le `run_id` mais pas encore de
+  `parent_id` ; le regroupement se fait par run, pas par étape.
 
 ## Ce qui reste à décider
 

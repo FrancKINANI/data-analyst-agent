@@ -12,6 +12,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date
 
+from agent.core.semantic import implemented_definitions
+
 # Couverture réelle (min/max de olist.orders.purchase_ts, vérifiée 2026-12-11).
 COVERAGE_START = date(2016, 9, 4)
 COVERAGE_END = date(2018, 10, 17)
@@ -166,23 +168,9 @@ TABLES: dict[str, TableContext] = {
     ),
 }
 
-MEASURES: dict[str, str] = {
-    "revenue": (
-        "somme de olist.order_items.price, attribuée au mois de olist.orders.purchase_ts, "
-        "hors commandes canceled et unavailable ; montant produit uniquement, en BRL"
-    ),
-    "freight": (
-        "somme de olist.order_items.freight_value, agrégée séparément, jamais ajoutée au revenu"
-    ),
-    "order_count": (
-        "nombre de commandes distinctes (count(distinct order_id)), hors canceled et "
-        "unavailable par défaut"
-    ),
-    "payments_total": (
-        "somme de olist.payments.payment_value ; sert uniquement au rapprochement, "
-        "ce n'est pas un revenu"
-    ),
-}
+# Vue des définitions `implemented` du registre sémantique (measures.json).
+# Aucune définition n'est écrite ici : c'est le registre qui fait foi.
+MEASURES: dict[str, str] = implemented_definitions(domain="olist")
 
 GRAIN_RULES: tuple[str, ...] = (
     "Agréger olist.order_items au grain ligne d'article avant toute autre jointure.",

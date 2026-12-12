@@ -1,0 +1,184 @@
+{
+  "domain": "olist",
+  "measures": [
+    {
+      "id": "revenue",
+      "domain": "olist",
+      "label": "Montant produit",
+      "status": "implemented",
+      "version": 1,
+      "owner": "porteur-du-projet",
+      "valid_from": "2026-12-09",
+      "formula": "SUM(order_items.price)",
+      "definition": "somme de olist.order_items.price, attribuée au mois de olist.orders.purchase_ts, hors commandes canceled et unavailable ; montant produit uniquement, en BRL",
+      "grain": "order_item",
+      "grain_description": "ligne d'article (order_id, order_item_id)",
+      "required_columns": [
+        "order_items.price",
+        "orders.purchase_ts",
+        "orders.status"
+      ],
+      "default_filters": {
+        "exclude_status": ["canceled", "unavailable"],
+        "time_column": "orders.purchase_ts"
+      },
+      "unit": "BRL",
+      "source": "olist_postgres",
+      "notes": "Définition approuvée dans docs/metrics/revenue.md ; fret présenté séparément.",
+      "aliases": ["chiffre d'affaires", "CA"]
+    },
+    {
+      "id": "freight",
+      "domain": "olist",
+      "label": "Fret",
+      "status": "implemented",
+      "version": 1,
+      "owner": "porteur-du-projet",
+      "valid_from": "2026-12-09",
+      "formula": "SUM(order_items.freight_value)",
+      "definition": "somme de olist.order_items.freight_value, agrégée séparément, jamais ajoutée au revenu",
+      "grain": "order_item",
+      "grain_description": "ligne d'article (order_id, order_item_id)",
+      "required_columns": [
+        "order_items.freight_value",
+        "orders.purchase_ts",
+        "orders.status"
+      ],
+      "default_filters": {
+        "exclude_status": ["canceled", "unavailable"],
+        "time_column": "orders.purchase_ts"
+      },
+      "unit": "BRL",
+      "source": "olist_postgres",
+      "notes": "Mesure distincte du montant produit ; ne jamais additionner les deux."
+    },
+    {
+      "id": "order_count",
+      "domain": "olist",
+      "label": "Nombre de commandes",
+      "status": "implemented",
+      "version": 1,
+      "owner": "porteur-du-projet",
+      "valid_from": "2026-12-09",
+      "formula": "COUNT(DISTINCT orders.order_id)",
+      "definition": "nombre de commandes distinctes (count(distinct order_id)), hors canceled et unavailable par défaut",
+      "grain": "order",
+      "grain_description": "commande (order_id)",
+      "required_columns": [
+        "orders.order_id",
+        "orders.purchase_ts",
+        "orders.status"
+      ],
+      "default_filters": {
+        "exclude_status": ["canceled", "unavailable"],
+        "time_column": "orders.purchase_ts"
+      },
+      "unit": "count",
+      "source": "olist_postgres",
+      "notes": "Nom canonique ; total_orders est un ancien alias conservé.",
+      "aliases": ["total_orders"]
+    },
+    {
+      "id": "payments_total",
+      "domain": "olist",
+      "label": "Montant des paiements",
+      "status": "validated",
+      "version": 1,
+      "owner": "porteur-du-projet",
+      "valid_from": "2026-12-09",
+      "formula": "SUM(payments.payment_value)",
+      "definition": "somme de olist.payments.payment_value ; sert uniquement au rapprochement, ce n'est pas un revenu",
+      "grain": "payment",
+      "grain_description": "paiement (order_id, payment_sequential)",
+      "required_columns": [
+        "payments.payment_value",
+        "orders.order_id"
+      ],
+      "default_filters": {},
+      "unit": "BRL",
+      "source": "olist_postgres",
+      "notes": "Définition approuvée mais aucun outil exposé : un indicateur sans outil n'est pas `implemented`. 1 076 commandes présentent un écart supérieur à 0,01 BRL avec les lignes d'article."
+    },
+    {
+      "id": "average_ticket",
+      "domain": "olist",
+      "label": "Panier moyen",
+      "status": "defined",
+      "version": 1,
+      "owner": "porteur-du-projet",
+      "valid_from": "2026-12-11",
+      "formula": "revenue / COUNT(DISTINCT eligible order_id)",
+      "definition": "montant produit divisé par le nombre de commandes éligibles sur la même période",
+      "grain": "order",
+      "grain_description": "commande (order_id)",
+      "required_columns": [
+        "order_items.price",
+        "orders.order_id",
+        "orders.purchase_ts",
+        "orders.status"
+      ],
+      "default_filters": {
+        "exclude_status": ["canceled", "unavailable"]
+      },
+      "unit": "BRL",
+      "source": "olist_postgres",
+      "notes": "Deux questions métier ouvertes : inclure les commandes sans ligne d'article ? quelles commandes sont éligibles quand le statut varie dans la période ? Aucun outil tant qu'elles ne sont pas tranchées."
+    },
+    {
+      "id": "gross_margin",
+      "domain": "olist",
+      "label": "Marge brute",
+      "status": "unavailable",
+      "version": 1,
+      "owner": "porteur-du-projet",
+      "valid_from": "2026-12-11",
+      "formula": "revenue - COGS",
+      "definition": "marge brute, impossible à calculer sans coût d'achat par produit",
+      "grain": "order_item",
+      "grain_description": "ligne d'article",
+      "required_columns": [],
+      "default_filters": {},
+      "unit": "BRL",
+      "source": "olist_postgres",
+      "notes": "Le coût d'achat (COGS) n'existe pas dans Olist ; un ratio de revenu net ne serait pas une marge brute.",
+      "aliases": ["marge brute"]
+    },
+    {
+      "id": "return_rate",
+      "domain": "olist",
+      "label": "Taux de retour",
+      "status": "unavailable",
+      "version": 1,
+      "owner": "porteur-du-projet",
+      "valid_from": "2026-12-11",
+      "formula": "returns / delivered_orders",
+      "definition": "part des commandes retournées",
+      "grain": "order",
+      "grain_description": "commande",
+      "required_columns": [],
+      "default_filters": {},
+      "unit": "percent",
+      "source": "olist_postgres",
+      "notes": "Olist ne contient pas de retours ; canceled et unavailable sont des annulations, pas des retours.",
+      "aliases": ["taux de retour", "retours"]
+    },
+    {
+      "id": "project_completion_rate",
+      "domain": "pmo",
+      "label": "Taux d'achèvement de projet",
+      "status": "unavailable",
+      "version": 1,
+      "owner": "porteur-du-projet",
+      "valid_from": "2026-12-11",
+      "formula": "completed_tasks / planned_tasks",
+      "definition": "part des tâches planifiées achevées",
+      "grain": "project",
+      "grain_description": "projet",
+      "required_columns": [],
+      "default_filters": {},
+      "unit": "percent",
+      "source": null,
+      "notes": "Aucune source projet n'est intégrée ; relève d'un futur pack PMO."
+    }
+  ]
+}

@@ -24,9 +24,9 @@ couverture fonctionnelle.
 | # | Capacité | Résultat attendu | Statut |
 |---|---|---|---|
 | 0 | Fondation | pipeline Olist, PostgreSQL, cœur, API, orchestration, tests, CI | **livré** |
-| 1 | PostgreSQL Query Agent | exploration contrôlée du schéma et interrogation fiable de la base | **partiel** |
+| 1 | PostgreSQL Query Agent | exploration contrôlée du schéma et interrogation fiable de la base | **partiel** — introspection livrée |
 | 2 | Enterprise Knowledge | ingestion documentaire et recherche contextuelle citée | **prévu** |
-| 3 | Semantic Layer | définitions métier exécutables et versionnées | **partiel** |
+| 3 | Semantic Layer | définitions métier exécutables et versionnées | **partiel** — registre livré |
 | 4 | Analytical Engine | analyses avancées, décomposition, visualisations déclaratives | **partiel** |
 | 5 | Verification & Evaluation | contrôle systématique des réponses et régression mesurée | **partiel** |
 | 6 | Interface complète | application Next.js, monitoring, états d'erreur | **prévu** |
@@ -35,7 +35,8 @@ couverture fonctionnelle.
 ### Incrément 0 — Fondation (livré)
 
 Pipeline Olist, modèle PostgreSQL, cœur générique, garde-fous, US1, API, mémoire
-conversationnelle, spans, 157 tests, CI 3.12/3.13 + intégration PostgreSQL.
+conversationnelle, spans, registre sémantique, introspection bornée, 186 tests,
+CI 3.12/3.13 + intégration PostgreSQL.
 
 Critères de sortie : atteints. Limites assumées : découverte déclarative,
 linter lexical, pas de rôle PostgreSQL dédié.
@@ -64,6 +65,13 @@ Critères de sortie :
 - l'introspection ne lit aucune ligne métier ;
 - une tentative d'écriture est refusée par au moins deux barrières ;
 - le jeu de questions de référence couvre les cas couverts et non couverts.
+
+**Livré le 2026-12-12** : `core/introspection.py` et `GET /api/sources/{id}/schema`
+(colonnes, types, clés, commentaires, tables autorisées seulement, plafond et
+troncature visibles, aucune ligne métier), puis `core/capabilities.py` :
+l'introspection est une **capacité sélectionnable par le modèle**, avec catalogue
+fermé et arguments validés. Restent à faire : le catalogue enrichi avec cache et
+l'estimation de coût avant lecture.
 
 Dépendances : aucune (peut démarrer maintenant). Risque principal : élargir
 l'accès sans rôle PostgreSQL dédié.
@@ -104,6 +112,13 @@ Critères de sortie :
 - `average_ticket` est soit validé et outillé, soit clairement non disponible ;
 - aucun indicateur n'est défini à deux endroits ;
 - une réponse cite la version de la définition utilisée.
+
+**Livré le 2026-12-12** : `packs/olist/measures.json` (source unique),
+`core/semantic.py` (validation, version, statut, alias, cohérence),
+`GET /api/metrics` complet, prompt dérivé du registre, refus explicite des
+indicateurs non `implemented`, version citée dans la réponse, et sélection de
+capacité côté modèle (`core/capabilities.py`). Restent à faire : le branchement
+du catalogue documentaire et les dimensions versionnées.
 
 Dépendances : aucune sur les documents. **Recommandation de séquencement** :
 traiter cet incrément **avant** l'incrément 2, car il conditionne la fiabilité de

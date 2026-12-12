@@ -25,13 +25,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from agent import load_packs
-from agent.core import discovery, registry
+from agent.core import capabilities, discovery, registry, semantic
 from agent.core.conversation import DEFAULT_RECENT_LIMIT, ConversationStore
 from agent.core.postgres import resolve_dsn
 from agent.core.telemetry.span import sanitize
 from agent.core.types import SqlSafetyError, ToolInputError, UnknownSourceError
 from agent.packs.olist import schema
-from agent.packs.olist.schema import MEASURES
 from agent.core.orchestration import Runner, RunState, RunStore
 from agent.core.telemetry.span import SpanRecorder
 from agent.packs.olist.workflows.revenue_change import (
@@ -197,12 +196,32 @@ def describe_source(source_id: str, probe: bool = True) -> dict[str, Any]:
     return _payload(describe_data_source(source_id, probe=probe, dsn=None))
 
 
+@app.get("/api/sources/{source_id}/schema", tags=["découverte"])
+def describe_source_schema(
+    source_id: str, table: str | None = None
+) -> dict[str, Any]:
+    """Métadonnées réelles d'une source autorisée : colonnes, types, clés, commentaires.
+
+    Lecture seule, bornée aux tables déclarées, aucune ligne métier. Distinct du
+    registre, qui dit seulement ce que le système a le droit de connaître.
+    """
+    from agent.core.introspection import describe_schema
+
+    return _payload(describe_schema(source_id, table=table, dsn=None))
+
+
 @app.get("/api/capabilities", tags=["découverte"])
 def list_capabilities() -> dict[str, Any]:
-    """Quelle mesure peut être calculée depuis quelle source, par quel outil."""
+    """Mesures calculables et capacités sélectionnables par le modèle.
+
+    `rows` décrit la matrice mesure × source × outil ; `selectable` est le
+    catalogue fermé que le modèle peut choisir, introspection comprise.
+    """
     from agent.core.discovery import list_capabilities as _list
 
-    return _payload(_list())
+    payload = _payload(_list())
+    payload["selectable"] = capabilities.catalogue_payload()
+    return payload
 
 
 @app.post("/api/revenue/compare", tags=["analyse"])
@@ -253,6 +272,7 @@ def ask(request: AskRequest) -> dict[str, Any]:
     validés contre le domaine avant toute requête. Si la question reste ambiguë,
     l'API renvoie une demande de clarification plutôt que de deviner.
     """
+    from agent.core.capabilities import CapabilityStep
     from agent.core.llm import LLMNotConfigured, OpenAICompatibleLLM
     from agent.core.orchestration import Runner, RunState
     from agent.packs.olist.workflows.interpret_question import QuestionInterpreterStep
@@ -284,6 +304,7 @@ def ask(request: AskRequest) -> dict[str, Any]:
             "interpret_question": QuestionInterpreterStep(
                 llm=llm, telemetry=span_recorder
             ),
+            "capability": CapabilityStep(),
             "revenue_comparison": RevenueComparisonStep(),
         },
         lambda state: state.data.get(
@@ -311,6 +332,19 @@ def ask(request: AskRequest) -> dict[str, Any]:
             detail=state.error or "La question n'a pas pu être traitée.",
         )
 
+    if state.data.get("capability_result"):
+        if request.thread_id:
+            conversation_store.append_turn(
+                request.thread_id,
+                request.question,
+                rewritten_question=state.data.get("rewritten_question"),
+                result={
+                    "capability": (state.data.get("capability") or {}).get("name")
+                },
+                run_id=state.run_id,
+            )
+        return sanitize(_capability_payload(state, request))
+
     comparison = state.data.get("comparison", {})
 
     if request.thread_id:
@@ -334,8 +368,20 @@ def ask(request: AskRequest) -> dict[str, Any]:
 
 @app.get("/api/metrics", tags=["référentiel"])
 def metrics() -> dict[str, Any]:
-    """Mesures approuvées et leur définition, indépendamment des sources."""
-    return {"measures": MEASURES}
+    """Registre sémantique : définitions complètes, versionnées et statuées.
+
+    L'API ne recopie aucune définition : elle sérialise le registre unique. Les
+    outils sont rattachés à chaque indicateur pour rendre la capacité visible.
+    """
+    tools = registry.all_tools()
+    measures = {
+        definition.id: semantic.with_tools(
+            definition.id,
+            [spec.name for spec in tools if definition.id in spec.measures],
+        ).to_dict()
+        for definition in semantic.all_measures()
+    }
+    return {"measures": measures, "count": len(measures)}
 
 
 @app.get("/api/runs", tags=["monitoring"])
@@ -376,6 +422,51 @@ def get_conversation(thread_id: str, limit: int = 20) -> dict[str, Any]:
             "thread_id": conversation.thread_id,
             "summary": conversation.summary,
             "turns": [turn.to_dict() for turn in turns],
+        }
+    )
+
+
+@app.post("/api/conversations/{thread_id}/summary", tags=["mémoire"])
+def refresh_conversation_summary(thread_id: str) -> dict[str, Any]:
+    """Génère et conserve le résumé de session d'une conversation.
+
+    Explicite : la génération coûte un appel au modèle, on ne l'impose pas à
+    chaque tour. Le résumé produit est ensuite relu par la réécriture des
+    questions de suivi. Un échec du modèle conserve l'ancien résumé.
+    """
+    from agent.core.conversation.summary import generate_summary
+    from agent.core.llm import LLMNotConfigured, OpenAICompatibleLLM
+    from agent.core.llm.tracing import TracedLLM
+
+    try:
+        llm = OpenAICompatibleLLM.from_env()
+    except LLMNotConfigured as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+
+    conversation = conversation_store.get_conversation(thread_id)
+    if not conversation.turns:
+        raise HTTPException(
+            status_code=422, detail="Aucun tour à résumer pour ce thread."
+        )
+
+    summary = generate_summary(
+        TracedLLM(llm, span_recorder), conversation.turns, conversation.summary
+    )
+    if summary is None:
+        raise HTTPException(
+            status_code=502,
+            detail=(
+                "Le modèle n'a pas produit de résumé exploitable ; "
+                "l'ancien résumé est conservé."
+            ),
+        )
+
+    conversation_store.set_summary(thread_id, summary)
+    return sanitize(
+        {
+            "thread_id": thread_id,
+            "summary": summary,
+            "turns_covered": len(conversation.turns),
         }
     )
 
@@ -451,6 +542,12 @@ def _ask_payload(
     def _range(period: dict[str, Any]) -> str:
         return f"{period.get('start')} → {period.get('end')}"
 
+    definition = semantic.get_measure(comparison.get("metric") or "revenue")
+    tables_used = sorted(
+        {f"olist.{column.split('.')[0]}" for column in definition.required_columns}
+    )
+    columns_used = [column.split(".")[-1] for column in definition.required_columns]
+
     status = comparison.get("status_filter")
     if status is None:
         status_filter = ", ".join(schema.EXCLUDED_STATUSES) + " exclus"
@@ -484,11 +581,12 @@ def _ask_payload(
         "rewritten_question": state.data.get("rewritten_question"),
         "response": comparison.get("answer"),
         "evidence": {
-            "indicator": comparison.get("metric", "revenue"),
-            "formula": comparison.get("definition"),
-            "grain": "ligne d'article (order_id, order_item_id)",
-            "tables_used": ["olist.orders", "olist.order_items"],
-            "columns_used": ["purchase_ts", "price", "order_status"],
+            "indicator": definition.id,
+            "indicator_version": definition.version,
+            "formula": definition.definition,
+            "grain": definition.grain_description or definition.grain,
+            "tables_used": tables_used,
+            "columns_used": columns_used,
             "filters_applied": {
                 "period": f"{_range(base)} ; {_range(current)}",
                 "status": status_filter,
@@ -540,6 +638,95 @@ def _ask_payload(
         "interpretation": state.data.get("interpretation"),
         # ADR-012 : aucune visualisation n'est encore produite. Le champ reste
         # présent et vide pour que le contrat ne soit pas inventé côté client.
+        "charts": [],
+        "visualization": None,
+    }
+
+
+def _capability_payload(state: RunState, request: AskRequest) -> dict[str, Any]:
+    """Réponse d'une capacité non analytique, au format d'ADR-008.
+
+    Aucun texte n'est inventé par le modèle : la phrase de réponse est construite
+    à partir du résultat structuré (nombre de tables, de sources, d'indicateurs).
+    """
+    selection = state.data.get("capability") or {}
+    result = state.data.get("capability_result") or {}
+    trace = result.get("trace") or {}
+    rows = result.get("rows") or []
+    warnings = list(result.get("warnings") or ())
+    name = selection.get("name")
+
+    if name == "describe_schema":
+        if not rows:
+            sentence = "Aucune table déclarée n'a été trouvée pour ce périmètre."
+        elif len(rows) == 1:
+            table = rows[0]
+            sentence = (
+                f"La table {table.get('table')} contient "
+                f"{len(table.get('columns') or [])} colonnes et "
+                f"{len(table.get('constraints') or [])} contraintes. "
+                "Métadonnées uniquement : aucune ligne de données n'a été lue."
+            )
+        else:
+            sentence = (
+                f"{len(rows)} tables décrites, avec leurs colonnes, types et clés. "
+                "Métadonnées uniquement : aucune ligne de données n'a été lue."
+            )
+    elif name == "list_data_sources":
+        sentence = f"{len(rows)} source(s) de données déclarée(s)."
+    elif name == "describe_data_source" and rows:
+        sentence = f"Source {rows[0].get('id')} : {rows[0].get('label')}."
+    elif name == "list_capabilities":
+        sentence = f"{len(rows)} indicateur(s) déclaré(s) dans le registre."
+    else:
+        sentence = f"Capacité {name} exécutée : {len(rows)} résultat(s)."
+
+    if warnings:
+        sentence += " " + " ".join(warnings)
+
+    return {
+        "status": "done",
+        "run_id": state.run_id,
+        "thread_id": request.thread_id,
+        "question": state.question,
+        "rewritten_question": state.data.get("rewritten_question"),
+        "capability": selection,
+        "response": sentence,
+        "evidence": {
+            "capability": name,
+            "source": selection.get("source_id"),
+            "arguments": {
+                key: value for key, value in selection.items() if key != "name"
+            },
+            "sql_query": None,
+            "limitations": warnings,
+        },
+        "result": {
+            "valeur_principale": None,
+            "unite": None,
+            "valeurs_annexes": {"capability": name, "rows": rows},
+        },
+        "trace": {
+            "tool": trace.get("tool"),
+            "input": trace.get("input"),
+            "execution_time_ms": trace.get("execution_time_ms"),
+            "row_count": trace.get("row_count"),
+            "row_limit": trace.get("row_limit"),
+            "truncated": trace.get("truncated"),
+            "steps": [
+                event
+                for event in state.event_log
+                if event.get("type") == "step_started"
+            ],
+        },
+        "limitations_globales": {
+            "hors_couverture": None,
+            "donnees_manquantes": "Aucune ligne métier n'a été lue pour cette capacité.",
+            "hypotheses": (
+                "Capacité choisie par le modèle et validée contre le catalogue fermé."
+            ),
+        },
+        "interpretation": state.data.get("interpretation"),
         "charts": [],
         "visualization": None,
     }

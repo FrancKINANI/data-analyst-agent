@@ -31,7 +31,7 @@ Un indicateur `implemented` est nécessairement `validated`. Un indicateur
 | `revenue` | Olist | `implemented` | `SUM(order_items.price)` | ligne d'article | statuts `canceled` et `unavailable` exclus ; `purchase_ts` | BRL |
 | `freight` | Olist | `implemented` | `SUM(order_items.freight_value)` | ligne d'article | mêmes exclusions que `revenue` | BRL |
 | `order_count` | Olist | `implemented` | `COUNT(DISTINCT orders.order_id)` | commande | mêmes exclusions que `revenue` | nombre |
-| `payments_total` | Olist | `implemented` | `SUM(payments.payment_value)` | paiement | aucun | BRL |
+| `payments_total` | Olist | `validated` | `SUM(payments.payment_value)` | paiement | aucun | BRL |
 | `average_ticket` | Olist | `requires validation` | `revenue / COUNT(DISTINCT eligible order_id)` | commande | mêmes exclusions que `revenue` | BRL |
 
 ### Notes Olist
@@ -42,7 +42,8 @@ Un indicateur `implemented` est nécessairement `validated`. Un indicateur
 - **`order_count`** : nom canonique. `total_orders` est un ancien alias
   (voir `deprecated`) ; garder deux noms pour la même mesure crée une ambiguïté.
 - **`payments_total`** : sert au **rapprochement** prix + fret vs paiements. Ce
-  n'est pas un revenu ; des écarts sont connus sur 1 076 commandes.
+  n'est pas un revenu ; des écarts sont connus sur 1 076 commandes. Statut
+  `validated` et non `implemented` : aucun outil ne l'expose.
 - **`average_ticket`** : la formule est dérivable des mesures implémentées, mais
   deux points restent à valider par le porteur du projet : (a) le panier moyen
   inclut-il les commandes sans ligne d'article ? (b) quelles commandes sont
@@ -92,7 +93,11 @@ n'ont pas leur place dans le catalogue Olist.
 
 ## 8. Source de vérité
 
-Les définitions des indicateurs `implemented` vivent dans
-`src/agent/packs/olist/schema.py` (`MEASURES`), consommées par les outils et par
-`GET /api/metrics`. Ce document les reflète ; toute divergence est un défaut de
-documentation à corriger avant d'ajouter un indicateur.
+La source unique est **`src/agent/packs/olist/measures.json`**, chargée par
+`agent/core/semantic.py`. `schema.MEASURES`, `GET /api/metrics`, le prompt et la
+validation à l'exécution en dérivent. Ce document les reflète ; toute divergence
+est un défaut de documentation à corriger avant d'ajouter un indicateur.
+
+Le statut de ce catalogue suit le cycle de vie du registre : un indicateur n'est
+`implemented` que s'il a un outil, des tests et des données. C'est pourquoi
+`payments_total` est ici `validated`.

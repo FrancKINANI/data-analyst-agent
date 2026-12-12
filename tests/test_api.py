@@ -19,10 +19,41 @@ def test_health_reports_registered_packs(api) -> None:
     assert payload["tools"] >= 4
 
 
-def test_metrics_expose_approved_definitions(api) -> None:
+def test_metrics_expose_the_versioned_registry(api) -> None:
     payload = api.get("/api/metrics").json()
-    assert "revenue" in payload["measures"]
-    assert payload["measures"]["revenue"] == schema.MEASURES["revenue"]
+    revenue = payload["measures"]["revenue"]
+
+    assert payload["count"] == len(payload["measures"])
+    assert revenue["status"] == "implemented"
+    assert revenue["version"] >= 1
+    assert revenue["formula"] == "SUM(order_items.price)"
+    assert revenue["unit"] == "BRL"
+    assert revenue["definition"] == schema.MEASURES["revenue"]
+    assert "get_monthly_revenue" in revenue["tools"]
+
+    # Un indicateur sans outil ne peut pas être présenté comme implémenté.
+    assert payload["measures"]["gross_margin"]["status"] == "unavailable"
+    assert payload["measures"]["gross_margin"]["tools"] == []
+
+
+def test_ask_refuses_an_unavailable_indicator_without_calling_the_model(
+    api, monkeypatch, make_llm
+) -> None:
+    fake = make_llm(payload={})
+    monkeypatch.setattr(
+        "agent.core.llm.OpenAICompatibleLLM.from_env", classmethod(lambda cls: fake)
+    )
+
+    response = api.post(
+        "/api/ask", json={"question": "compare la marge brute du T1 2017 et du T2 2017"}
+    )
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["status"] == "needs_input"
+    assert "n'est pas disponible" in payload["question"]
+    assert "gross_margin" in payload["question"]
+    assert fake.calls == [], "un indicateur indisponible ne doit pas être improvisé"
 
 
 def test_capabilities_map_measures_to_tools(api) -> None:
@@ -30,6 +61,33 @@ def test_capabilities_map_measures_to_tools(api) -> None:
     revenue = next(row for row in rows if row["measure"] == "revenue")
     assert revenue["tools"]
     assert "olist_postgres" in revenue["sources"]
+
+
+def test_capabilities_expose_the_selectable_catalogue(api) -> None:
+    selectable = api.get("/api/capabilities").json()["selectable"]
+    by_name = {entry["name"]: entry for entry in selectable}
+
+    assert by_name["describe_schema"]["kind"] == "inspection"
+    assert by_name["describe_schema"]["executable"] is True
+    assert "source_id" in by_name["describe_schema"]["inputs"]
+    assert by_name["revenue_comparison"]["kind"] == "analysis"
+
+
+def test_ask_refuses_an_unknown_capability(api, monkeypatch, make_llm) -> None:
+    fake = make_llm(
+        payload={
+            "capability": "write_everything",
+            "clarification_required": False,
+        }
+    )
+    monkeypatch.setattr(
+        "agent.core.llm.OpenAICompatibleLLM.from_env", classmethod(lambda cls: fake)
+    )
+
+    response = api.post("/api/ask", json={"question": "supprime toutes les commandes"})
+
+    assert response.status_code == 422
+    assert "Capacité inconnue" in response.json()["detail"]
 
 
 def test_sources_can_be_listed_without_touching_the_database(api) -> None:
@@ -101,6 +159,50 @@ def test_revenue_compare_rejects_unknown_status_before_any_query(api) -> None:
 
 
 @pytest.mark.db
+def test_ask_can_select_schema_introspection(api, monkeypatch, make_llm, olist_dsn) -> None:
+    monkeypatch.setenv("DATABASE_URL", olist_dsn)
+    fake = make_llm(
+        payload={
+            "capability": "describe_schema",
+            "source_id": "olist_postgres",
+            "table": "olist.orders",
+            "clarification_required": False,
+            "reasoning": "colonnes de la table des commandes",
+        }
+    )
+    monkeypatch.setattr(
+        "agent.core.llm.OpenAICompatibleLLM.from_env", classmethod(lambda cls: fake)
+    )
+
+    response = api.post(
+        "/api/ask", json={"question": "quelles colonnes dans olist.orders ?"}
+    )
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["status"] == "done"
+    assert payload["capability"] == {
+        "name": "describe_schema",
+        "source_id": "olist_postgres",
+        "table": "olist.orders",
+    }
+    assert "Métadonnées uniquement" in payload["response"]
+    assert payload["evidence"]["capability"] == "describe_schema"
+    assert payload["evidence"]["sql_query"] is None
+    assert payload["trace"]["tool"] == "describe_schema"
+    assert payload["trace"]["truncated"] is False
+
+    [table] = payload["result"]["valeurs_annexes"]["rows"]
+    assert table["table"] == "olist.orders"
+    assert any(column["name"] == "order_id" for column in table["columns"])
+
+    monitored = api.get(f"/api/runs/{payload['run_id']}").json()
+    assert monitored["status"] == "done"
+    names = {span["name"] for span in api.get("/api/spans").json()["spans"]}
+    assert {"run", "step.interpret_question", "step.capability"} <= names
+
+
+@pytest.mark.db
 def test_ask_end_to_end_with_a_fake_model(api, monkeypatch, make_llm, olist_dsn) -> None:
     monkeypatch.setenv("DATABASE_URL", olist_dsn)
     fake = make_llm(
@@ -125,9 +227,13 @@ def test_ask_end_to_end_with_a_fake_model(api, monkeypatch, make_llm, olist_dsn)
     assert payload["status"] == "done"
     assert payload["run_id"]
     assert payload["evidence"]["indicator"] == "revenue"
+    assert payload["evidence"]["indicator_version"] >= 1
     assert payload["evidence"]["formula"]
     assert payload["evidence"]["grain"].startswith("ligne d'article")
-    assert payload["evidence"]["tables_used"] == ["olist.orders", "olist.order_items"]
+    assert set(payload["evidence"]["tables_used"]) == {
+        "olist.orders",
+        "olist.order_items",
+    }
     assert payload["evidence"]["filters_applied"]["status"]
     assert payload["evidence"]["sql_query"]
     assert len(payload["trace"]["tools"]) == 2

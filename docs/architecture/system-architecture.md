@@ -108,8 +108,8 @@ Trois sous-systèmes, à ne pas fusionner (voir §6) :
 
 | Composant | Responsabilité | Statut |
 |---|---|---|
-| Catalogue de données | décrire les objets physiques : tables, colonnes, relations, grain | **partiel** — déclaratif |
-| Semantic layer | définitions exécutables : indicateurs, dimensions, filtres, règles | **partiel** — `schema.MEASURES`, `docs/KPI_definitions.md` |
+| Catalogue de données | décrire les objets physiques : tables, colonnes, relations, grain | **partiel** — déclaratif + introspection bornée livrée |
+| Semantic layer | définitions exécutables : indicateurs, dimensions, filtres, règles | **partiel** — registre livré (`measures.json`), dimensions non versionnées |
 | Base documentaire | ingérer, indexer, citer et versionner les documents | **prévu** |
 
 ### 4.5 Verification & Evaluation Layer
@@ -186,7 +186,7 @@ métier s'applique. Voir `docs/knowledge/`.
 | Registre vs introspection de schéma | **ratifié** : deux mécanismes distincts | ADR-004 |
 | Activation du SQL généré | conditions posées, non activé | ADR-005, `security.md` |
 | Séparation mémoire / RAG / données | **ratifié** : trois mécanismes | ADR-013 |
-| Format du semantic layer | à décider | `docs/knowledge/semantic-layer.md` |
+| Format du semantic layer | **tranché** : JSON versionné, propriétaire et statut par définition | `measures.json`, `docs/knowledge/semantic-layer.md` |
 | Stratégie de récupération documentaire | à décider | `docs/knowledge/retrieval-strategy.md` |
 | Authentification et permissions | à décider | `trust-boundaries.md` |
 

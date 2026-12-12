@@ -106,8 +106,9 @@ propriétaire métier ──valide──▶ définition versionnée (semantic la
                                   d'exécution     (documentation)
 ```
 
-Une définition ne vit qu'à un endroit. Le code (`schema.MEASURES`), le catalogue
-(`docs/KPI_definitions.md`) et l'API doivent rester alignés.
+Une définition ne vit qu'à un endroit : `packs/olist/measures.json`. Le code
+(`schema.MEASURES`, dérivé), le prompt et l'API en sont des vues ; le catalogue
+(`docs/KPI_definitions.md`) les reflète et doit être corrigé s'il diverge.
 
 ## Données conservées
 

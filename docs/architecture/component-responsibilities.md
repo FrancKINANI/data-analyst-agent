@@ -24,7 +24,7 @@ non construit.
 | Runner | exécuter des étapes typées, router, reprendre, budgéter | connaître un domaine, décider de la sémantique métier | étapes, store, télémétrie | `StepOutcome` | livré |
 | `resolve_followup` | réécrire une question de suivi en question autoportante | inventer une période, produire des paramètres | LLM, mémoire conversationnelle | texte réécrit | livré |
 | `interpret_question` | transformer une question en paramètres validés | écrire du SQL, calculer un montant | LLM, schéma du pack | `PeriodsRequest` / `Clarification` | livré |
-| Sélection de capacité | choisir l'outil ou l'analyse adaptée | exécuter un outil non autorisé | registre, semantic layer | route | partiel |
+| Sélection de capacité | choisir l'outil ou l'analyse adaptée | exécuter un outil non autorisé | registre, semantic layer | catalogue fermé validé | livré (catalogue borné) |
 | Planificateur général | décomposer une question non couverte | générer du SQL exécuté sans validation | outils, niveau 2 | plan | prévu |
 | Vérificateur | contrôler cohérence et preuve avant restitution | modifier un résultat sans le signaler | traces, réconciliation | verdict | prévu |
 
@@ -45,8 +45,8 @@ non construit.
 
 | Composant | Responsabilité | Ne doit pas | Dépend de | Contrat | Statut |
 |---|---|---|---|---|---|
-| Catalogue de données | décrire les objets physiques et leurs relations | définir une règle métier | introspection, packs | entités, colonnes, clés | partiel |
-| Semantic layer | définir indicateurs, dimensions, grains, filtres, statuts | stocker des documents | propriétaire métier | définition versionnée | partiel |
+| Catalogue de données | décrire les objets physiques et leurs relations | définir une règle métier | introspection, packs | entités, colonnes, clés | partiel — introspection livrée |
+| Semantic layer | définir indicateurs, dimensions, grains, filtres, statuts | stocker des documents | propriétaire métier | définition versionnée | partiel — registre livré |
 | Base documentaire | ingérer, indexer, citer, versionner | fournir un chiffre, exécuter une instruction | stockage, permissions | passages cités | prévu |
 | Glossaire | aligner les termes métier et synonymes | remplacer une définition exécutable | semantic layer | entrées | prévu |
 

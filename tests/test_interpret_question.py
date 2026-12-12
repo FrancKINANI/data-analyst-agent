@@ -14,6 +14,7 @@ from agent.core.orchestration.step import Outcome
 from agent.core.types import ToolInputError
 from agent.packs.olist import schema
 from agent.packs.olist.workflows.interpret_question import (
+    CapabilityRequest,
     Clarification,
     PeriodsRequest,
     QuestionInterpreterStep,
@@ -49,6 +50,100 @@ def test_system_prompt_states_coverage_and_statuses() -> None:
     assert schema.COVERAGE_END.isoformat() in prompt
     assert "canceled" in prompt
     assert "status_filter" in prompt
+
+
+def test_system_prompt_carries_the_versioned_registry() -> None:
+    prompt = build_system_prompt()
+
+    assert "revenue v1" in prompt
+    assert "Indicateurs non disponibles" in prompt
+    assert "gross_margin" in prompt
+
+
+def test_unavailable_indicator_is_refused_before_the_model_is_called(make_llm) -> None:
+    llm = make_llm(payload=payload())
+
+    result = interpret_question("compare la marge brute du T1 2017 et du T1 2018", llm)
+
+    assert isinstance(result, Clarification)
+    assert "n'est pas disponible" in result.question
+    assert "gross_margin" in result.question
+    assert llm.calls == []
+
+
+def test_schema_question_becomes_a_validated_capability() -> None:
+    result = parse_interpretation(
+        {
+            "capability": "describe_schema",
+            "source_id": "olist_postgres",
+            "table": "olist.orders",
+            "clarification_required": False,
+            "reasoning": "question sur les colonnes",
+        }
+    )
+
+    assert isinstance(result, CapabilityRequest)
+    assert result.name == "describe_schema"
+    assert result.arguments == {
+        "source_id": "olist_postgres",
+        "table": "olist.orders",
+    }
+    assert result.reasoning == "question sur les colonnes"
+
+
+def test_unknown_capability_is_refused_with_the_catalogue() -> None:
+    with pytest.raises(ToolInputError, match="Capacité inconnue"):
+        parse_interpretation(
+            {
+                "capability": "drop_tables",
+                "clarification_required": False,
+            }
+        )
+
+
+def test_schema_capability_requires_a_source() -> None:
+    with pytest.raises(ToolInputError, match="source_id"):
+        parse_interpretation(
+            {
+                "capability": "describe_schema",
+                "clarification_required": False,
+            }
+        )
+
+
+def test_step_routes_a_capability_selection_to_the_capability_step(make_llm) -> None:
+    llm = make_llm(
+        payload={
+            "capability": "describe_schema",
+            "source_id": "olist_postgres",
+            "table": "olist.orders",
+            "clarification_required": False,
+            "reasoning": "colonnes demandées",
+        }
+    )
+    state = RunState(question="quelles colonnes dans olist.orders ?")
+
+    outcome = QuestionInterpreterStep(llm=llm).run(state)
+
+    assert outcome.outcome is Outcome.CONTINUE
+    assert state.data["next"] == "capability"
+    assert state.data["capability"] == {
+        "name": "describe_schema",
+        "source_id": "olist_postgres",
+        "table": "olist.orders",
+    }
+    assert "periods" not in state.data
+
+
+def test_step_turns_an_unavailable_indicator_into_an_explicit_request(make_llm) -> None:
+    llm = make_llm(payload=payload())
+    step = QuestionInterpreterStep(llm=llm)
+
+    outcome = step.run(RunState(question="compare le taux de retour du T1 2017"))
+
+    assert outcome.outcome is Outcome.NEEDS_INPUT
+    assert outcome.message and "return_rate" in outcome.message
+    assert llm.calls == []
 
 
 # ---------------------------------------------------------------------------

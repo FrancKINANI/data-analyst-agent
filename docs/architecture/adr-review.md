@@ -51,8 +51,9 @@ indépendante, latence, coût.
 ### ADR-004 — deux mécanismes, pas un
 
 Le registre dit ce que le système a le droit de connaître. L'introspection dit ce
-qui existe réellement dans une source autorisée. Le registre est livré ;
-l'introspection est un outil distinct, borné, à construire.
+qui existe réellement dans une source autorisée. Tous deux sont livrés :
+l'introspection est un outil distinct, borné (métadonnées seulement, tables
+autorisées, plafond et troncature visibles).
 
 ### ADR-005 — trois niveaux, six conditions
 

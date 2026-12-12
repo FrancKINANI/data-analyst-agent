@@ -23,8 +23,8 @@ une procédure. Un schéma ne dit **jamais** quelle règle métier s'applique.
 | Capacité | Statut | Emplacement |
 |---|---|---|
 | Catalogue déclaratif | partiel | `packs/olist/source.py`, `entities` |
-| Introspection de schéma | prévu | — |
-| Définitions de mesures | partiel | `packs/olist/schema.py` (`MEASURES`) |
+| Introspection de schéma | livré (bornée, métadonnées) | `core/introspection.py`, `GET /api/sources/{id}/schema` |
+| Définitions de mesures | livré (registre versionné) | `packs/olist/measures.json`, `core/semantic.py` |
 | Catalogue métier avec statuts | livré (document) | `docs/KPI_definitions.md` |
 | Définition du revenu | livré (document) | `docs/metrics/revenue.md` |
 | Ingestion documentaire | prévu | — |

@@ -146,8 +146,31 @@ un schéma ou un format = ajouter un pack dans `src/agent/packs/`, sans toucher 
 - `POST /api/ask` accepte un `thread_id`, le retourne, et expose la question
   réécrite ; `GET /api/conversations/{thread_id}` rend les tours conservés
 
+**Incréments 1 et 3 livrés partiellement (2026-12-12)** :
+- `src/agent/core/semantic.py` + `src/agent/packs/olist/measures.json` — **registre
+  unique** des définitions : formule, grain, colonnes requises, filtres par défaut,
+  unité, statut, propriétaire, version, alias dépréciés. `schema.MEASURES`,
+  `GET /api/metrics`, le prompt et la validation à l'exécution en dérivent ;
+  aucune définition n'est recopiée
+- `GET /api/metrics` expose la définition complète et les outils qui la produisent ;
+  un indicateur non `implemented` (`gross_margin`, `return_rate`, `average_ticket`)
+  est refusé explicitement, avant tout appel au modèle
+- `src/agent/core/introspection.py` + `GET /api/sources/{id}/schema` —
+  **introspection bornée** : `pg_catalog` seulement, tables autorisées par le
+  registre, transaction `READ ONLY`, plafond et troncature signalée. Aucune ligne
+  métier n'est lue
+- `src/agent/core/capabilities.py` — **sélection de capacité** : le modèle choisit
+  dans un catalogue fermé (`revenue_comparison`, `describe_schema`,
+  `list_data_sources`, `describe_data_source`, `list_capabilities`), dans le même
+  JSON que l'interprétation — aucun appel supplémentaire. Un nom inconnu, un
+  argument non déclaré ou une table hors allowlist sont refusés avant exécution
+- `src/agent/core/conversation/summary.py` + `POST /api/conversations/{id}/summary`
+  — **résumé de session** généré à la demande : prompt borné, champs structurés
+  seulement, échec sans écraser l'ancien résumé. Il est relu par la réécriture
+  des questions de suivi
+
 **Tests et CI livrés (2026-12-11)** :
-- `tests/` — 157 tests : linter SQL, validation des périodes et des vocabulaires,
+- `tests/` — 219 tests : linter SQL, validation des périodes et des vocabulaires,
   interprétation avec un faux modèle, réécriture des questions de suivi, mémoire
   conversationnelle, comparaison, orchestration/reprise, spans, API ; intégration
   PostgreSQL (transaction READ ONLY, plafond, couverture)
@@ -171,9 +194,6 @@ réécriture — l'interface devra montrer une progression, pas un écran figé.
   existent (jalon J4 de la roadmap)
 
 **Ensuite, par ordre de dépendance** :
-- Semantic layer : registre unique des définitions, avant la connaissance documentaire
-- Introspection de schéma bornée et sélection de capacité
-- Générer le résumé de session (stockage existe, génération non branchée)
 - Ajouter la décomposition US2 (catégories, État)
 - Sécuriser un accès SQL en lecture seule avec privilèges minimaux (rôle dédié)
 - Outiller le framework d'évaluation (7 dimensions)
@@ -208,7 +228,7 @@ specs/001-enterprise-data-agent/  spécification, plan, modèle et tâches
 tests/                            tests automatisés (pytest)
 
 La stack est décidée (2026-12-11) : **Next.js + React + TypeScript** et **Tailwind CSS + shadcn/ui** pour l'interface, **FastAPI** pour l'API et l'agent, **PostgreSQL** pour l'entrepôt. Streamlit est écarté. Le détail de l'écran cible et du contrat d'API est dans `docs/ui.md`.
-L'orchestration et la télémétrie sont écrites maison, sans LangGraph ni LangSmith : étapes typées, routage explicite, reprise après clarification, budget de tentatives, traces locales au format OpenTelemetry (`ADR-011`). L'architecture cible est décrite dans `docs/architecture/system-architecture.md`. Elle distingue trois connaissances — catalogue de données, semantic layer, base documentaire — dont seules les deux premières sont partielles aujourd'hui. Le RAG documentaire n'est pas livré, et le multi-agent n'est pas une cible : ADR-003 (ratifié) le conditionne à des mesures de fiabilité, de latence et de coût.
+L'orchestration et la télémétrie sont écrites maison, sans LangGraph ni LangSmith : étapes typées, routage explicite, reprise après clarification, budget de tentatives, traces locales au format OpenTelemetry (`ADR-011`). L'architecture cible est décrite dans `docs/architecture/system-architecture.md`. Elle distingue trois connaissances — catalogue de données, semantic layer, base documentaire — dont les deux premières sont partielles (le registre sémantique et l'introspection bornée existent), la troisième n'étant pas livrée. Le RAG documentaire n'est pas livré, et le multi-agent n'est pas une cible : ADR-003 (ratifié) le conditionne à des mesures de fiabilité, de latence et de coût.
 
 **Ce que ça change concrètement** : ajouter une base, un schéma PostgreSQL différent ou un autre format = créer `src/agent/packs/<nom>/` et une ligne dans `src/agent/packs/__init__.py`. Zéro modification de `src/agent/core/`. Et l'agent commence par demander ce qui existe (`list_data_sources`, `describe_data_source`, `list_capabilities`) au lieu de tout charger.
 ```
@@ -258,11 +278,13 @@ export LLM_MODEL=nvidia/nemotron-3-ultra-550b-a55b       # défaut
 | `GET /api/health` | état du service, sources et outils enregistrés |
 | `GET /api/sources` | sources déclarées, avec vérification d'accès |
 | `GET /api/sources/{id}` | contenu, grain, mesures, vocabulaires, outils |
-| `GET /api/capabilities` | quelle mesure depuis quelle source, par quel outil |
-| `GET /api/metrics` | mesures approuvées et leur définition |
+| `GET /api/sources/{id}/schema` | métadonnées réelles (colonnes, types, clés, commentaires), tables autorisées seulement |
+| `GET /api/capabilities` | matrice mesure × source × outil, et catalogue sélectionnable (`selectable`) |
+| `GET /api/metrics` | registre sémantique : définitions complètes, versionnées, avec statut et outils |
 | `POST /api/revenue/compare` | comparaison de deux périodes (US1), avec traces et limites |
-| `POST /api/ask` | question en langage naturel → comparaison (US1) ; `thread_id` optionnel pour un suivi ; **503** si aucune clé n'est exportée |
-| `GET /api/conversations/{thread_id}` | tours conservés : question, réécriture, périodes, run |
+| `POST /api/ask` | question → capacité choisie par le modèle (comparaison US1 ou introspection) ; `thread_id` optionnel pour un suivi ; **503** si aucune clé n'est exportée |
+| `GET /api/conversations/{thread_id}` | tours conservés : question, réécriture, périodes, run, résumé |
+| `POST /api/conversations/{thread_id}/summary` | génère et conserve le résumé de session (**503** sans clé, **422** sans tour) |
 | `GET /api/runs` | derniers runs (entrée du monitoring) |
 | `GET /api/runs/{id}` | détail d'un run : étapes, événements, tentatives, erreur |
 | `GET /api/runs/{id}/result` | résultat produit par le run |
@@ -295,17 +317,19 @@ remplacé par un faux client déterministe.
 
 ```bash
 pip install -r requirements-dev.txt
-python -m pytest            # 149 passent, 8 tests db ignorés, 2 xfail attendus
+python -m pytest            # 207 passent, 12 tests db ignorés, 2 xfail attendus
 
 OLIST_TEST_DSN=postgresql://postgres:postgres@127.0.0.1:5432/olist \
     python -m pytest -m db  # intégration : vraie base, vraie transaction READ ONLY
 ```
 
-Les **8 tests ignorés** portent le marqueur `db` et exigent `OLIST_TEST_DSN` :
+Les **12 tests ignorés** portent le marqueur `db` et exigent `OLIST_TEST_DSN` :
 probe de la source, couverture réelle, refus d'écriture par le serveur, un mois
-par ligne, plafond de lignes, comparaison de périodes, API de bout en bout et
-suivi conversationnel. Sans base, ils sont ignorés pour garder la suite locale
-hermétique — pas parce qu'ils sont cassés.
+par ligne, plafond de lignes, comparaison de périodes, API de bout en bout,
+suivi conversationnel, trois tests d'introspection (métadonnées seules, filtre
+de table, troncature visible) et la sélection de `describe_schema` de bout en
+bout. Sans base, ils sont ignorés pour garder la
+suite locale hermétique — pas parce qu'ils sont cassés.
 
 Les **2 `xfail(strict=True)`** sont des limites connues du linter, pas des
 fonctionnalités attendues : alias de CTE réutilisé, et `EXTRACT(x FROM y)` lu

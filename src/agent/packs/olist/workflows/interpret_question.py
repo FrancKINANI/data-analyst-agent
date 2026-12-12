@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any, Mapping
 
+from agent.core import capabilities, semantic
 from agent.core.llm.base import LLM, LLMError
 from agent.core.llm.tracing import TracedLLM
 from agent.core.orchestration.state import RunState
@@ -32,9 +33,14 @@ Couverture disponible : du {coverage_start} au {coverage_end} inclus.
 Statuts possibles : {statuses}.
 Statuts exclus par défaut : canceled, unavailable.
 
+{measures}
+
 Réponds UNIQUEMENT avec un objet JSON de cette forme :
 
 {{
+  "capability": "revenue_comparison",
+  "source_id": null,
+  "table": null,
   "clarification_required": false,
   "clarification_question": null,
   "base_start": "AAAA-MM-JJ",
@@ -45,16 +51,27 @@ Réponds UNIQUEMENT avec un objet JSON de cette forme :
   "reasoning": "une phrase courte"
 }}
 
+{capabilities}
+
 Règles :
-- Deux périodes sont nécessaires : la période de référence (`base`) et la
-  période comparée (`current`).
+- Choisis `capability` uniquement parmi les noms du catalogue ci-dessus. Ne
+  fabrique jamais un nom de capacité.
+- `revenue_comparison` : deux périodes sont nécessaires, la période de référence
+  (`base`) et la période comparée (`current`). Vérifie les points suivants.
 - Les bornes sont incluses. Utilise le premier et le dernier jour du mois pour
   une comparaison mensuelle complète.
 - Toute date doit tomber entre {coverage_start} et {coverage_end}.
 - `status_filter` vaut null pour garder tous les statuts, ou un statut unique
   parmi : {statuses}.
-- Si la question ne permet pas de déterminer les deux périodes, mets
+- `describe_schema` : renseigne `source_id` et, si la question vise une table
+  précise, `table` avec son nom complet (ex. `olist.orders`). Les périodes valent
+  null. Ne devine jamais un nom de table.
+- `describe_data_source` : renseigne `source_id`. Les périodes valent null.
+- `list_data_sources` et `list_capabilities` : aucun argument, périodes null.
+- Si la question ne correspond à aucune capacité du catalogue, mets
   `clarification_required` à true et pose une question précise, sans deviner.
+- Si la question ne permet pas de déterminer les deux périodes d'une comparaison,
+  mets `clarification_required` à true et pose une question précise.
 """
 
 
@@ -84,16 +101,59 @@ class Clarification:
     question: str
 
 
+@dataclass(frozen=True)
+class CapabilityRequest:
+    """Capacité non analytique choisie par le modèle, arguments validés."""
+
+    name: str
+    arguments: dict[str, Any]
+    reasoning: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"name": self.name, **self.arguments}
+
+
 def build_system_prompt() -> str:
-    """Contexte du domaine injecté dans le prompt système."""
+    """Contexte du domaine injecté dans le prompt système.
+
+    Les indicateurs viennent du registre sémantique, avec leur statut et leur
+    version : le prompt ne recopie aucune définition et ne propose pas un
+    indicateur indisponible comme s'il existait.
+    """
     return SYSTEM_PROMPT.format(
         coverage_start=schema.COVERAGE_START.isoformat(),
         coverage_end=schema.COVERAGE_END.isoformat(),
         statuses=", ".join(schema.ORDER_STATUSES),
+        measures=semantic.prompt_block("olist_postgres"),
+        capabilities=capabilities.capability_prompt(),
     )
 
 
-def interpret_question(question: str, llm: LLM) -> PeriodsRequest | Clarification:
+def refusal_for_unavailable(question: str) -> Clarification | None:
+    """Refus explicite si la question nomme un indicateur non calculable.
+
+    Décision déterministe, avant tout appel au modèle : aucun chiffre ne peut
+    être improvisé pour un indicateur dont la donnée manque.
+    """
+    mentions = semantic.unavailable_mentions(question)
+    if not mentions:
+        return None
+
+    definition = mentions[0]
+    reason = definition.notes or "aucune donnée ne permet de le calculer"
+    available = ", ".join(
+        sorted(item.id for item in semantic.all_measures(status="implemented"))
+    )
+    return Clarification(
+        f"L'indicateur « {definition.label} » ({definition.cite()}) n'est pas "
+        f"disponible : {reason} Je peux travailler sur un indicateur disponible : "
+        f"{available}."
+    )
+
+
+def interpret_question(
+    question: str, llm: LLM
+) -> PeriodsRequest | CapabilityRequest | Clarification:
     """Transforme une question en paramètres validés.
 
     Raises:
@@ -103,12 +163,18 @@ def interpret_question(question: str, llm: LLM) -> PeriodsRequest | Clarificatio
     if not isinstance(question, str) or not question.strip():
         raise ToolInputError("La question est vide.")
 
+    refusal = refusal_for_unavailable(question)
+    if refusal is not None:
+        return refusal
+
     payload = llm.complete_json(build_system_prompt(), question.strip())
     return parse_interpretation(payload)
 
 
-def parse_interpretation(payload: Mapping[str, Any]) -> PeriodsRequest | Clarification:
-    """Valide la sortie du modèle contre le domaine.
+def parse_interpretation(
+    payload: Mapping[str, Any],
+) -> PeriodsRequest | CapabilityRequest | Clarification:
+    """Valide la sortie du modèle contre le domaine et le catalogue de capacités.
 
     Séparé de l'appel réseau pour être testable sans modèle.
     """
@@ -122,6 +188,22 @@ def parse_interpretation(payload: Mapping[str, Any]) -> PeriodsRequest | Clarifi
                 "Le modèle a demandé une clarification sans formuler de question."
             )
         return Clarification(question)
+
+    reasoning = str(payload.get("reasoning") or "").strip()
+    capability_name = payload.get("capability") or "revenue_comparison"
+    if not isinstance(capability_name, str):
+        raise ToolInputError("Le champ capability doit être une chaîne.")
+    capability = capabilities.get_capability(capability_name.strip())
+
+    if capability.kind != "analysis":
+        arguments = capabilities.validate_selection(
+            capability.name,
+            source_id=payload.get("source_id"),
+            table=payload.get("table"),
+        )
+        return CapabilityRequest(
+            name=capability.name, arguments=arguments, reasoning=reasoning
+        )
 
     missing = [
         key
@@ -167,7 +249,7 @@ def parse_interpretation(payload: Mapping[str, Any]) -> PeriodsRequest | Clarifi
         current_start=current_start,
         current_end=current_end,
         status_filter=status,
-        reasoning=str(payload.get("reasoning") or "").strip(),
+        reasoning=reasoning,
     )
 
 
@@ -222,6 +304,20 @@ class QuestionInterpreterStep:
 
         if isinstance(result, Clarification):
             return StepOutcome(state, Outcome.NEEDS_INPUT, message=result.question)
+
+        if isinstance(result, CapabilityRequest):
+            # Capacité non analytique : le routeur enverra vers l'étape qui
+            # l'exécute, au lieu du parcours de comparaison.
+            state.data["capability"] = result.to_dict()
+            state.data["interpretation"] = {"reasoning": result.reasoning}
+            state.data["next"] = "capability"
+            return StepOutcome(
+                state,
+                attributes={
+                    "capability": result.name,
+                    "arguments": sorted(result.arguments),
+                },
+            )
 
         state.data["periods"] = result.to_periods()
         state.data["interpretation"] = {

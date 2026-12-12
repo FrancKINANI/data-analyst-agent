@@ -1,12 +1,46 @@
 """Pack Olist : premier domaine de données de l'agent.
 
-Le simple fait d'importer ce paquet enregistre sa source et ses outils.
+Le simple fait d'importer ce paquet enregistre ses définitions d'indicateurs,
+sa source et ses outils. Les définitions sont chargées **avant** `schema`, qui
+n'en est qu'une vue : le registre sémantique est la source unique.
 """
 
 from __future__ import annotations
 
-from agent.packs.olist import schema
-from agent.packs.olist.source import OLIST
-from agent.packs.olist import tools  # noqa: F401  (enregistre les outils)
+from pathlib import Path
 
-__all__ = ["OLIST", "schema", "tools"]
+from agent.core.semantic import load_measures
+
+# Source unique des définitions (docs/knowledge/semantic-layer.md).
+MEASURES_FILE = Path(__file__).with_name("measures.json")
+load_measures(MEASURES_FILE)
+
+from agent.packs.olist import schema  # noqa: E402
+from agent.packs.olist.source import OLIST  # noqa: E402
+from agent.packs.olist import tools  # noqa: E402,F401  (enregistre les outils)
+
+# Capacité analytique sélectionnable par le modèle, à côté des capacités du cœur
+# (introspection, découverte). Le parcours est enregistré ici, pas dans le cœur.
+from agent.core.capabilities import Capability, register_capability  # noqa: E402
+
+register_capability(
+    Capability(
+        name="revenue_comparison",
+        kind="analysis",
+        description=(
+            "Compare le montant produit (revenue) entre deux périodes, avec la "
+            "définition versionnée, les filtres et les limites."
+        ),
+        inputs=(
+            "base_start",
+            "base_end",
+            "current_start",
+            "current_end",
+            "status_filter?",
+        ),
+        source_id=OLIST.id,
+        measures=("revenue",),
+    )
+)
+
+__all__ = ["OLIST", "MEASURES_FILE", "schema", "tools"]

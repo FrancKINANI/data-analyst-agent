@@ -191,4 +191,12 @@ DISCOVERY_TOOLS = (
         "description": "Indique quelle mesure peut être calculée depuis quelle source.",
         "inputs": (),
     },
+    {
+        "name": "describe_schema",
+        "description": (
+            "Décrit les métadonnées réelles d'une source autorisée (colonnes, types, "
+            "clés, commentaires) sans lire aucune ligne métier."
+        ),
+        "inputs": ("source_id", "table?"),
+    },
 )

@@ -1,8 +1,8 @@
 # Semantic Layer — v0.1 (validée)
 
-> **Statut : cible validée le 2026-12-12 par le porteur du projet.** Le semantic
-> layer est aujourd'hui partiel : définitions dans le code et dans un catalogue
-> documentaire, sans registre versionné unique.
+> **Statut : cible validée le 2026-12-12.** Le registre unique est livré le
+> 2026-12-12 (`packs/olist/measures.json` + `core/semantic.py`). Le catalogue
+> documentaire en est désormais un reflet, plus une seconde source.
 
 ## 1. Rôle
 
@@ -20,18 +20,20 @@ Il ne contient ni documents, ni données, ni code exécuté.
 
 ## 2. État actuel
 
-| Élément | Emplacement | Limite |
+| Élément | Emplacement | État |
 |---|---|---|
-| Mesures implémentées | `packs/olist/schema.py` (`MEASURES`) | pas de version ni de propriétaire |
-| Catalogue métier | `docs/KPI_definitions.md` | document, non consommé par le code |
-| Définition du revenu | `docs/metrics/revenue.md` | approuvée, mais non liée à une version |
-| Vocabulaires | `packs/olist/schema.py` | statuts et États, non versionnés |
+| Définitions (source unique) | `packs/olist/measures.json` | **livré** : version, propriétaire, statut, formule, grain, filtres, unité |
+| Modèle et validation | `core/semantic.py` | **livré** : statuts, alias, cohérence, refus explicite |
+| Vue `implemented` | `packs/olist/schema.py` (`MEASURES`) | **dérivée** du registre, plus aucune définition écrite ici |
+| Catalogue métier | `docs/KPI_definitions.md` | reflet documentaire, à corriger s'il diverge |
+| Définition du revenu | `docs/metrics/revenue.md` | approuvée ; version 1 dans le registre |
+| Vocabulaires | `packs/olist/schema.py` | statuts et États, non versionnés (limite assumée) |
 
-Risque actuel : trois endroits peuvent diverger. Le catalogue documentaire a
-déjà contenu des indicateurs non calculables ; c'est le défaut que ce layer doit
-empêcher.
+Le risque de divergence entre trois endroits est levé pour les définitions :
+`GET /api/metrics`, le prompt et la validation à l'exécution lisent le même
+fichier.
 
-## 3. Modèle cible (à valider à l'incrément 3)
+## 3. Modèle livré (incrément 3)
 
 Une définition par indicateur, dans un format lisible et validable (YAML ou
 JSON), par exemple :
@@ -104,8 +106,14 @@ c'est un défaut à corriger, pas à masquer.
 
 ## 8. Critères de sortie de l'incrément
 
-1. Un registre unique remplace la duplication code / catalogue.
-2. `GET /api/metrics` et le contexte du prompt en dérivent.
-3. Un indicateur `unavailable` est refusé explicitement par l'agent.
-4. Les tests de cohérence sont dans la CI.
-5. Une réponse cite la version de définition utilisée.
+| # | Critère | État (2026-12-12) |
+|---|---|---|
+| 1 | Un registre unique remplace la duplication code / catalogue | **atteint** : `measures.json`, `schema.MEASURES` dérivé |
+| 2 | `GET /api/metrics` et le contexte du prompt en dérivent | **atteint** |
+| 3 | Un indicateur non disponible est refusé explicitement | **atteint** : refus déterministe avant l'appel au modèle |
+| 4 | Les tests de cohérence sont dans la CI | **atteint** : `tests/test_semantic.py` |
+| 5 | Une réponse cite la version de définition utilisée | **atteint** : `metric_version` et `evidence.indicator_version` |
+
+Le cycle de vie est appliqué : `payments_total` est `validated` (aucun outil),
+`average_ticket` est `defined` (deux questions métier ouvertes),
+`gross_margin`/`return_rate`/`project_completion_rate` sont `unavailable`.

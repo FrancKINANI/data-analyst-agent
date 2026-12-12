@@ -15,6 +15,7 @@ from typing import Any
 
 from agent.core.postgres import execute, fetch_one
 from agent.core.registry import ToolSpec, register_tool
+from agent.core.semantic import require_implemented
 from agent.core.types import ToolInputError, ToolResult
 from agent.packs.olist import schema
 from agent.packs.olist.source import OLIST
@@ -169,6 +170,9 @@ def get_monthly_revenue(
     Returns:
         Une ligne par mois : {mois, revenu_produits, fret, commandes}.
     """
+    # Validation à l'exécution : un indicateur non implémenté ne sort jamais d'un
+    # outil, même si celui-ci existe encore dans le code.
+    require_implemented("revenue")
     start, end, warnings = _validate_period(start_date, end_date)
     status = _validate_status(status_filter)
 
@@ -210,6 +214,7 @@ def get_revenue_by_category(
     max_rows: int | None = None,
 ) -> ToolResult:
     """Revenu d'une catégorie produit, acceptée en portugais ou en anglais."""
+    require_implemented("revenue")
     start, end, warnings = _validate_period(start_date, end_date)
     source_name, _english = _resolve_category(category_name, dsn)
 
@@ -268,6 +273,7 @@ def get_state_distribution(
     max_rows: int | None = None,
 ) -> ToolResult:
     """Répartition par État du client, agrégée au grain commande."""
+    require_implemented("revenue")
     start, end, warnings = _validate_period(start_date, end_date)
     code = _validate_state(state)
 
@@ -313,6 +319,7 @@ def get_order_count(
     max_rows: int | None = None,
 ) -> ToolResult:
     """Nombre de commandes sur une période, avec le même filtre par défaut."""
+    require_implemented("order_count")
     start, end, warnings = _validate_period(start_date, end_date)
     status = _validate_status(status_filter)
 

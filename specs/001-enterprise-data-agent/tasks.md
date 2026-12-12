@@ -35,8 +35,8 @@
 - [x] T010 [US1] Calculer les variations absolue et relative sans inclure les mois incomplets comme périodes complètes dans src/agent/packs/olist/analysis/period_comparison.py
 - [x] T011 [US1] Présenter les valeurs, la définition, les filtres et les limites dans src/agent/packs/olist/workflows/revenue_change.py
 - [x] T012 [US1] Exposer le parcours US1 par une API FastAPI dans src/api/main.py : `/api/health`, `/api/sources`, `/api/sources/{id}`, `/api/capabilities`, `/api/metrics`, `/api/revenue/compare`, `/api/ask` ; sans clé de modèle, `/api/ask` répond **503** (et non plus 501)
-- [ ] T008b [US1] Résoudre les questions de suivi à partir de l'historique (réécriture autoportante) dans src/agent/packs/olist/workflows/resolve_followup.py, selon ADR-013
-- [ ] T008c [US1] Créer la mémoire de conversation (tours structurés, résumé de session, thread_id) dans src/agent/core/conversation/
+- [x] T008b [US1] Résoudre les questions de suivi à partir de l'historique (réécriture autoportante) dans src/agent/packs/olist/workflows/resolve_followup.py, selon ADR-013 — livré avec T024–T026
+- [x] T008c [US1] Créer la mémoire de conversation (tours structurés, résumé de session, thread_id) dans src/agent/core/conversation/ — génération du résumé de session non branchée
 - [ ] T012c [US1] Construire l'écran Monitoring du frontend (liste des runs, chronologie, SQL, indicateurs) selon docs/ui.md et ADR-014
 - [ ] T012b [US1] Construire le frontend Next.js + React + TypeScript (Tailwind + shadcn/ui) consommant cette API, selon docs/ui.md
 
@@ -161,6 +161,53 @@
 - Coût mesuré : ~13 s pour l'interprétation, ~6 s de plus pour la réécriture.
   L'interface devra afficher une progression.
 - Résumé de session : stocké et exposé, génération non branchée (prochaine étape).
+
+## Phase 7 : semantic layer et introspection (incréments 1 et 3)
+
+**But** : une seule définition par indicateur, et une découverte du schéma réel
+bornée aux sources autorisées (ADR-004, docs/knowledge/semantic-layer.md).
+
+- [x] T027 [P] Créer le registre unique des définitions (`packs/olist/measures.json`, `core/semantic.py`) : statut, version, propriétaire, formule, grain, colonnes requises, filtres, unité, alias ; faire dériver `schema.MEASURES`, `GET /api/metrics`, le prompt et la validation à l'exécution
+- [x] T028 [P] Créer l'introspection de schéma bornée (`core/introspection.py`, `GET /api/sources/{id}/schema`) : `pg_catalog` seulement, tables autorisées, SQL constant, plafond et troncature visibles, aucune ligne métier
+- [x] T029 Exposer l'introspection comme capacité sélectionnable par le modèle (`core/capabilities.py`) : catalogue fermé, arguments déclarés et validés, refus des capacités inconnues, exécution par une étape d'orchestration tracée
+- [x] T030 Brancher la génération du résumé de session (`core/conversation/summary.py`, `POST /api/conversations/{id}/summary`) : prompt borné, champs structurés seulement, échec sans écraser l'ancien résumé
+
+### Note d’exécution — semantic layer et introspection (2026-12-12)
+
+- Tests écrits avec le code : `tests/test_semantic.py` (source unique, doublons
+  d'identifiant et d'alias, statuts, refus à l'exécution, prompt versionné,
+  cohérence mesures/outils) et `tests/test_introspection.py` (refus avant
+  connexion, métadonnées seules, filtre de table, troncature).
+- Suite complète : **186 tests**, dont 175 sans base et 11 `db` exécutés contre
+  PostgreSQL. Les deux `xfail` restent les limites connues du linter.
+- Vérifié : `/api/metrics` expose 8 définitions, `revenue` en `implemented` v1 avec
+  ses trois outils ; `/api/sources/olist_postgres/schema?table=olist.orders`
+  renvoie 8 colonnes, clé primaire et clé étrangère, `sql_generated: null`.
+- Refus vérifié : « compare la marge brute du T1 2017 et du T2 2017 » renvoie
+  `needs_input` avec la raison, **sans appeler le modèle**.
+- Statuts corrigés pour rester honnêtes : `payments_total` est `validated` (aucun
+  outil), `average_ticket` `defined` (deux questions métier ouvertes).
+
+### Note d’exécution — sélection de capacité et résumé (2026-12-12)
+
+- Le modèle ne fait pas un appel de sélection supplémentaire : il choisit une
+  **capacité** dans le même JSON que l'interprétation. Le coût mesuré (~13 s) ne
+  double donc pas. Les périodes ne sont exigées que pour `revenue_comparison`.
+- Catalogue fermé : `revenue_comparison` (analyse), `describe_schema`
+  (inspection), `list_data_sources`, `describe_data_source`, `list_capabilities`.
+  Un nom inconnu est refusé avec la liste des choix ; un argument non déclaré
+  (ex. `dsn`) est refusé avant exécution ; une table hors allowlist est refusée
+  avant toute connexion.
+- Vérifié : « quelles colonnes dans olist.orders ? » → `describe_schema`, 8
+  colonnes, clé primaire et clé étrangère, `sql_generated: null`, spans `run`,
+  `step.interpret_question`, `step.capability` ; la réponse rappelle que seules
+  des métadonnées ont été lues.
+- Résumé : `POST /api/conversations/{id}/summary` (503 sans clé, 422 sans tour,
+  502 si le modèle ne produit rien). Il est conservé via `set_summary`, relu par
+  la réécriture des questions de suivi, et tracé comme `llm.complete_json`.
+  La génération n'est **pas** déclenchée à chaque tour : elle reste explicite
+  pour ne pas ajouter un appel payant à chaque question.
+- Suite complète : 219 tests passent contre PostgreSQL.
 
 ## Dépendances et ordre d’exécution
 
