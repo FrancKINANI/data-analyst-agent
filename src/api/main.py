@@ -10,7 +10,7 @@ Lancement (depuis la racine du projet, `src` sur le PYTHONPATH) :
     PYTHONPATH=src DATABASE_URL=postgresql://… \\
         .venv/bin/uvicorn api.main:app --reload --port 8000
 
-Documentation interactive : http://127.0.0.1:8000/docs
+Documentation interactive : http://127.0.0.1:8000/api/docs
 """
 
 from __future__ import annotations
@@ -20,8 +20,9 @@ from contextlib import asynccontextmanager
 from datetime import date
 from typing import Any, Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
 from pydantic import BaseModel, Field
 
 from agent import load_packs
@@ -34,6 +35,8 @@ from agent.core.types import SqlSafetyError, ToolInputError, UnknownSourceError
 from agent.packs.olist import schema
 from agent.core.orchestration import Runner, RunState, RunStore
 from agent.core.telemetry.span import SpanRecorder
+from api.budget import BudgetExceeded, DailyUsageBudget
+from api.security import Principal, get_principal, require_admin
 from agent.packs.olist.workflows.revenue_change import (
     RevenueComparisonStep,
     compare_revenue_periods,
@@ -46,12 +49,15 @@ from agent.packs.olist.workflows.revenue_change import (
 RUNS_DB = os.environ.get("RUNS_DB", "data/runs.sqlite3")
 SPANS_FILE = os.environ.get("SPANS_FILE", "data/spans.jsonl")
 CONVERSATIONS_DB = os.environ.get("CONVERSATIONS_DB", "data/conversations.sqlite3")
+BUDGET_DB = os.environ.get("BUDGET_DB", "data/budget.sqlite3")
+MAX_QUESTION_LENGTH = 4000
 
 for _path in (RUNS_DB, SPANS_FILE, CONVERSATIONS_DB):
     os.makedirs(os.path.dirname(_path) or ".", exist_ok=True)
 run_store = RunStore(RUNS_DB)
 span_recorder = SpanRecorder(SPANS_FILE)
 conversation_store = ConversationStore(CONVERSATIONS_DB)
+usage_budget = DailyUsageBudget(BUDGET_DB)
 
 
 def _runner(steps: dict[str, Any], router) -> Runner:
@@ -89,10 +95,14 @@ app = FastAPI(
         "Découverte des sources de données et parcours analytiques. "
         "Les réponses portent toujours la trace de l'exécution et ses limites."
     ),
+    docs_url=None,
+    openapi_url=None,
+    redoc_url=None,
     lifespan=lifespan,
+    dependencies=[Depends(get_principal)],
 )
 
-# Le frontend Next.js tourne sur un autre port en développement.
+# CORS is for direct API clients only; it is not an authorization boundary.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=os.environ.get(
@@ -111,7 +121,11 @@ app.add_middleware(
 class AskRequest(BaseModel):
     """Corps de `POST /api/ask`."""
 
-    question: str = Field(min_length=3, description="Question en langage naturel.")
+    question: str = Field(
+        min_length=3,
+        max_length=MAX_QUESTION_LENGTH,
+        description="Question en langage naturel.",
+    )
     thread_id: str | None = Field(
         default=None,
         min_length=1,
@@ -181,6 +195,29 @@ def _unknown_source(_request, error: UnknownSourceError):
 # ---------------------------------------------------------------------------
 # Endpoints
 # ---------------------------------------------------------------------------
+
+@app.get("/api/openapi.json", include_in_schema=False)
+def openapi_schema(principal: Principal = Depends(get_principal)) -> dict[str, Any]:
+    """Expose the API schema only to an authenticated principal."""
+    return app.openapi()
+
+
+@app.get("/api/docs", include_in_schema=False)
+def api_docs(principal: Principal = Depends(get_principal)):
+    """Serve interactive docs through the authenticated same-origin proxy."""
+    return get_swagger_ui_html(
+        openapi_url="/api/openapi.json",
+        title=f"{app.title} - Swagger UI",
+    )
+
+
+@app.get("/api/redoc", include_in_schema=False)
+def api_redoc(principal: Principal = Depends(get_principal)):
+    """Serve ReDoc through the authenticated same-origin proxy."""
+    return get_redoc_html(
+        openapi_url="/api/openapi.json",
+        title=f"{app.title} - ReDoc",
+    )
 
 
 @app.get("/api/health", tags=["système"])
@@ -342,7 +379,10 @@ def revenue_drivers(request: RevenueDriversRequest) -> dict[str, Any]:
 
 
 @app.post("/api/ask", tags=["analyse"])
-def ask(request: AskRequest) -> dict[str, Any]:
+def ask(
+    request: AskRequest,
+    principal: Principal = Depends(get_principal),
+) -> dict[str, Any]:
     """Question en langage naturel → comparaison de revenu (US1).
 
     Avec un `thread_id`, la question est replacée dans son historique
@@ -360,30 +400,45 @@ def ask(request: AskRequest) -> dict[str, Any]:
     from agent.packs.olist.workflows.revenue_change import RevenueComparisonStep
     from agent.packs.olist.workflows.revenue_drivers import RevenueDriversStep
 
+    history: list[dict[str, Any]] = []
+    summary = None
+    if request.thread_id:
+        conversation = conversation_store.get_conversation(
+            request.thread_id,
+            user_id=principal.user_id,
+            tenant_id=principal.tenant_id,
+        )
+        if conversation is None:
+            raise HTTPException(status_code=404, detail="Conversation inconnue.")
+        summary = conversation.summary
+        history = [
+            turn.to_dict()
+            for turn in conversation_store.recent_turns(
+                request.thread_id,
+                limit=DEFAULT_RECENT_LIMIT,
+                user_id=principal.user_id,
+                tenant_id=principal.tenant_id,
+            )
+        ]
+
     try:
         llm = OpenAICompatibleLLM.from_env()
     except LLMNotConfigured as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
 
-    history: list[dict[str, Any]] = []
-    summary = None
-    if request.thread_id:
-        conversation = conversation_store.get_conversation(request.thread_id)
-        summary = conversation.summary
-        history = [
-            turn.to_dict()
-            for turn in conversation_store.recent_turns(
-                request.thread_id, limit=DEFAULT_RECENT_LIMIT
-            )
-        ]
-
     runner = _runner(
         {
             "resolve_followup": FollowupResolutionStep(
-                llm=llm, telemetry=span_recorder
+                llm=llm,
+                telemetry=span_recorder,
+                usage_budget=usage_budget,
+                principal_id=principal.audit_id,
             ),
             "interpret_question": QuestionInterpreterStep(
-                llm=llm, telemetry=span_recorder
+                llm=llm,
+                telemetry=span_recorder,
+                usage_budget=usage_budget,
+                principal_id=principal.audit_id,
             ),
             "capability": CapabilityStep(),
             "revenue_comparison": RevenueComparisonStep(),
@@ -394,12 +449,15 @@ def ask(request: AskRequest) -> dict[str, Any]:
             "next", "resolve_followup" if history else "interpret_question"
         ),
     )
-    state = runner.run(
-        RunState(
-            question=request.question,
-            data={"history": history, "conversation_summary": summary},
+    try:
+        state = runner.run(
+            RunState(
+                question=request.question,
+                data={"history": history, "conversation_summary": summary},
+            )
         )
-    )
+    except BudgetExceeded as error:
+        raise HTTPException(status_code=429, detail=str(error)) from error
 
     if state.status.value == "needs_input":
         return {
@@ -425,6 +483,8 @@ def ask(request: AskRequest) -> dict[str, Any]:
                     "capability": (state.data.get("capability") or {}).get("name")
                 },
                 run_id=state.run_id,
+                user_id=principal.user_id,
+                tenant_id=principal.tenant_id,
             )
         return sanitize(_capability_payload(state, request))
 
@@ -443,6 +503,8 @@ def ask(request: AskRequest) -> dict[str, Any]:
                     "reconciled": decomposition.get("reconciled"),
                 },
                 run_id=state.run_id,
+                user_id=principal.user_id,
+                tenant_id=principal.tenant_id,
             )
         return sanitize(_drivers_payload(state, decomposition, request))
 
@@ -459,6 +521,8 @@ def ask(request: AskRequest) -> dict[str, Any]:
                     "value": order_count.get("value"),
                 },
                 run_id=state.run_id,
+                user_id=principal.user_id,
+                tenant_id=principal.tenant_id,
             )
         return sanitize(_order_count_payload(state, order_count, request))
 
@@ -478,6 +542,8 @@ def ask(request: AskRequest) -> dict[str, Any]:
                 "current": (comparison.get("current") or {}).get("comparable_revenue"),
             },
             run_id=state.run_id,
+            user_id=principal.user_id,
+            tenant_id=principal.tenant_id,
         )
 
     return sanitize(_ask_payload(state, comparison, request))
@@ -509,13 +575,13 @@ def metrics() -> dict[str, Any]:
     }
 
 
-@app.get("/api/runs", tags=["monitoring"])
-def list_runs(limit: int = 50) -> dict[str, Any]:
+@app.get("/api/runs", tags=["monitoring"], dependencies=[Depends(require_admin)])
+def list_runs(limit: int = Query(default=50, ge=1, le=500)) -> dict[str, Any]:
     """Derniers runs : c'est la vue d'entrée du monitoring."""
     return {"runs": sanitize(run_store.list_runs(limit=limit))}
 
 
-@app.get("/api/runs/{run_id}", tags=["monitoring"])
+@app.get("/api/runs/{run_id}", tags=["monitoring"], dependencies=[Depends(require_admin)])
 def get_run(run_id: str) -> dict[str, Any]:
     """Détail d'un run : étapes, événements, tentatives, erreur."""
     state = run_store.load(run_id)
@@ -524,7 +590,11 @@ def get_run(run_id: str) -> dict[str, Any]:
     return _describe_run(state)
 
 
-@app.get("/api/runs/{run_id}/result", tags=["monitoring"])
+@app.get(
+    "/api/runs/{run_id}/result",
+    tags=["monitoring"],
+    dependencies=[Depends(require_admin)],
+)
 def get_run_result(run_id: str) -> dict[str, Any]:
     """Résultat produit par un run, tel qu'il a été présenté à l'utilisateur."""
     state = run_store.load(run_id)
@@ -534,14 +604,29 @@ def get_run_result(run_id: str) -> dict[str, Any]:
 
 
 @app.get("/api/conversations/{thread_id}", tags=["mémoire"])
-def get_conversation(thread_id: str, limit: int = 20) -> dict[str, Any]:
+def get_conversation(
+    thread_id: str,
+    limit: int = Query(default=20, ge=1, le=100),
+    principal: Principal = Depends(get_principal),
+) -> dict[str, Any]:
     """Tours conservés d'une conversation : question, réécriture, périodes, run.
 
     Un `thread_id` inconnu est un objet vide valide, pas une erreur : le client
     peut l'utiliser pour vérifier qu'une conversation existe.
     """
-    conversation = conversation_store.get_conversation(thread_id)
-    turns = conversation_store.recent_turns(thread_id, limit=limit)
+    conversation = conversation_store.get_conversation(
+        thread_id,
+        user_id=principal.user_id,
+        tenant_id=principal.tenant_id,
+    )
+    if conversation is None:
+        raise HTTPException(status_code=404, detail="Conversation inconnue.")
+    turns = conversation_store.recent_turns(
+        thread_id,
+        limit=limit,
+        user_id=principal.user_id,
+        tenant_id=principal.tenant_id,
+    )
     return sanitize(
         {
             "thread_id": conversation.thread_id,
@@ -552,7 +637,10 @@ def get_conversation(thread_id: str, limit: int = 20) -> dict[str, Any]:
 
 
 @app.post("/api/conversations/{thread_id}/summary", tags=["mémoire"])
-def refresh_conversation_summary(thread_id: str) -> dict[str, Any]:
+def refresh_conversation_summary(
+    thread_id: str,
+    principal: Principal = Depends(get_principal),
+) -> dict[str, Any]:
     """Génère et conserve le résumé de session d'une conversation.
 
     Explicite : la génération coûte un appel au modèle, on ne l'impose pas à
@@ -563,20 +651,37 @@ def refresh_conversation_summary(thread_id: str) -> dict[str, Any]:
     from agent.core.llm import LLMNotConfigured, OpenAICompatibleLLM
     from agent.core.llm.tracing import TracedLLM
 
+    conversation = conversation_store.get_conversation(
+        thread_id,
+        user_id=principal.user_id,
+        tenant_id=principal.tenant_id,
+    )
+    if conversation is None:
+        raise HTTPException(status_code=404, detail="Conversation inconnue.")
+
     try:
         llm = OpenAICompatibleLLM.from_env()
     except LLMNotConfigured as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
 
-    conversation = conversation_store.get_conversation(thread_id)
     if not conversation.turns:
         raise HTTPException(
             status_code=422, detail="Aucun tour à résumer pour ce thread."
         )
 
-    summary = generate_summary(
-        TracedLLM(llm, span_recorder), conversation.turns, conversation.summary
-    )
+    try:
+        summary = generate_summary(
+            TracedLLM(
+                llm,
+                span_recorder,
+                budget=usage_budget,
+                principal_id=principal.audit_id,
+            ),
+            conversation.turns,
+            conversation.summary,
+        )
+    except BudgetExceeded as error:
+        raise HTTPException(status_code=429, detail=str(error)) from error
     if summary is None:
         raise HTTPException(
             status_code=502,
@@ -586,7 +691,12 @@ def refresh_conversation_summary(thread_id: str) -> dict[str, Any]:
             ),
         )
 
-    conversation_store.set_summary(thread_id, summary)
+    conversation_store.set_summary(
+        thread_id,
+        summary,
+        user_id=principal.user_id,
+        tenant_id=principal.tenant_id,
+    )
     return sanitize(
         {
             "thread_id": thread_id,
@@ -596,8 +706,8 @@ def refresh_conversation_summary(thread_id: str) -> dict[str, Any]:
     )
 
 
-@app.get("/api/spans", tags=["monitoring"])
-def list_spans(limit: int = 200) -> dict[str, Any]:
+@app.get("/api/spans", tags=["monitoring"], dependencies=[Depends(require_admin)])
+def list_spans(limit: int = Query(default=200, ge=1, le=500)) -> dict[str, Any]:
     """Spans écrites (run et étapes), du plus récent au plus ancien."""
     import json
     from pathlib import Path
@@ -615,7 +725,7 @@ def list_spans(limit: int = 200) -> dict[str, Any]:
     return {"spans": sanitize(spans), "count": len(spans)}
 
 
-@app.get("/api/stats", tags=["monitoring"])
+@app.get("/api/stats", tags=["monitoring"], dependencies=[Depends(require_admin)])
 def stats() -> dict[str, Any]:
     """Indicateurs d'exploitation : volumes, durées, erreurs."""
     import json

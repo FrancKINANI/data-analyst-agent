@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 
-import { API_URL } from "@/lib/api";
+import { API_DOCS_URL } from "@/lib/api";
 
 const NAV = [
   {
@@ -88,7 +88,7 @@ export function Shell({ children }: { children: ReactNode }) {
           );
         })}
         <a
-          href={`${API_URL}/docs`}
+          href={API_DOCS_URL}
           target="_blank"
           rel="noreferrer"
           title="Documentation de l'API"
@@ -130,7 +130,7 @@ export function Shell({ children }: { children: ReactNode }) {
               API connectée
             </span>
             <a
-              href={`${API_URL}/docs`}
+              href={API_DOCS_URL}
               target="_blank"
               rel="noreferrer"
               className="rounded-xl border border-white/10 bg-white/[0.02] px-3 py-1.5 text-xs text-muted transition-colors hover:border-white/20 hover:text-ink"

@@ -57,7 +57,9 @@ def test_recorder_writes_one_json_line_per_span(tmp_path) -> None:
     recorder = SpanRecorder(path)
     span = recorder.start("run", question="q", api_key="nvapi-secret")
     span.finish(status="done")
+    assert recorder.spans == [span]
     recorder.record(span)
+    assert recorder.spans == []
 
     with recorder.span("step.compute", rows=2) as inside:
         inside.finish(status="ok")

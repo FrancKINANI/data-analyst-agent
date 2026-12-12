@@ -71,8 +71,8 @@ honnête ou une clarification — jamais un SQL approximatif.
   ni dans les erreurs retournées.
 - Les paramètres SQL sont passés en **requêtes paramétrées** ; `render_sql()` ne
   sert qu'à l'affichage de la preuve, sur des valeurs déjà validées.
-- Une clé d'API LLM (`NVIDIA_NIM_API_KEY`) est prévue pour les phases suivantes :
-  elle sera lue de la même façon, jamais écrite, jamais journalisée.
+- La clé d'API LLM (`LLM_API_KEY` ou `NVIDIA_NIM_API_KEY`) est lue depuis
+  l'environnement, jamais écrite dans le code ou les traces.
 
 ## Traçabilité
 
@@ -82,6 +82,39 @@ lignes, plafond, troncature. Une réponse sans trace n'est pas acceptable.
 
 Pour les outils de découverte, `sql_generated` vaut `None` : l'extension du
 contrat ADR-006 est explicite, pas implicite.
+
+## Identité API et isolation
+
+- Chaque route HTTP, y compris le schéma OpenAPI, passe par `get_principal` et
+  retourne un `Principal(user_id, tenant_id, roles)`.
+- Si `API_ACCESS_TOKEN` est défini, l'API exige un bearer token comparé en temps
+  constant. `API_USER_ID`, `API_TENANT_ID` et `API_ROLES` définissent l'identité
+  et les rôles associés à ce jeton statique.
+- Sans jeton configuré, le principal `local-dev` n'est accepté que depuis une
+  adresse loopback. La commande Uvicorn documentée conserve sa liaison locale ;
+  ne publiez pas l'API derrière un proxy sans configurer le bearer token.
+- Le navigateur appelle les routes Next.js de même origine. Le BFF relaie les
+  requêtes avec `API_URL` et `API_ACCESS_TOKEN` côté serveur ; aucune variable
+  d'identité ne doit être préfixée par `NEXT_PUBLIC_`.
+- Les conversations et leurs tours sont indexés par le triplet
+  `(tenant_id, user_id, thread_id)`. L'UUID créé par le client est isolé par
+  principal ; un autre propriétaire reçoit 404. Les anciennes lignes SQLite
+  sont migrées vers `local/local-dev`.
+- Les endpoints runs, résultats de runs, spans et statistiques exigent le rôle
+  `admin`. Les listes et lectures de conversation restent limitées au principal.
+
+## Limites d'usage LLM
+
+- `BUDGET_DAILY_CALLS` et `BUDGET_DAILY_TOKENS` appliquent des plafonds UTC par
+  principal, persistés dans SQLite (`BUDGET_DB`). Le compteur d'appels est
+  réservé avant le réseau ; les tokens sont débités après la réponse.
+- Les spans LLM incluent `prompt_tokens`, `completion_tokens` et
+  `usage_estimated`. Si le fournisseur n'envoie pas l'usage, le budget facture
+  `BUDGET_WORST_CASE_TOKENS` (8192 par défaut) et marque l'estimation.
+- Le coût USD n'est pas calculé en ligne. L'évaluation hors ligne conserve les
+  tarifs explicites `LLM_PRICE_INPUT_PER_1M` et `LLM_PRICE_OUTPUT_PER_1M`.
+- Les questions sont limitées à 4 000 caractères ; les limites de pagination
+  sont bornées par le serveur.
 
 ## Validation des entrées
 
@@ -110,6 +143,7 @@ rôle que `DATABASE_URL` doit utiliser en déploiement ; l'ingestion garde le si
 
 | Risque | État |
 |---|---|
+| Authentification OIDC et identité multi-utilisateur | Non traité : l'identité statique par environnement est le seam de développement (ADR-015) |
 | Données personnelles (commentaires d'avis, villes) exposées dans les résultats | Non traité — les outils actuels n'exposent que des agrégats |
 | Rôle PostgreSQL en lecture seule distinct du rôle d'ingestion | **Traité** — script idempotent `src/pipeline/sql/readonly_role.sql`, à appliquer sur chaque environnement ; reste à vérifier en déploiement que `DATABASE_URL` utilise bien ce rôle |
 | Injection via prompt (LLM) | Partiellement traité — le modèle ne reçoit que la question et un prompt fixe, ne déclenche aucun outil librement et ne peut pas écrire de SQL. Aucun document externe n'est encore ingéré ; les documents seront traités comme des données non fiables (ADR-013, `docs/knowledge/`) |

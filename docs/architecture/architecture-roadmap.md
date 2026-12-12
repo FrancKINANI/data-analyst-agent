@@ -195,9 +195,10 @@ UI jetable.
 
 **Objectif** : passer d'un prototype local à un système exploitable.
 
-Périmètre : rôle PostgreSQL dédié, authentification et permissions API,
-permissions documentaires, multi-sources, configuration par environnement,
-déploiement, sauvegardes, quotas et coûts, audit.
+Périmètre : rôle PostgreSQL dédié, OIDC et sessions de déploiement, permissions
+documentaires, multi-sources, sauvegardes, TLS et audit complet. L'identité API
+statique locale, l'isolation des conversations et les budgets de requêtes sont
+livrés par ADR-015 ; ils ne remplacent pas une fédération d'identité.
 
 Critères de sortie :
 

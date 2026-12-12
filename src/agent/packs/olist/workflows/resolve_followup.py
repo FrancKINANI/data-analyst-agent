@@ -15,7 +15,7 @@ from __future__ import annotations
 from typing import Any, Mapping
 
 from agent.core.llm.base import LLM, LLMError
-from agent.core.llm.tracing import TracedLLM
+from agent.core.llm.tracing import TracedLLM, UsageBudget
 from agent.core.orchestration.state import RunState
 from agent.core.orchestration.step import Outcome, StepOutcome
 from agent.core.telemetry.span import SpanRecorder
@@ -115,11 +115,15 @@ class FollowupResolutionStep:
         next_step: str = "interpret_question",
         history_limit: int = 5,
         telemetry: SpanRecorder | None = None,
+        usage_budget: UsageBudget | None = None,
+        principal_id: str | None = None,
     ) -> None:
         self._llm = llm
         self._next_step = next_step
         self._history_limit = max(1, history_limit)
         self._telemetry = telemetry
+        self._usage_budget = usage_budget
+        self._principal_id = principal_id
 
     def run(self, state: RunState) -> StepOutcome:
         history = state.data.get("history") or []
@@ -143,7 +147,13 @@ class FollowupResolutionStep:
 
         llm = self._llm
         if self._telemetry is not None:
-            llm = TracedLLM(llm, self._telemetry, run_id=state.run_id)
+            llm = TracedLLM(
+                llm,
+                self._telemetry,
+                run_id=state.run_id,
+                budget=self._usage_budget,
+                principal_id=self._principal_id,
+            )
 
         try:
             payload = llm.complete_json(

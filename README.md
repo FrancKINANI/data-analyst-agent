@@ -116,7 +116,8 @@ Les CSV bruts sont des sources de référence et ne doivent pas être modifiés 
 - Vérifié : revenu mensuel identique à la requête de référence sur 24/24 mois
   (écart 0,00 BRL), décomposition par État réconciliée au total, 8 cas de refus
   refusés, ajout d'une seconde source sans modifier le cœur
-- Décisions et sécurité : `ADR-009` (cœur/packs, découverte) et `docs/security.md`
+- Décisions et sécurité : `ADR-009` (cœur/packs, découverte), `ADR-015`
+  (identité API) et `docs/security.md`
 
 **Architecture des sources** : le cœur ne connaît aucun domaine. Ajouter une base,
 un schéma ou un format = ajouter un pack dans `src/agent/packs/`, sans toucher à
@@ -214,7 +215,7 @@ réécriture — l'interface devra montrer une progression, pas un écran figé.
 
 **Ensuite, par ordre de dépendance** :
 - Tester le changement de domaine (passer d'Olist à un scénario PMO)
-- Mesurer tokens et coût dans les spans de monitoring (aujourd'hui hors ligne)
+- Afficher l'usage token et calculer le coût USD hors ligne à partir des spans
 - Protocole humain d'`insight quality` (la seule dimension non outillée)
 
 ## Structure du projet
@@ -277,13 +278,13 @@ PYTHONPATH=src DATABASE_URL=postgresql:///olist \
     .venv/bin/uvicorn api.main:app --reload --port 8000
 ```
 
-Documentation interactive : `http://127.0.0.1:8000/docs`.
+Documentation interactive : `http://127.0.0.1:8000/api/docs`.
 
 ## Lancer l'interface
 
 ```bash
 cd web
-cp .env.example .env.local     # NEXT_PUBLIC_API_URL si l'API n'est pas sur :8000
+cp .env.example .env.local     # API_URL si l'API n'est pas sur :8000
 npm install
 npm run dev                    # http://localhost:3000
 ```
@@ -307,6 +308,20 @@ export LLM_MODEL=nvidia/nemotron-3-ultra-550b-a55b       # défaut
 # Option 2 : laisser uvicorn charger le fichier (l'agent lit toujours os.environ)
 .venv/bin/uvicorn api.main:app --env-file .env --reload --port 8000
 ```
+
+Les appels HTTP FastAPI requièrent un bearer token lorsqu'`API_ACCESS_TOKEN` est
+configuré. En développement local sans token, l'identité `local-dev` est
+acceptée uniquement depuis une adresse loopback. Le frontend relaie ses appels
+par le route handler Next.js ; configurez `API_URL` et, si un token est activé,
+le même `API_ACCESS_TOKEN` dans l'environnement serveur de Next.js. Ces valeurs
+ne doivent jamais utiliser le préfixe `NEXT_PUBLIC_`.
+
+Les questions sont limitées à 4 000 caractères. Les appels LLM sont limités par
+principal et par jour (`BUDGET_DAILY_CALLS=100`,
+`BUDGET_DAILY_TOKENS=250000` par défaut). Si le fournisseur ne renvoie pas
+l'usage, `BUDGET_WORST_CASE_TOKENS=8192` est facturé au budget et la trace est
+marquée `usage_estimated`. Le monitoring (`/api/runs`, `/api/spans`, `/api/stats`)
+est réservé au rôle `admin`.
 
 | Endpoint | Rôle |
 |---|---|

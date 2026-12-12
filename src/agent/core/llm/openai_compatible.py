@@ -36,6 +36,7 @@ class OpenAICompatibleLLM:
         return self._config.model
 
     def complete_json(self, system: str, user: str) -> dict[str, Any]:
+        self.last_usage = None
         payload = {
             "model": self._config.model,
             "temperature": self._config.temperature,
@@ -74,9 +75,9 @@ class OpenAICompatibleLLM:
 
         try:
             envelope = json.loads(raw)
-            content = envelope["choices"][0]["message"]["content"]
             usage = envelope.get("usage")
             self.last_usage = usage if isinstance(usage, dict) else None
+            content = envelope["choices"][0]["message"]["content"]
         except (ValueError, KeyError, IndexError, TypeError) as error:
             raise LLMError("Réponse du modèle illisible (enveloppe inattendue).") from error
 

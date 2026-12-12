@@ -222,13 +222,13 @@ def main() -> int:
         )
         return 1
 
-    print(f"Connexion à {args.dsn} ...")
+    print("Connexion à PostgreSQL ...")
     try:
         conn = psycopg.connect(args.dsn)
-    except psycopg.Error as error:
+    except psycopg.Error:
         print(
             "Connexion impossible. La base existe-t-elle ? (createdb olist)\n"
-            f"Détail : {error}",
+            "Erreur PostgreSQL.",
             file=sys.stderr,
         )
         return 1

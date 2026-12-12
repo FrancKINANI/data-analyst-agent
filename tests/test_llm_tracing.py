@@ -65,6 +65,25 @@ def test_wrapper_records_the_model_when_the_client_exposes_one(tmp_path, make_ll
     assert span["attributes"]["model"] == "modele-test"
 
 
+def test_wrapper_records_actual_token_usage(tmp_path) -> None:
+    path = tmp_path / "spans.jsonl"
+    recorder = SpanRecorder(path)
+
+    class UsageFake:
+        last_usage = {"prompt_tokens": 12, "completion_tokens": 8}
+
+        def complete_json(self, system: str, user: str) -> dict:
+            return VALID
+
+    TracedLLM(UsageFake(), recorder).complete_json("système", "question")
+
+    [span] = read_spans(path)
+    assert span["attributes"]["prompt_tokens"] == 12
+    assert span["attributes"]["completion_tokens"] == 8
+    assert span["attributes"]["total_tokens"] == 20
+    assert span["attributes"]["usage_estimated"] is False
+
+
 def test_wrapper_traces_a_failure_and_re_raises(tmp_path, make_llm) -> None:
     path = tmp_path / "spans.jsonl"
     recorder = SpanRecorder(path)

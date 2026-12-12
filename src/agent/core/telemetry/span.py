@@ -111,6 +111,7 @@ class SpanRecorder:
     def record(self, span: Span) -> None:
         """Écrit une span terminée."""
         payload = span.to_dict()
+        self.spans = [item for item in self.spans if item is not span]
         if self.path is not None:
             with self.path.open("a", encoding="utf-8") as handle:
                 handle.write(json.dumps(payload, ensure_ascii=False) + "\n")

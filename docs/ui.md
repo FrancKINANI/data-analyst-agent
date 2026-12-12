@@ -221,14 +221,17 @@ Un run en `failed` ou une durée anormale doit être visible sans cliquer.
 
 L'appel au modèle est instrumenté depuis le 2026-12-11 (`core/llm/tracing.py`) :
 chaque appel écrit une span `llm.complete_json` avec le fournisseur, le modèle, le
-statut et la durée. La latence du modèle est donc distincte de celle du SQL, et
-l'écran doit l'afficher comme une étape.
+statut, la durée et les tokens d'entrée/sortie quand le fournisseur les renvoie.
+La latence du modèle est distincte de celle du SQL ; l'écran peut afficher
+l'usage token estimé sans calculer de tarif.
 
 Deux zones restent aveugles dans l'interface, et elle ne doit pas les combler :
 
-- **Tokens et coût** : absents des spans, donc absents de l'écran. Ils sont
-  mesurés hors ligne par `tests/test_llm_evaluation.py` (marqueur `llm`), pas par
-  le monitoring ; aucun champ ne doit être estimé côté client ;
+- **Coût USD** : aucun tarif n'est appliqué en ligne. L'évaluation hors ligne
+  (`tests/test_llm_evaluation.py`, marqueur `llm`) ne calcule le coût que si les
+  prix explicites sont configurés ;
+- **Usage estimé** : si le fournisseur n'envoie pas de compteurs, le budget
+  facture un pire-cas configuré et la span porte `usage_estimated: true` ;
 - **Corrélation fine** : la span LLM porte le `run_id` mais pas encore de
   `parent_id` ; le regroupement se fait par run, pas par étape.
 
@@ -238,4 +241,6 @@ Deux zones restent aveugles dans l'interface, et elle ne doit pas les combler :
   composants locaux, sans dépendance. Une bibliothèque ne se justifiera qu'en
   ajoutant courbes, nuages de points ou histogrammes au catalogue ADR-012.
 - Pagination et export (CSV, PNG) des cartes.
-- Authentification et partage : hors périmètre du MVP local.
+- Fédération OIDC et partage entre utilisateurs : hors périmètre du MVP local.
+  Les appels passent par le BFF Next.js et l'API exige un principal ;
+  voir ADR-015.

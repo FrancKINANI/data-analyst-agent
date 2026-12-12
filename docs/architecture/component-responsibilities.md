@@ -67,7 +67,7 @@ non construit.
 | Lecture seule | rendre l'écriture impossible côté serveur | dépendre du linter | PostgreSQL | rôle / transaction | livré (transaction) |
 | Hygiène des secrets | lire l'environnement, assainir traces et erreurs | lire `.env` | environnement | `sanitize` | livré |
 | Rôle PostgreSQL dédié | limiter les privilèges, séparer ingestion et lecture | réutiliser le rôle d'administration | PostgreSQL | grants | prévu |
-| Authn / authz API | identifier l'appelant et ses droits | confondre authentification et permissions | annuaire | jeton / politique | prévu |
+| Authn / authz API | principal statique local, isolation tenant/user, rôles | confondre authentification et permissions | variables serveur | `Principal` / politique | livré localement (ADR-015) |
 | Permissions documentaires | limiter l'accès aux documents | indexer sans contrôle d'accès | base documentaire | ACL | prévu |
 | Audit | conserver qui a demandé quoi, avec quelles preuves | stocker des secrets | runs, spans | journal | partiel |
 

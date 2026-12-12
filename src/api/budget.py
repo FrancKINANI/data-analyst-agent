@@ -1,0 +1,156 @@
+"""Budgets quotidiens LLM par principal, persistés en SQLite."""
+
+from __future__ import annotations
+
+import os
+import sqlite3
+from contextlib import contextmanager
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Iterator
+
+from agent.core.orchestration.errors import AbortRun
+
+
+class BudgetExceeded(AbortRun):
+    """Émis quand le budget d'appels LLM ou de tokens est épuisé."""
+
+
+def _read_limit(name: str, default: int) -> int:
+    value = int(os.environ.get(name, str(default)))
+    if value < 0:
+        raise ValueError(f"{name} must be a non-negative integer.")
+    return value
+
+
+class DailyUsageBudget:
+    """Compteurs SQLite atomiques partagés entre requêtes et workers."""
+
+    def __init__(
+        self,
+        path: str | Path = "data/budget.sqlite3",
+        *,
+        daily_call_limit: int | None = None,
+        daily_token_limit: int | None = None,
+        worst_case_tokens: int | None = None,
+    ) -> None:
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.daily_call_limit = (
+            _read_limit("BUDGET_DAILY_CALLS", 100)
+            if daily_call_limit is None
+            else daily_call_limit
+        )
+        self.daily_token_limit = (
+            _read_limit("BUDGET_DAILY_TOKENS", 250_000)
+            if daily_token_limit is None
+            else daily_token_limit
+        )
+        self.worst_case_tokens = (
+            _read_limit("BUDGET_WORST_CASE_TOKENS", 8_192)
+            if worst_case_tokens is None
+            else worst_case_tokens
+        )
+        if min(
+            self.daily_call_limit,
+            self.daily_token_limit,
+            self.worst_case_tokens,
+        ) < 0:
+            raise ValueError("LLM budget limits must be non-negative.")
+        with self._connect() as connection:
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS daily_usage (
+                    principal_id TEXT NOT NULL,
+                    usage_date TEXT NOT NULL,
+                    calls INTEGER NOT NULL DEFAULT 0,
+                    tokens INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY (principal_id, usage_date)
+                )
+                """
+            )
+
+    def reserve_call(self, principal_id: str) -> None:
+        """Réserve un appel avant de contacter le LLM."""
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            calls, tokens = self._usage(connection, principal_id)
+            if calls >= self.daily_call_limit:
+                raise BudgetExceeded("Daily LLM call budget exceeded.")
+            if tokens >= self.daily_token_limit:
+                raise BudgetExceeded("Daily LLM token budget exceeded.")
+            connection.execute(
+                """
+                UPDATE daily_usage SET calls = calls + 1
+                WHERE principal_id = ? AND usage_date = ?
+                """,
+                (principal_id, self._today()),
+            )
+
+    def record_tokens(
+        self,
+        principal_id: str,
+        prompt_tokens: int,
+        completion_tokens: int,
+        *,
+        usage_estimated: bool,
+    ) -> None:
+        """Débite l'usage réel ou le pire-cas après chaque appel LLM."""
+        token_count = prompt_tokens + completion_tokens
+        exceeded = False
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            self._usage(connection, principal_id)
+            connection.execute(
+                """
+                UPDATE daily_usage SET tokens = tokens + ?
+                WHERE principal_id = ? AND usage_date = ?
+                """,
+                (token_count, principal_id, self._today()),
+            )
+            _, total_tokens = self._usage(connection, principal_id)
+            exceeded = total_tokens > self.daily_token_limit
+        if exceeded:
+            estimate = " estimated" if usage_estimated else ""
+            raise BudgetExceeded(
+                f"Daily LLM token budget exceeded after{estimate} usage."
+            )
+
+    def _usage(
+        self, connection: sqlite3.Connection, principal_id: str
+    ) -> tuple[int, int]:
+        today = self._today()
+        connection.execute(
+            """
+            INSERT OR IGNORE INTO daily_usage (principal_id, usage_date)
+            VALUES (?, ?)
+            """,
+            (principal_id, today),
+        )
+        row = connection.execute(
+            """
+            SELECT calls, tokens FROM daily_usage
+            WHERE principal_id = ? AND usage_date = ?
+            """,
+            (principal_id, today),
+        ).fetchone()
+        if row is None:
+            raise RuntimeError("Unable to read daily LLM usage.")
+        return int(row[0]), int(row[1])
+
+    @contextmanager
+    def _connect(self) -> Iterator[sqlite3.Connection]:
+        connection = sqlite3.connect(self.path, timeout=10)
+        connection.execute("PRAGMA busy_timeout = 10000")
+        try:
+            yield connection
+            connection.commit()
+        except Exception:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
+
+    @staticmethod
+    def _today() -> str:
+        return datetime.now(UTC).date().isoformat()

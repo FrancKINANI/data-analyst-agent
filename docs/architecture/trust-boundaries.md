@@ -43,7 +43,7 @@
 | Requête coûteuse | jointure explosive | timeout, plafond, `EXPLAIN` (niveau 2) | partiel |
 | Indicateur inventé | « marge brute » calculée sans COGS | catalogue avec statuts + refus explicite | livré (catalogue) |
 | Escalade de privilèges | rôle applicatif = admin | rôle PostgreSQL dédié | **prévu — bloquant** |
-| Accès non autorisé à l'API | appel anonyme | authentification / permissions | **prévu** |
+| Accès non autorisé à l'API | appel anonyme | bearer/dev principal, tenancy, rôle admin | **livré (ADR-015)** |
 | Empoisonnement de trace | attribut forgé | écriture locale, assainissement, pas d'entrée utilisateur brute | partiel |
 
 ## 4. Règles par zone
@@ -94,7 +94,7 @@ sortie LLM est une **entrée non validée** jusqu'à `parse_interpretation`.
 | Écart | Risque | Incrément cible |
 |---|---|---|
 | Rôle PostgreSQL d'administration en développement | surface d'attaque | 7 |
-| Pas d'authentification API | accès non contrôlé | 7 |
+| OIDC et sessions de déploiement | identité statique insuffisante hors poste local | 7 |
 | Pas de permissions documentaires | fuite inter-utilisateurs | 2 / 7 |
 | Linter lexical seulement | SQL généré non sûr | 1 (jalon J1) |
 | PII dans les agrégats | conformité | 7 |

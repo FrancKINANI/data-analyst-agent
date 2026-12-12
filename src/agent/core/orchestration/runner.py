@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from typing import Callable
 
+from agent.core.orchestration.errors import AbortRun
 from agent.core.orchestration.state import RunState, RunStatus
 from agent.core.orchestration.step import Outcome, Step, StepOutcome
 from agent.core.orchestration.store import RunStore
@@ -49,6 +50,11 @@ class Runner:
 
         try:
             self._loop(state)
+        except AbortRun as error:
+            state.status = RunStatus.FAILED
+            state.error = f"{type(error).__name__}: {error}"
+            self._event(state, {"type": "failed", "error": state.error})
+            raise
         except Exception as error:  # noqa: BLE001 - un run ne doit pas crasher l'API
             state.status = RunStatus.FAILED
             state.error = f"{type(error).__name__}: {error}"
@@ -94,6 +100,11 @@ class Runner:
 
             try:
                 outcome = step.run(state)
+            except AbortRun:
+                if span is not None:
+                    span.finish(status="error")
+                    self.telemetry.record(span)
+                raise
             except Exception as error:  # noqa: BLE001 - remonté comme échec d'étape
                 if span is not None:
                     span.finish(status="error", error=str(error))

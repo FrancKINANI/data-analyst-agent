@@ -1,0 +1,251 @@
+"""Security contracts for API identity, conversation ownership, and budgets."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+
+import pytest
+from fastapi.testclient import TestClient
+from starlette.requests import Request
+
+from api.security import Principal
+
+
+def test_api_rejects_requests_without_a_bearer_token(api_module) -> None:
+    with TestClient(api_module.app) as client:
+        response = client.get("/api/health")
+
+    assert response.status_code == 401
+    assert response.headers["www-authenticate"] == "Bearer"
+
+
+def test_api_rejects_an_invalid_bearer_token(api) -> None:
+    response = api.get("/api/health", headers={"Authorization": "Bearer invalid"})
+
+    assert response.status_code == 401
+
+
+@pytest.mark.parametrize("path", ["/api/openapi.json", "/api/docs", "/api/redoc"])
+def test_api_documentation_requires_a_bearer_token(api_module, path) -> None:
+    with TestClient(api_module.app) as client:
+        response = client.get(path)
+
+    assert response.status_code == 401
+
+
+def test_openapi_declares_bearer_authentication(api) -> None:
+    response = api.get("/api/openapi.json")
+
+    assert response.status_code == 200
+    assert "HTTPBearer" in response.json()["components"]["securitySchemes"]
+
+
+def test_development_principal_is_loopback_only(monkeypatch) -> None:
+    from fastapi import HTTPException
+
+    from api.security import get_principal
+
+    monkeypatch.delenv("API_ACCESS_TOKEN", raising=False)
+
+    def request_from(host: str) -> Request:
+        return Request(
+            {
+                "type": "http",
+                "http_version": "1.1",
+                "method": "GET",
+                "scheme": "http",
+                "path": "/api/health",
+                "raw_path": b"/api/health",
+                "query_string": b"",
+                "headers": [],
+                "server": ("localhost", 8000),
+                "client": (host, 12345),
+            }
+        )
+
+    assert get_principal(request_from("127.0.0.1")).user_id == "local-dev"
+    with pytest.raises(HTTPException) as error:
+        get_principal(request_from("192.0.2.10"))
+    assert error.value.status_code == 401
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["/api/runs", "/api/runs/unknown", "/api/spans", "/api/stats"],
+)
+def test_analyst_cannot_read_monitoring(api, api_module, path) -> None:
+    from api.security import Principal
+
+    api_module.app.dependency_overrides[api_module.get_principal] = lambda: Principal(
+        user_id="analyst-1",
+        tenant_id="tenant-1",
+        roles=frozenset({"analyst"}),
+    )
+    try:
+        response = api.get(path)
+    finally:
+        api_module.app.dependency_overrides.clear()
+
+    assert response.status_code == 403
+
+
+def test_conversation_is_not_visible_to_another_principal(api, api_module) -> None:
+    from api.security import Principal
+
+    api_module.conversation_store.append_turn(
+        "thread-1",
+        "confidential question",
+        user_id="owner-1",
+        tenant_id="tenant-1",
+    )
+    api_module.app.dependency_overrides[api_module.get_principal] = lambda: Principal(
+        user_id="owner-2",
+        tenant_id="tenant-1",
+        roles=frozenset({"analyst"}),
+    )
+    try:
+        response = api.get("/api/conversations/thread-1")
+    finally:
+        api_module.app.dependency_overrides.clear()
+
+    assert response.status_code in {403, 404}
+
+
+def test_ask_cannot_resume_another_principals_thread(api, api_module, monkeypatch) -> None:
+    api_module.conversation_store.append_turn(
+        "thread-1",
+        "confidential question",
+        user_id="owner-1",
+        tenant_id="tenant-1",
+    )
+    api_module.app.dependency_overrides[api_module.get_principal] = lambda: Principal(
+        user_id="owner-2",
+        tenant_id="tenant-1",
+        roles=frozenset({"analyst"}),
+    )
+    monkeypatch.setattr(
+        "agent.core.llm.OpenAICompatibleLLM.from_env",
+        classmethod(lambda cls: pytest.fail("cross-owner access reached the LLM")),
+    )
+    try:
+        response = api.post(
+            "/api/ask",
+            json={"question": "compare le revenu du T1 2017 et du T1 2018", "thread_id": "thread-1"},
+        )
+    finally:
+        api_module.app.dependency_overrides.clear()
+
+    assert response.status_code == 404
+
+
+def test_other_principal_cannot_summarize_a_conversation(
+    api, api_module, monkeypatch, make_llm
+) -> None:
+    from api.security import Principal
+
+    api_module.conversation_store.append_turn(
+        "thread-1", "owner question", user_id="owner-1", tenant_id="tenant-1"
+    )
+    api_module.app.dependency_overrides[api_module.get_principal] = lambda: Principal(
+        user_id="owner-2",
+        tenant_id="tenant-1",
+        roles=frozenset({"analyst"}),
+    )
+    fake = make_llm(payload={"summary": "must not run"})
+    monkeypatch.setattr(
+        "agent.core.llm.OpenAICompatibleLLM.from_env", classmethod(lambda cls: fake)
+    )
+    try:
+        response = api.post("/api/conversations/thread-1/summary")
+    finally:
+        api_module.app.dependency_overrides.clear()
+
+    assert response.status_code == 404
+    assert fake.calls == []
+
+
+def test_ask_rejects_questions_above_the_configured_length(api) -> None:
+    response = api.post("/api/ask", json={"question": "x" * 4001})
+
+    assert response.status_code == 422
+
+
+def test_ask_returns_429_when_daily_call_budget_is_exhausted(
+    api, api_module, monkeypatch, make_llm
+) -> None:
+    api_module.usage_budget.daily_call_limit = 0
+    fake = make_llm(payload={"clarification_required": True})
+    monkeypatch.setattr(
+        "agent.core.llm.OpenAICompatibleLLM.from_env", classmethod(lambda cls: fake)
+    )
+
+    response = api.post(
+        "/api/ask",
+        json={"question": "compare le revenu du T1 2017 et du T1 2018"},
+    )
+
+    assert response.status_code == 429
+
+
+def test_summary_returns_429_when_daily_call_budget_is_exhausted(
+    api, api_module, monkeypatch, make_llm
+) -> None:
+    api_module.conversation_store.append_turn("thread-1", "question de test")
+    api_module.usage_budget.daily_call_limit = 0
+    fake = make_llm(payload={"summary": "Résumé"})
+    monkeypatch.setattr(
+        "agent.core.llm.OpenAICompatibleLLM.from_env", classmethod(lambda cls: fake)
+    )
+
+    response = api.post("/api/conversations/thread-1/summary")
+
+    assert response.status_code == 429
+    assert fake.calls == []
+
+
+def test_missing_usage_is_charged_at_worst_case_and_marked_estimated(
+    api, api_module, monkeypatch, make_llm
+) -> None:
+    api_module.usage_budget.daily_call_limit = 10
+    api_module.usage_budget.daily_token_limit = 1
+    api_module.usage_budget.worst_case_tokens = 2
+    fake = make_llm(payload={"clarification_required": True})
+    monkeypatch.setattr(
+        "agent.core.llm.OpenAICompatibleLLM.from_env", classmethod(lambda cls: fake)
+    )
+
+    response = api.post(
+        "/api/ask",
+        json={"question": "compare le revenu du T1 2017 et du T1 2018"},
+    )
+
+    assert response.status_code == 429
+    [span] = [
+        json.loads(line)
+        for line in (api_module.span_recorder.path).read_text().splitlines()
+        if "llm.complete_json" in line
+    ]
+    assert span["attributes"]["prompt_tokens"] == 2
+    assert span["attributes"]["completion_tokens"] == 0
+    assert span["attributes"]["usage_estimated"] is True
+    principal_id = Principal(
+        user_id="local-dev",
+        tenant_id="local",
+        roles=frozenset({"admin", "analyst"}),
+    ).audit_id
+    with sqlite3.connect(api_module.usage_budget.path) as connection:
+        calls, tokens = connection.execute(
+            "SELECT calls, tokens FROM daily_usage WHERE principal_id = ?",
+            (principal_id,),
+        ).fetchone()
+    assert (calls, tokens) == (1, 2)
+
+
+def test_monitoring_query_limits_are_bounded(api) -> None:
+    assert api.get("/api/runs?limit=501").status_code == 422
+    assert api.get("/api/spans?limit=501").status_code == 422
+
+
+def test_conversation_limit_is_bounded(api) -> None:
+    assert api.get("/api/conversations/thread-1?limit=101").status_code == 422

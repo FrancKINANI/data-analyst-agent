@@ -6,6 +6,8 @@ résultats agrégés — jamais la réponse complète, jamais un secret.
 
 from __future__ import annotations
 
+import sqlite3
+
 from agent.core.conversation import ConversationStore
 
 
@@ -93,4 +95,68 @@ def test_unknown_conversation_is_a_valid_empty_object(tmp_path) -> None:
     assert conversation.thread_id == "jamais-vu"
     assert conversation.turns == []
     assert conversation.summary is None
+    store.close()
+
+
+def test_same_thread_id_is_isolated_by_tenant_and_user(tmp_path) -> None:
+    store = ConversationStore(tmp_path / "conversations.sqlite3")
+    store.append_turn(
+        "shared-id", "question A", user_id="user-a", tenant_id="tenant"
+    )
+    store.append_turn(
+        "shared-id", "question B", user_id="user-b", tenant_id="tenant"
+    )
+
+    [turn_a] = store.recent_turns(
+        "shared-id", user_id="user-a", tenant_id="tenant"
+    )
+    [turn_b] = store.recent_turns(
+        "shared-id", user_id="user-b", tenant_id="tenant"
+    )
+
+    assert turn_a.question == "question A"
+    assert turn_b.question == "question B"
+    assert store.get_conversation(
+        "shared-id", user_id="user-c", tenant_id="tenant"
+    ) is None
+    store.close()
+
+
+def test_legacy_conversations_migrate_to_the_local_owner(tmp_path) -> None:
+    path = tmp_path / "legacy.sqlite3"
+    with sqlite3.connect(path) as connection:
+        connection.executescript(
+            """
+            CREATE TABLE conversations (
+                thread_id TEXT PRIMARY KEY,
+                summary TEXT,
+                updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+            CREATE TABLE turns (
+                thread_id TEXT NOT NULL,
+                turn_index INTEGER NOT NULL,
+                question TEXT NOT NULL,
+                rewritten_question TEXT,
+                periods_json TEXT,
+                result_json TEXT,
+                run_id TEXT,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                PRIMARY KEY (thread_id, turn_index)
+            );
+            INSERT INTO conversations (thread_id, summary)
+            VALUES ('old-thread', 'legacy summary');
+            INSERT INTO turns (thread_id, turn_index, question)
+            VALUES ('old-thread', 1, 'legacy question');
+            """
+        )
+
+    store = ConversationStore(path)
+    conversation = store.get_conversation("old-thread")
+
+    assert conversation is not None
+    assert conversation.summary == "legacy summary"
+    assert [turn.question for turn in conversation.turns] == ["legacy question"]
+    assert store.get_conversation(
+        "old-thread", user_id="other-user", tenant_id="other-tenant"
+    ) is None
     store.close()

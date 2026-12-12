@@ -129,7 +129,7 @@ Trois sous-systèmes, à ne pas fusionner (voir §6) :
 | Lecture seule | transaction, timeout, plafond | **livré** |
 | Hygiène des secrets | environnement uniquement, traces assainies | **livré** |
 | Rôle PostgreSQL dédié | privilèges minimaux, distinct de l'ingestion | **prévu** — bloquant avant déploiement |
-| Authentification / autorisation API | qui peut poser quelle question, sur quelles données | **prévu** |
+| Authentification / autorisation API | principal statique, isolation des conversations, rôle admin | **livré localement (ADR-015)** |
 | Permissions documentaires | qui peut voir quel document | **prévu** |
 | Audit et provenance | qui a demandé quoi, avec quelles preuves | **partiel** — runs et spans |
 

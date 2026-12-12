@@ -26,6 +26,11 @@ def api_module(tmp_path, monkeypatch):
     monkeypatch.setenv("RUNS_DB", str(tmp_path / "runs.sqlite3"))
     monkeypatch.setenv("SPANS_FILE", str(tmp_path / "spans.jsonl"))
     monkeypatch.setenv("CONVERSATIONS_DB", str(tmp_path / "conversations.sqlite3"))
+    monkeypatch.setenv("BUDGET_DB", str(tmp_path / "budget.sqlite3"))
+    monkeypatch.setenv("API_ACCESS_TOKEN", "test-only-token")
+    monkeypatch.setenv("API_USER_ID", "local-dev")
+    monkeypatch.setenv("API_TENANT_ID", "local")
+    monkeypatch.setenv("API_ROLES", "admin,analyst")
 
     import api.main as module
 
@@ -40,7 +45,10 @@ def api(api_module):
     """Client HTTP branché sur une application isolée."""
     from fastapi.testclient import TestClient
 
-    with TestClient(api_module.app) as client:
+    with TestClient(
+        api_module.app,
+        headers={"Authorization": "Bearer test-only-token"},
+    ) as client:
         yield client
 
 

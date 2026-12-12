@@ -6,8 +6,8 @@
  * reformulées en message rassurant.
  */
 
-export const API_URL =
-  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ?? "http://127.0.0.1:8000";
+export const API_URL = "";
+export const API_DOCS_URL = "/api/docs";
 
 export class ApiError extends Error {
   constructor(
@@ -28,7 +28,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     });
   } catch {
     throw new ApiError(
-      `API injoignable (${API_URL}). Lancez uvicorn puis réessayez.`,
+      "API injoignable via le proxy Next.js. Lancez l'API FastAPI puis réessayez.",
       0,
     );
   }

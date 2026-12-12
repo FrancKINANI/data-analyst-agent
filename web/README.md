@@ -13,13 +13,18 @@ PYTHONPATH=src DATABASE_URL=postgresql://… \
 
 # 2. Interface
 cd web
-cp .env.example .env.local   # NEXT_PUBLIC_API_URL si l'API n'est pas sur :8000
+cp .env.example .env.local   # API_URL et, si nécessaire, API_ACCESS_TOKEN
 npm install
 npm run dev                  # http://localhost:3000
 ```
 
-`NEXT_PUBLIC_API_URL` est lue **au build** : en production, la définir avant
-`npm run build`.
+Le serveur Next.js est lié à `127.0.0.1` par défaut, comme l'API FastAPI.
+Gardez les deux services locaux jusqu'à la configuration d'une authentification
+de déploiement.
+
+Le navigateur appelle l'API Next.js de même origine ; le route handler relaie
+les requêtes vers FastAPI avec `API_URL` et `API_ACCESS_TOKEN` côté serveur.
+Ne préfixez jamais ces variables par `NEXT_PUBLIC_`.
 
 ## Écrans
 
@@ -37,7 +42,8 @@ npm run dev                  # http://localhost:3000
 - **États** : chargement, erreur brute du serveur, réponse vide, demande de
   clarification (`needs_input`).
 - **Monitoring** : rafraîchissement manuel (ADR-014), pas de flux temps réel.
-  Les tokens et le coût ne sont pas affichés : l'API ne les expose pas.
+  Les tokens et le coût ne sont pas affichés dans l'interface. Les spans
+  accessibles aux admins exposent les tokens ; le coût USD reste hors ligne.
 
 ## Vérifier
 
@@ -49,7 +55,7 @@ npm run build
 
 ## Hors périmètre
 
-Authentification, partage, export CSV/PNG, éditeur de tableau de bord,
+Partage, export CSV/PNG, éditeur de tableau de bord,
 bibliothèque de graphiques tierce. Le catalogue de specs est volontairement
 minimal (ADR-012) : un besoin non couvert s'affiche en texte, pas en graphique
 improvisé.
