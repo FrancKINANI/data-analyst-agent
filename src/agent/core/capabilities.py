@@ -182,7 +182,15 @@ for _capability in (
             "Décompose la variation de revenu entre deux périodes par catégorie ou "
             "par État ; les segments réconcilient le total, sans causalité."
         ),
-        inputs=("dimension?",),
+        inputs=(
+            "base_start",
+            "base_end",
+            "current_start",
+            "current_end",
+            "status_filter?",
+            "dimension?",
+            "top?",
+        ),
         measures=("revenue",),
     ),
 ):

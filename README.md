@@ -100,6 +100,7 @@ Les CSV bruts sont des sources de référence et ne doivent pas être modifiés 
 - `src/pipeline/ingest_olist.py` — chargement et transformation PostgreSQL
 - `docs/KPI_definitions.md` — catalogue des indicateurs, avec statut de disponibilité
 - `docs/evaluation_framework.md` — framework d'évaluation (documenté, non outillé)
+- `docs/capabilities.md` — catalogue des capacités et marche à suivre pour en ajouter une
 - `docs/architecture/` — architecture cible et roadmap (validées le 2026-12-12)
 - `docs/knowledge/` — connaissance d'entreprise et semantic layer (périmètre validé)
 - Dépôt Git initialisé avec historique des modifications
