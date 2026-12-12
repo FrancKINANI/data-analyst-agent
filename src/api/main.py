@@ -136,6 +136,21 @@ class RevenueCompareRequest(BaseModel):
     )
 
 
+class RevenueDriversRequest(RevenueCompareRequest):
+    """Corps de `POST /api/revenue/drivers` (US2)."""
+
+    dimension: Literal["category", "customer_state"] = Field(
+        default="category",
+        description="Axe de décomposition déclaré dans le registre sémantique.",
+    )
+    top: int = Field(
+        default=12,
+        ge=1,
+        le=50,
+        description="Nombre de segments détaillés ; le reste est agrégé en « autres ».",
+    )
+
+
 # ---------------------------------------------------------------------------
 # Erreurs
 # ---------------------------------------------------------------------------
@@ -262,6 +277,53 @@ def revenue_compare(request: RevenueCompareRequest) -> dict[str, Any]:
     return sanitize({**comparison, "run_id": state.run_id})
 
 
+@app.post("/api/revenue/drivers", tags=["analyse"])
+def revenue_drivers(request: RevenueDriversRequest) -> dict[str, Any]:
+    """Décompose la variation de revenu par catégorie ou par État (US2).
+
+    La somme des segments réconcilie le total de période à 0,01 BRL près ; un
+    écart éventuel est renvoyé, jamais réparti en silence. La réponse précise
+    qu'une décomposition décrit où la variation s'est produite, pas pourquoi.
+    """
+    from agent.packs.olist.workflows.revenue_drivers import RevenueDriversStep
+
+    state = RunState(
+        question=(
+            "décompose la variation de revenu "
+            f"{request.base_start}→{request.base_end} vs "
+            f"{request.current_start}→{request.current_end} par {request.dimension}"
+        ),
+        data={
+            "periods": {
+                "base": [request.base_start.isoformat(), request.base_end.isoformat()],
+                "current": [
+                    request.current_start.isoformat(),
+                    request.current_end.isoformat(),
+                ],
+                "status_filter": request.status_filter,
+            },
+            "dimension": request.dimension,
+        },
+    )
+    runner = _runner(
+        {"revenue_drivers": RevenueDriversStep()},
+        lambda s: s.data.get("next", "revenue_drivers"),
+    )
+    state = runner.run(state)
+
+    if state.status.value != "done":
+        raise HTTPException(
+            status_code=422,
+            detail=state.error or "La décomposition n'a pas abouti.",
+        )
+
+    decomposition = state.data.get("decomposition")
+    if decomposition is None:  # garde-fou : une réponse sans résultat serait un bug
+        raise HTTPException(status_code=500, detail="Run terminé sans décomposition.")
+
+    return sanitize({**decomposition, "run_id": state.run_id})
+
+
 @app.post("/api/ask", tags=["analyse"])
 def ask(request: AskRequest) -> dict[str, Any]:
     """Question en langage naturel → comparaison de revenu (US1).
@@ -381,7 +443,15 @@ def metrics() -> dict[str, Any]:
         ).to_dict()
         for definition in semantic.all_measures()
     }
-    return {"measures": measures, "count": len(measures)}
+    dimensions = {
+        definition.id: definition.to_dict()
+        for definition in semantic.all_dimensions()
+    }
+    return {
+        "measures": measures,
+        "count": len(measures),
+        "dimensions": dimensions,
+    }
 
 
 @app.get("/api/runs", tags=["monitoring"])

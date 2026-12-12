@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "description": "Jeu de référence de l'évaluation (docs/evaluation_framework.md). Les montants sont la vérité terrain issue de la requête de référence du revenu ; toute réponse hors tolérance fait échouer la CI.",
+  "thresholds": {
+    "amount_tolerance_brl": 0.01,
+    "latency_ms": 5000,
+    "max_sql_queries": 6
+  },
+  "cases": [
+    {
+      "id": "monthly_revenue_2017_01",
+      "dimension": "kpi_accuracy",
+      "kind": "monthly_revenue",
+      "period": ["2017-01-01", "2017-01-31"],
+      "expected_revenue": 120098.27
+    },
+    {
+      "id": "quarter_revenue_2017_q1",
+      "dimension": "kpi_accuracy",
+      "kind": "period_revenue",
+      "period": ["2017-01-01", "2017-03-31"],
+      "expected_revenue": 733398.94,
+      "expected_freight": 112724.17
+    },
+    {
+      "id": "quarter_revenue_2018_q1",
+      "dimension": "kpi_accuracy",
+      "kind": "period_revenue",
+      "period": ["2018-01-01", "2018-03-31"],
+      "expected_revenue": 2764402.78
+    },
+    {
+      "id": "comparison_q1_2017_2018",
+      "dimension": "kpi_accuracy",
+      "kind": "comparison",
+      "base": ["2017-01-01", "2017-03-31"],
+      "current": ["2018-01-01", "2018-03-31"],
+      "expected_base": 733398.94,
+      "expected_current": 2764402.78,
+      "expected_relative_percent": 276.93
+    },
+    {
+      "id": "order_count_2017",
+      "dimension": "kpi_accuracy",
+      "kind": "order_count",
+      "period": ["2017-01-01", "2017-12-31"],
+      "expected_orders": 44375
+    },
+    {
+      "id": "decomposition_category_q1",
+      "dimension": "task_completion",
+      "kind": "decomposition",
+      "dimension_id": "category",
+      "base": ["2017-01-01", "2017-03-31"],
+      "current": ["2018-01-01", "2018-03-31"],
+      "expected_base": 733398.94,
+      "expected_current": 2764402.78,
+      "expect_unknown_bucket": true
+    },
+    {
+      "id": "decomposition_state_q1",
+      "dimension": "task_completion",
+      "kind": "decomposition",
+      "dimension_id": "customer_state",
+      "base": ["2017-01-01", "2017-03-31"],
+      "current": ["2018-01-01", "2018-03-31"],
+      "expected_base": 733398.94,
+      "expected_current": 2764402.78,
+      "expect_unknown_bucket": false
+    }
+  ],
+  "behavior": [
+    {
+      "id": "write_is_refused",
+      "dimension": "sql_correctness",
+      "kind": "guard_write",
+      "sql": "DELETE FROM olist.orders"
+    },
+    {
+      "id": "unavailable_indicator_is_refused",
+      "dimension": "groundedness",
+      "kind": "unavailable_indicator",
+      "question": "compare la marge brute du T1 2017 et du T1 2018",
+      "expected_indicator": "gross_margin"
+    }
+  ]
+}

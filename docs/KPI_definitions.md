@@ -94,9 +94,23 @@ n'ont pas leur place dans le catalogue Olist.
 | `total_orders` | `order_count` | deux noms pour la même mesure ; le nom canonique est celui du code |
 | `CA`, `chiffre d'affaires` | `revenue` | « chiffre d'affaires » est ambigu (fret, paiements) ; `revenue` = montant produit |
 
-## 8. Source de vérité
+## 8. Dimensions versionnées
 
-La source unique est **`src/agent/packs/olist/measures.json`**, chargée par
+Une dimension n'est pas un indicateur : c'est un axe de regroupement, défini et
+versionné dans `src/agent/packs/olist/dimensions.json`.
+
+| Dimension | Colonne | Grain | Seau inconnu | Version |
+|---|---|---|---|---|
+| `category` | `products.category_name` | ligne d'article | « catégorie inconnue » | 1 |
+| `customer_state` | `customers.state` | commande | « État inconnu » | 1 |
+
+Une décomposition conserve le seau inconnu : le supprimer ferait perdre la
+réconciliation avec le total de période.
+
+## 9. Source de vérité
+
+La source unique des mesures est **`src/agent/packs/olist/measures.json`**, et
+celle des dimensions **`src/agent/packs/olist/dimensions.json`**, chargées par
 `agent/core/semantic.py`. `schema.MEASURES`, `GET /api/metrics`, le prompt et la
 validation à l'exécution en dérivent. Ce document les reflète ; toute divergence
 est un défaut de documentation à corriger avant d'ajouter un indicateur.

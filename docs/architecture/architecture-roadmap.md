@@ -27,8 +27,8 @@ couverture fonctionnelle.
 | 1 | PostgreSQL Query Agent | exploration contrôlée du schéma et interrogation fiable de la base | **partiel** — introspection livrée |
 | 2 | Enterprise Knowledge | ingestion documentaire et recherche contextuelle citée | **prévu** |
 | 3 | Semantic Layer | définitions métier exécutables et versionnées | **partiel** — registre livré |
-| 4 | Analytical Engine | analyses avancées, décomposition, visualisations déclaratives | **partiel** |
-| 5 | Verification & Evaluation | contrôle systématique des réponses et régression mesurée | **partiel** |
+| 4 | Analytical Engine | analyses avancées, décomposition, visualisations déclaratives | **partiel** — décomposition livrée |
+| 5 | Verification & Evaluation | contrôle systématique des réponses et régression mesurée | **partiel** — harnais livré |
 | 6 | Interface complète | application Next.js, monitoring, états d'erreur | **prévu** |
 | 7 | Enterprise Readiness | permissions, multi-sources, gouvernance, déploiement | **prévu** |
 
@@ -119,8 +119,9 @@ Critères de sortie :
 indicateurs non `implemented`, version citée dans la réponse, sélection de
 capacité côté modèle (`core/capabilities.py`), et **SQL dérivé des définitions**
 (`packs/olist/sql.py`) : formule, colonnes, filtres de statut et colonne
-temporelle viennent du registre. Restent à faire : les dimensions versionnées et
-le branchement du catalogue documentaire.
+temporelle viennent du registre, et **dimensions versionnées**
+(`dimensions.json` : catégorie, État). Reste à faire : le branchement du
+catalogue documentaire.
 
 Dépendances : aucune sur les documents. **Recommandation de séquencement** :
 traiter cet incrément **avant** l'incrément 2, car il conditionne la fiabilité de
@@ -141,7 +142,14 @@ Critères de sortie :
 - les catégories inconnues sont visibles, pas supprimées ;
 - un graphique ne repose sur aucun code exécuté.
 
-Dépendances : semantic layer (définitions), query agent (données fiables).
+**Livré le 2026-12-12** : décomposition par catégorie et par État
+(`analysis/revenue_drivers.py`, `workflows/revenue_drivers.py`,
+`POST /api/revenue/drivers`), sur les mois complets, contributions triées,
+seau inconnu conservé, réconciliation au centime vérifiée sur données réelles.
+Reste à faire : ADR-012 (visualisations déclaratives) et la sélection de cette
+capacité par le modèle.
+
+Dépendances : semantic layer (définitions et dimensions), query agent (données fiables).
 
 ### Incrément 5 — Verification & Evaluation (partiel)
 
@@ -156,6 +164,11 @@ Critères de sortie :
 - chaque réponse du jeu de référence est comparée à une vérité terrain ;
 - une régression de justesse ou de latence fait échouer la CI ;
 - les limites connues sont des tests `xfail(strict=True)`, pas des commentaires.
+
+**Livré le 2026-12-12** : `tests/fixtures/evaluation_reference.json` (7 cas
+KPI/US2, 2 cas de comportement), oracle SQL indépendant, tolérances à 0,01 BRL,
+seuils de latence et de nombre de requêtes bloquants en CI. Reste à faire : la
+notation experte d'« insight quality » et le coût en tokens, non mesurés.
 
 Dépendances : incréments 1, 3, 4. Peut démarrer dès l'incrément 1 sur un
 sous-ensemble.

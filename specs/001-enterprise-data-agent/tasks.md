@@ -46,9 +46,9 @@
 
 **Vérification indépendante** : les montants par catégorie/État réconcilient le total de période sous la même définition.
 
-- [ ] T013 [US2] Calculer les contributions par catégorie, en préservant les catégories non traduites, dans src/agent/analysis/revenue_drivers.py
-- [ ] T014 [US2] Calculer les contributions par État client sans multiplier les lignes d’articles dans src/agent/analysis/revenue_drivers.py
-- [ ] T015 [US2] Rendre les segments triés et expliciter la différence entre décomposition et causalité dans src/agent/answers/revenue_drivers.py
+- [x] T013 [US2] Calculer les contributions par catégorie, en préservant les catégories non traduites, dans src/agent/packs/olist/analysis/revenue_drivers.py (outil `get_dimension_distribution`, seau « catégorie inconnue » jamais supprimé)
+- [x] T014 [US2] Calculer les contributions par État client sans multiplier les lignes d’articles : jointure `orders → customers` 1:1, agrégation préalable des lignes d'article
+- [x] T015 [US2] Rendre les segments triés et expliciter la différence entre décomposition et causalité dans src/agent/packs/olist/workflows/revenue_drivers.py
 - [ ] T016 [US2] Ajouter les visualisations de comparaison et de contributions dans l’interface Next.js (voir docs/ui.md : règle de choix graphique/texte et badge de preuve)
 
 ## Phase 5 : tests automatisés et CI
@@ -224,6 +224,31 @@ bornée aux sources autorisées (ADR-004, docs/knowledge/semantic-layer.md).
   `round(SUM(i.freight_value), 2)` et `COUNT(DISTINCT i.order_id)` issus du
   registre ; `SUM(commandes)` mensuel = `get_order_count` sur la même période.
 - Suite complète : 233 tests passent contre PostgreSQL.
+
+## Phase 8 : dimensions, US2 et évaluation (incréments 3, 4 et 5)
+
+**But** : versionner les axes d'analyse, décomposer la variation sans perdre la réconciliation, et mesurer au lieu d'espérer.
+
+- [x] T031 [P] Versionner les dimensions (catégorie, État client) dans `packs/olist/dimensions.json` et `core/semantic.py` : colonne, grain, seau inconnu, statut, version, alias
+- [x] T032 [P] Outiller l'évaluation : jeu de référence (`tests/fixtures/evaluation_reference.json`), oracle SQL indépendant, tolérances à 0,01 BRL, seuils de latence et de requêtes bloquants en CI
+
+### Note d’exécution — US2 et évaluation (2026-12-12)
+
+- `POST /api/revenue/drivers` décompose la variation par `category` ou
+  `customer_state` ; la décomposition porte sur les **mois complets** uniquement,
+  comme le total comparable d'US1.
+- Nous ignorons les mois partiels des deux côtés : une décomposition sur des mois
+  tronqués ne réconcilierait pas le total.
+- Vérifié sur données réelles (T1 2017 → T1 2018) : revenu 733 398,94 →
+  2 764 402,78 BRL, décomposition par catégorie **réconciliée à 0,00 BRL**, seau
+  « catégorie inconnue » visible (52 518,12 BRL au T1 2018), et par État également
+  réconciliée (SP en tête).
+- Le texte conclut : « Ce classement décrit où la variation s'est produite ; il
+  n'établit aucune causalité. » Aucun écart n'est réparti en silence : un défaut
+  de réconciliation est renvoyé avec les deux montants.
+- Évaluation : 7 cas KPI/US2, 2 cas de comportement dangereux, un oracle SQL
+  indépendant. Les seuils (0,01 BRL, 5 s, 6 requêtes) font échouer la CI.
+- Suite complète : **274 tests** contre PostgreSQL ; 243 sans base.
 
 ## Dépendances et ordre d’exécution
 

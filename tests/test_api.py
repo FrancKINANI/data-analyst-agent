@@ -159,6 +159,38 @@ def test_revenue_compare_rejects_unknown_status_before_any_query(api) -> None:
 
 
 @pytest.mark.db
+def test_revenue_drivers_endpoint_reconciles(api, monkeypatch, olist_dsn) -> None:
+    monkeypatch.setenv("DATABASE_URL", olist_dsn)
+
+    response = api.post(
+        "/api/revenue/drivers",
+        json={
+            "base_start": "2017-01-01",
+            "base_end": "2017-03-31",
+            "current_start": "2018-01-01",
+            "current_end": "2018-03-31",
+            "dimension": "category",
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["reconciled"] is True
+    assert payload["dimension"] == "category"
+    assert payload["dimension_version"] == 1
+    assert payload["segments"]
+    assert payload["change"]["relative_percent"] == 276.93
+    assert "aucune causalité" in payload["answer"]
+
+    monitored = api.get(f"/api/runs/{payload['run_id']}").json()
+    assert monitored["status"] == "done"
+    assert any(
+        event.get("step") == "revenue_drivers" or "revenue_drivers" in str(event)
+        for event in monitored["events"]
+    )
+
+
+@pytest.mark.db
 def test_ask_can_select_schema_introspection(api, monkeypatch, make_llm, olist_dsn) -> None:
     monkeypatch.setenv("DATABASE_URL", olist_dsn)
     fake = make_llm(

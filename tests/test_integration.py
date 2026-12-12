@@ -27,7 +27,7 @@ def test_source_probe_reports_a_reachable_database(olist_dsn: str) -> None:
     assert row["available"] is True
     assert row["probe"]["reachable"] is True
     assert row["probe"]["orders"] > 0
-    assert row["tool_count"] == 4
+    assert row["tool_count"] == 5
 
 
 def test_declared_coverage_matches_the_database(olist_dsn: str) -> None:

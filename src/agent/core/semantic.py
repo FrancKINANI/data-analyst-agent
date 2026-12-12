@@ -32,8 +32,14 @@ __all__ = [
     "STATUSES",
     "MEASURE_STATUSES",
     "MeasureDefinition",
+    "DimensionDefinition",
     "UnknownMeasureError",
+    "UnknownDimensionError",
     "register_measure",
+    "register_dimension",
+    "load_dimensions",
+    "all_dimensions",
+    "get_dimension",
     "load_measures",
     "all_measures",
     "get_measure",
@@ -63,6 +69,10 @@ _REQUIRED_FIELDS = (
 
 class UnknownMeasureError(KeyError):
     """Indicateur absent du registre."""
+
+
+class UnknownDimensionError(KeyError):
+    """Dimension absente du registre."""
 
 
 @dataclass(frozen=True)
@@ -123,8 +133,55 @@ class MeasureDefinition:
         return f"{self.id} v{self.version}"
 
 
+@dataclass(frozen=True)
+class DimensionDefinition:
+    """Axe d'analyse versionné : une colonne de regroupement, pas un calcul."""
+
+    id: str
+    domain: str
+    label: str
+    status: str
+    version: int
+    owner: str
+    column: str
+    grain: str
+    valid_from: str | None = None
+    description: str = ""
+    unknown_bucket: str | None = None
+    values_source: str | None = None
+    aliases: tuple[str, ...] = ()
+    notes: str = ""
+
+    @property
+    def usable(self) -> bool:
+        return self.status == "implemented"
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "domain": self.domain,
+            "label": self.label,
+            "status": self.status,
+            "version": self.version,
+            "owner": self.owner,
+            "valid_from": self.valid_from,
+            "column": self.column,
+            "grain": self.grain,
+            "description": self.description,
+            "unknown_bucket": self.unknown_bucket,
+            "values_source": self.values_source,
+            "aliases": list(self.aliases),
+            "notes": self.notes,
+        }
+
+    def cite(self) -> str:
+        return f"{self.id} v{self.version}"
+
+
 _DEFINITIONS: dict[str, MeasureDefinition] = {}
 _ALIASES: dict[str, str] = {}
+_DIMENSIONS: dict[str, DimensionDefinition] = {}
+_DIMENSION_ALIASES: dict[str, str] = {}
 
 
 def _normalise(text: str) -> str:
@@ -199,6 +256,107 @@ def register_measure(definition: MeasureDefinition) -> MeasureDefinition:
     for alias in definition.aliases:
         _ALIASES[_normalise(alias).strip()] = definition.id
     return definition
+
+
+def _validate_dimension(definition: DimensionDefinition) -> None:
+    missing = [
+        name
+        for name in ("id", "domain", "label", "status", "owner", "column", "grain")
+        if not str(getattr(definition, name) or "").strip()
+    ]
+    if missing:
+        raise ValueError(
+            f"Dimension {definition.id!r} incomplète : " + ", ".join(missing) + "."
+        )
+    if definition.status not in STATUSES:
+        raise ValueError(
+            f"Dimension {definition.id!r} : statut inconnu {definition.status!r}."
+        )
+    if not isinstance(definition.version, int) or definition.version < 1:
+        raise ValueError(f"Dimension {definition.id!r} : version invalide.")
+    if definition.valid_from:
+        try:
+            date.fromisoformat(definition.valid_from)
+        except ValueError as error:
+            raise ValueError(
+                f"Dimension {definition.id!r} : valid_from doit être une date ISO."
+            ) from error
+    if definition.usable and "." not in definition.column:
+        raise ValueError(
+            f"Dimension {definition.id!r} : la colonne doit être qualifiée (table.colonne)."
+        )
+
+
+def register_dimension(definition: DimensionDefinition) -> DimensionDefinition:
+    """Enregistre une dimension. Identifiant et alias uniques."""
+    _validate_dimension(definition)
+    if definition.id in _DIMENSIONS or definition.id in _DIMENSION_ALIASES:
+        raise ValueError(f"Dimension déjà enregistrée : {definition.id!r}.")
+    for alias in definition.aliases:
+        key = _normalise(alias).strip()
+        if not key:
+            raise ValueError(f"Dimension {definition.id!r} : alias vide.")
+        if key in _DIMENSION_ALIASES or key in _DIMENSIONS:
+            raise ValueError(
+                f"Alias {alias!r} de {definition.id!r} déjà utilisé : "
+                "deux noms pour la même dimension créent une ambiguïté."
+            )
+    _DIMENSIONS[definition.id] = definition
+    for alias in definition.aliases:
+        _DIMENSION_ALIASES[_normalise(alias).strip()] = definition.id
+    return definition
+
+
+def load_dimensions(path: str | Path) -> tuple[DimensionDefinition, ...]:
+    """Charge un fichier JSON de dimensions et les enregistre."""
+    payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(payload, Mapping) or not isinstance(
+        payload.get("dimensions"), list
+    ):
+        raise ValueError(
+            f"Fichier de dimensions invalide : {path} (clé 'dimensions' attendue)."
+        )
+    return tuple(
+        register_dimension(_dimension_from_mapping(item))
+        for item in payload["dimensions"]
+    )
+
+
+def _dimension_from_mapping(payload: Mapping[str, Any]) -> DimensionDefinition:
+    unknown = sorted(set(payload) - set(DimensionDefinition.__dataclass_fields__))
+    if unknown:
+        raise ValueError(
+            "Champ(s) inconnu(s) dans une dimension : " + ", ".join(unknown) + "."
+        )
+    data = dict(payload)
+    data["aliases"] = tuple(data.get("aliases") or ())
+    return DimensionDefinition(**data)
+
+
+def all_dimensions(
+    *, domain: str | None = None, status: str | None = None
+) -> tuple[DimensionDefinition, ...]:
+    return tuple(
+        definition
+        for _, definition in sorted(_DIMENSIONS.items())
+        if (domain is None or definition.domain == domain)
+        and (status is None or definition.status == status)
+    )
+
+
+def get_dimension(dimension_id: str) -> DimensionDefinition:
+    """Résout un identifiant ou un alias de dimension. Lève si inconnue."""
+    resolved = (
+        dimension_id
+        if dimension_id in _DIMENSIONS
+        else _DIMENSION_ALIASES.get(_normalise(dimension_id).strip())
+    )
+    if resolved is None:
+        known = ", ".join(sorted(_DIMENSIONS)) or "aucune"
+        raise UnknownDimensionError(
+            f"Dimension inconnue : {dimension_id!r}. Dimensions enregistrées : {known}."
+        )
+    return _DIMENSIONS[resolved]
 
 
 def _from_mapping(payload: Mapping[str, Any]) -> MeasureDefinition:

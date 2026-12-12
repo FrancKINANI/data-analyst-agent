@@ -1,0 +1,37 @@
+{
+  "domain": "olist",
+  "dimensions": [
+    {
+      "id": "category",
+      "domain": "olist",
+      "label": "Catégorie produit",
+      "status": "implemented",
+      "version": 1,
+      "owner": "porteur-du-projet",
+      "valid_from": "2026-12-12",
+      "column": "products.category_name",
+      "grain": "order_item",
+      "description": "Catégorie source du produit, conservée telle quelle quand la traduction anglaise manque.",
+      "unknown_bucket": "catégorie inconnue",
+      "values_source": "olist.product_category",
+      "aliases": ["catégorie", "categorie", "category"],
+      "notes": "610 produits sans catégorie forment un seau visible, jamais supprimé : sinon la somme des segments ne réconcilie plus le total."
+    },
+    {
+      "id": "customer_state",
+      "domain": "olist",
+      "label": "État du client",
+      "status": "implemented",
+      "version": 1,
+      "owner": "porteur-du-projet",
+      "valid_from": "2026-12-12",
+      "column": "customers.state",
+      "grain": "order",
+      "description": "Unité fédérative brésilienne du client, rattachée à la commande (jointure 1:1).",
+      "unknown_bucket": "État inconnu",
+      "values_source": "brazilian_state",
+      "aliases": ["état", "etat", "state", "région"],
+      "notes": "La jointure orders → customers est 1:1 : elle ne multiplie pas les lignes d'article."
+    }
+  ]
+}

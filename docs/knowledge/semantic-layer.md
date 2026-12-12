@@ -23,6 +23,8 @@ Il ne contient ni documents, ni données, ni code exécuté.
 | Élément | Emplacement | État |
 |---|---|---|
 | Définitions (source unique) | `packs/olist/measures.json` | **livré** : version, propriétaire, statut, formule, grain, filtres, unité |
+| Dimensions (source unique) | `packs/olist/dimensions.json` | **livré** : catégorie, État client ; colonne, grain, seau inconnu, version |
+| SQL dérivé | `packs/olist/sql.py` | **livré** : formule, alias, filtre de statut et colonne temporelle lus dans la définition |
 | Modèle et validation | `core/semantic.py` | **livré** : statuts, alias, cohérence, refus explicite |
 | Vue `implemented` | `packs/olist/schema.py` (`MEASURES`) | **dérivée** du registre, plus aucune définition écrite ici |
 | Catalogue métier | `docs/KPI_definitions.md` | reflet documentaire, à corriger s'il diverge |
@@ -116,4 +118,6 @@ c'est un défaut à corriger, pas à masquer.
 
 Le cycle de vie est appliqué : `payments_total` est `validated` (aucun outil),
 `average_ticket` est `defined` (deux questions métier ouvertes),
-`gross_margin`/`return_rate`/`project_completion_rate` sont `unavailable`.
+`gross_margin`/`return_rate`/`project_completion_rate` sont `unavailable`. Les
+dimensions suivent le même cycle : `category` et `customer_state` sont
+`implemented` en version 1.

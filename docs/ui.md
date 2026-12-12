@@ -118,6 +118,7 @@ rendue visible.
 | `GET /api/sources/{id}` | `describe_data_source(id)` |
 | `GET /api/capabilities` | `list_capabilities()` |
 | `POST /api/ask` | question → réponse structurée (`result`, `charts`, `trace`, `limitations`) ; capacité choisie par le modèle (`capability`) ; `thread_id` optionnel pour un suivi |
+| `POST /api/revenue/drivers` | décomposition de la variation par `category` ou `customer_state`, réconciliée au centime ; pas de causalité |
 | `GET /api/conversations/{thread_id}` | tours d'une conversation : question, réécriture, périodes, run, résumé |
 | `POST /api/conversations/{thread_id}/summary` | génère le résumé de session (action explicite, coût d'un appel modèle) |
 | `POST /api/dashboards` | créer / enregistrer une page de tableau de bord |

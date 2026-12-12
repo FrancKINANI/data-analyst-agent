@@ -168,9 +168,19 @@ un schéma ou un format = ajouter un pack dans `src/agent/packs/`, sans toucher 
   — **résumé de session** généré à la demande : prompt borné, champs structurés
   seulement, échec sans écraser l'ancien résumé. Il est relu par la réécriture
   des questions de suivi
+- **US2** — `POST /api/revenue/drivers` : décomposition par catégorie ou par État,
+  sur les mois complets, contributions triées, catégories inconnues visibles,
+  réconciliation au centime du total. La réponse dit explicitement qu'une
+  décomposition n'établit pas de causalité
+- **Dimensions versionnées** — `packs/olist/dimensions.json` : catégorie et État
+  client avec colonne, grain, seau inconnu, statut et version, exposés par
+  `/api/metrics`
+- **Évaluation** — `tests/fixtures/evaluation_reference.json` + `tests/test_evaluation.py` :
+  jeu de référence, oracle SQL indépendant, tolérances à 0,01 BRL et seuils de
+  latence/requêtes bloquants en CI
 
 **Tests et CI livrés (2026-12-11)** :
-- `tests/` — 233 tests : linter SQL, validation des périodes et des vocabulaires,
+- `tests/` — 274 tests : linter SQL, validation des périodes et des vocabulaires,
   interprétation avec un faux modèle, réécriture des questions de suivi, mémoire
   conversationnelle, comparaison, orchestration/reprise, spans, API ; intégration
   PostgreSQL (transaction READ ONLY, plafond, couverture)
@@ -194,10 +204,9 @@ réécriture — l'interface devra montrer une progression, pas un écran figé.
   existent (jalon J4 de la roadmap)
 
 **Ensuite, par ordre de dépendance** :
-- Ajouter la décomposition US2 (catégories, État)
 - Sécuriser un accès SQL en lecture seule avec privilèges minimaux (rôle dédié)
-- Outiller le framework d'évaluation (7 dimensions)
 - Tester le changement de domaine (passer d'Olist à un scénario PMO)
+- Construire le frontend quand le jalon J4 est atteint
 
 ## Structure du projet
 
@@ -280,8 +289,9 @@ export LLM_MODEL=nvidia/nemotron-3-ultra-550b-a55b       # défaut
 | `GET /api/sources/{id}` | contenu, grain, mesures, vocabulaires, outils |
 | `GET /api/sources/{id}/schema` | métadonnées réelles (colonnes, types, clés, commentaires), tables autorisées seulement |
 | `GET /api/capabilities` | matrice mesure × source × outil, et catalogue sélectionnable (`selectable`) |
-| `GET /api/metrics` | registre sémantique : définitions complètes, versionnées, avec statut et outils |
+| `GET /api/metrics` | registre sémantique : mesures et dimensions complètes, versionnées, avec statut |
 | `POST /api/revenue/compare` | comparaison de deux périodes (US1), avec traces et limites |
+| `POST /api/revenue/drivers` | décomposition par catégorie ou État (US2), réconciliée au centime |
 | `POST /api/ask` | question → capacité choisie par le modèle (comparaison US1 ou introspection) ; `thread_id` optionnel pour un suivi ; **503** si aucune clé n'est exportée |
 | `GET /api/conversations/{thread_id}` | tours conservés : question, réécriture, périodes, run, résumé |
 | `POST /api/conversations/{thread_id}/summary` | génère et conserve le résumé de session (**503** sans clé, **422** sans tour) |
@@ -317,13 +327,13 @@ remplacé par un faux client déterministe.
 
 ```bash
 pip install -r requirements-dev.txt
-python -m pytest            # 220 passent, 13 tests db ignorés, 2 xfail attendus
+python -m pytest            # 243 passent, 31 tests db ignorés, 2 xfail attendus
 
 OLIST_TEST_DSN=postgresql://postgres:postgres@127.0.0.1:5432/olist \
     python -m pytest -m db  # intégration : vraie base, vraie transaction READ ONLY
 ```
 
-Les **13 tests ignorés** portent le marqueur `db` et exigent `OLIST_TEST_DSN` :
+Les **31 tests ignorés** portent le marqueur `db` et exigent `OLIST_TEST_DSN` :
 probe de la source, couverture réelle, refus d'écriture par le serveur, un mois
 par ligne, plafond de lignes, comparaison de périodes, API de bout en bout,
 suivi conversationnel, trois tests d'introspection (métadonnées seules, filtre

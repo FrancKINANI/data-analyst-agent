@@ -9,16 +9,21 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from agent.core.semantic import load_measures
+from agent.core.semantic import load_dimensions, load_measures
 
 # Source unique des définitions (docs/knowledge/semantic-layer.md).
 MEASURES_FILE = Path(__file__).with_name("measures.json")
+DIMENSIONS_FILE = Path(__file__).with_name("dimensions.json")
 load_measures(MEASURES_FILE)
+load_dimensions(DIMENSIONS_FILE)
 
 from agent.packs.olist import schema  # noqa: E402
 from agent.packs.olist.source import OLIST  # noqa: E402
 from agent.packs.olist import tools  # noqa: E402,F401  (enregistre les outils)
+from agent.packs.olist import dimensions as dimension_tools  # noqa: E402
 from agent.packs.olist.sql import validate_formulas  # noqa: E402
+
+dimension_tools.register()
 
 # Une définition `implemented` dont la formule n'est pas exploitable casse le
 # chargement du pack : on ne découvre pas ce défaut à la première question.
@@ -48,4 +53,4 @@ register_capability(
     )
 )
 
-__all__ = ["OLIST", "MEASURES_FILE", "schema", "tools"]
+__all__ = ["DIMENSIONS_FILE", "OLIST", "MEASURES_FILE", "schema", "tools"]

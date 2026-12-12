@@ -2,6 +2,26 @@
 
 **Objectif** : Mesurer la qualité du travail de l'agent IA, pas seulement la justesse binaire.
 
+## État de l'outillage (2026-12-12)
+
+Le cadre est outillé, pas seulement documenté :
+
+| Élément | Emplacement | Rôle |
+|---|---|---|
+| Jeu de référence | `tests/fixtures/evaluation_reference.json` | 7 cas KPI et US2, 2 cas de comportement dangereux |
+| Oracle indépendant | `tests/test_evaluation.py` | recalcule la vérité terrain en SQL, sans passer par les outils |
+| Seuils bloquants | même fichier, clé `thresholds` | 0,01 BRL, 5 s, 6 requêtes SQL ; dépassement = échec CI |
+| Dimensions couvertes | `kpi_accuracy`, `sql_correctness`, `groundedness`, `task_completion` | vérifiées automatiquement |
+| Dimensions non outillées | `insight quality`, `latency` de bout en bout avec LLM, `cost` en tokens | restent à instrumenter |
+
+Les cas de décomposition vérifient en plus la réconciliation au centime et
+l'absence de conclusion causale dans le texte. Le harnais tourne dans le job
+d'intégration PostgreSQL : une régression chiffrée casse la CI.
+
+**Limite assumée** : l'évaluation n'appelle pas le modèle. Elle mesure les
+chiffres, les preuves et les refus déterministes ; la qualité rédactionnelle
+reste une revue humaine.
+
 ## Dimensions d'évaluation
 
 | Dimension | Description | Métrique | Échelle |
