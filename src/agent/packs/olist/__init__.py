@@ -18,6 +18,11 @@ load_measures(MEASURES_FILE)
 from agent.packs.olist import schema  # noqa: E402
 from agent.packs.olist.source import OLIST  # noqa: E402
 from agent.packs.olist import tools  # noqa: E402,F401  (enregistre les outils)
+from agent.packs.olist.sql import validate_formulas  # noqa: E402
+
+# Une définition `implemented` dont la formule n'est pas exploitable casse le
+# chargement du pack : on ne découvre pas ce défaut à la première question.
+validate_formulas()
 
 # Capacité analytique sélectionnable par le modèle, à côté des capacités du cœur
 # (introspection, découverte). Le parcours est enregistré ici, pas dans le cœur.

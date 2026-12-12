@@ -60,12 +60,12 @@
       "version": 1,
       "owner": "porteur-du-projet",
       "valid_from": "2026-12-09",
-      "formula": "COUNT(DISTINCT orders.order_id)",
-      "definition": "nombre de commandes distinctes (count(distinct order_id)), hors canceled et unavailable par défaut",
+      "formula": "COUNT(DISTINCT order_items.order_id)",
+      "definition": "nombre de commandes distinctes ayant au moins une ligne d'article, hors canceled et unavailable par défaut",
       "grain": "order",
       "grain_description": "commande (order_id)",
       "required_columns": [
-        "orders.order_id",
+        "order_items.order_id",
         "orders.purchase_ts",
         "orders.status"
       ],
@@ -75,7 +75,7 @@
       },
       "unit": "count",
       "source": "olist_postgres",
-      "notes": "Nom canonique ; total_orders est un ancien alias conservé.",
+      "notes": "Nom canonique ; total_orders est un ancien alias conservé. Une commande sans ligne d'article n'est pas comptée : elle ne contribue à aucun montant, et le décompte reste réconciliable avec les totaux mensuels.",
       "aliases": ["total_orders"]
     },
     {

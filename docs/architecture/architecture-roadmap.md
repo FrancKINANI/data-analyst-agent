@@ -116,9 +116,11 @@ Critères de sortie :
 **Livré le 2026-12-12** : `packs/olist/measures.json` (source unique),
 `core/semantic.py` (validation, version, statut, alias, cohérence),
 `GET /api/metrics` complet, prompt dérivé du registre, refus explicite des
-indicateurs non `implemented`, version citée dans la réponse, et sélection de
-capacité côté modèle (`core/capabilities.py`). Restent à faire : le branchement
-du catalogue documentaire et les dimensions versionnées.
+indicateurs non `implemented`, version citée dans la réponse, sélection de
+capacité côté modèle (`core/capabilities.py`), et **SQL dérivé des définitions**
+(`packs/olist/sql.py`) : formule, colonnes, filtres de statut et colonne
+temporelle viennent du registre. Restent à faire : les dimensions versionnées et
+le branchement du catalogue documentaire.
 
 Dépendances : aucune sur les documents. **Recommandation de séquencement** :
 traiter cet incrément **avant** l'incrément 2, car il conditionne la fiabilité de

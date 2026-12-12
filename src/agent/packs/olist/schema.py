@@ -12,7 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date
 
-from agent.core.semantic import implemented_definitions
+from agent.core.semantic import get_measure, implemented_definitions
 
 # Couverture réelle (min/max de olist.orders.purchase_ts, vérifiée 2026-12-11).
 COVERAGE_START = date(2016, 9, 4)
@@ -31,8 +31,10 @@ ORDER_STATUSES = (
     "unavailable",
 )
 
-# Statuts exclus de l'indicateur revenu (définition approuvée).
-EXCLUDED_STATUSES = ("canceled", "unavailable")
+# Statuts exclus de l'indicateur revenu, lus dans la définition (source unique).
+EXCLUDED_STATUSES: tuple[str, ...] = tuple(
+    get_measure("revenue").default_filters.get("exclude_status") or ()
+)
 
 BRAZILIAN_STATES = (
     "AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA",

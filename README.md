@@ -170,7 +170,7 @@ un schéma ou un format = ajouter un pack dans `src/agent/packs/`, sans toucher 
   des questions de suivi
 
 **Tests et CI livrés (2026-12-11)** :
-- `tests/` — 219 tests : linter SQL, validation des périodes et des vocabulaires,
+- `tests/` — 233 tests : linter SQL, validation des périodes et des vocabulaires,
   interprétation avec un faux modèle, réécriture des questions de suivi, mémoire
   conversationnelle, comparaison, orchestration/reprise, spans, API ; intégration
   PostgreSQL (transaction READ ONLY, plafond, couverture)
@@ -317,13 +317,13 @@ remplacé par un faux client déterministe.
 
 ```bash
 pip install -r requirements-dev.txt
-python -m pytest            # 207 passent, 12 tests db ignorés, 2 xfail attendus
+python -m pytest            # 220 passent, 13 tests db ignorés, 2 xfail attendus
 
 OLIST_TEST_DSN=postgresql://postgres:postgres@127.0.0.1:5432/olist \
     python -m pytest -m db  # intégration : vraie base, vraie transaction READ ONLY
 ```
 
-Les **12 tests ignorés** portent le marqueur `db` et exigent `OLIST_TEST_DSN` :
+Les **13 tests ignorés** portent le marqueur `db` et exigent `OLIST_TEST_DSN` :
 probe de la source, couverture réelle, refus d'écriture par le serveur, un mois
 par ligne, plafond de lignes, comparaison de périodes, API de bout en bout,
 suivi conversationnel, trois tests d'introspection (métadonnées seules, filtre

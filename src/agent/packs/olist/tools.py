@@ -19,6 +19,7 @@ from agent.core.semantic import require_implemented
 from agent.core.types import ToolInputError, ToolResult
 from agent.packs.olist import schema
 from agent.packs.olist.source import OLIST
+from agent.packs.olist.sql import expression, select_expression, status_clause
 
 # ---------------------------------------------------------------------------
 # Validation des entrées, adossée aux vocabulaires de la source
@@ -120,11 +121,8 @@ def _period_clause(alias: str) -> str:
 
 
 def _status_clause(alias: str, status: str | None) -> str:
-    """Le statut demandé, sinon les statuts inclus par défaut de la source."""
-    if status is not None:
-        return f"AND {alias}.status = %(status)s"
-    excluded = ", ".join(f"'{value}'" for value in schema.EXCLUDED_STATUSES)
-    return f"AND {alias}.status NOT IN ({excluded})"
+    """Le statut demandé, sinon les exclusions déclarées par la définition."""
+    return status_clause("revenue", alias, status)
 
 
 def _resolve_category(category_name: str, dsn: str | None) -> tuple[str, str | None]:
@@ -180,11 +178,12 @@ def get_monthly_revenue(
     if status is not None:
         params["status"] = status
 
+    aliases = {"orders": "o", "order_items": "i"}
     sql = (
         "SELECT date_trunc('month', o.purchase_ts)::date AS mois,\n"
-        "       round(sum(i.price), 2)          AS revenu_produits,\n"
-        "       round(sum(i.freight_value), 2)  AS fret,\n"
-        "       count(DISTINCT o.order_id)      AS commandes\n"
+        f"       round({expression('revenue', aliases)}, 2) AS revenu_produits,\n"
+        f"       round({expression('freight', aliases)}, 2) AS fret,\n"
+        f"       {select_expression('order_count', aliases, output='commandes')}\n"
         "FROM olist.orders o\n"
         "JOIN olist.order_items i USING (order_id)\n"
         "WHERE " + _period_clause("o") + "\n"
@@ -218,12 +217,13 @@ def get_revenue_by_category(
     start, end, warnings = _validate_period(start_date, end_date)
     source_name, _english = _resolve_category(category_name, dsn)
 
+    aliases = {"orders": "o", "order_items": "i"}
     sql = (
         "SELECT pc.category_name      AS category,\n"
         "       pc.category_name_en   AS category_en,\n"
-        "       round(sum(i.price), 2) AS revenu_produits,\n"
-        "       round(sum(i.freight_value), 2) AS fret,\n"
-        "       count(DISTINCT o.order_id)     AS commandes,\n"
+        f"       round({expression('revenue', aliases)}, 2) AS revenu_produits,\n"
+        f"       round({expression('freight', aliases)}, 2) AS fret,\n"
+        f"       {select_expression('order_count', aliases, output='commandes')},\n"
         "       count(DISTINCT i.product_id)   AS nb_produits\n"
         "FROM olist.order_items i\n"
         "JOIN olist.orders o USING (order_id)\n"
@@ -283,11 +283,12 @@ def get_state_distribution(
         params["state"] = code
         state_clause = "  AND c.state = %(state)s\n"
 
+    aliases = {"orders": "o", "order_items": "i"}
     sql = (
         "SELECT c.state                          AS state,\n"
-        "       count(DISTINCT o.order_id)       AS commandes,\n"
-        "       round(sum(i.price), 2)           AS revenu_produits,\n"
-        "       round(sum(i.freight_value), 2)   AS fret\n"
+        f"       {select_expression('order_count', aliases, output='commandes')},\n"
+        f"       round({expression('revenue', aliases)}, 2) AS revenu_produits,\n"
+        f"       round({expression('freight', aliases)}, 2) AS fret\n"
         "FROM olist.orders o\n"
         "JOIN olist.customers c ON c.customer_id = o.customer_id\n"
         "JOIN olist.order_items i ON i.order_id = o.order_id\n"
@@ -327,9 +328,12 @@ def get_order_count(
     if status is not None:
         params["status"] = status
 
+    # La définition compte les commandes ayant au moins une ligne d'article :
+    # le décompte reste ainsi réconciliable avec les totaux mensuels de revenu.
     sql = (
-        "SELECT count(*) AS commandes\n"
+        f"SELECT {select_expression('order_count', {'orders': 'o', 'order_items': 'i'}, output='commandes')}\n"
         "FROM olist.orders o\n"
+        "JOIN olist.order_items i USING (order_id)\n"
         "WHERE " + _period_clause("o") + "\n"
         "  " + _status_clause("o", status)
     )

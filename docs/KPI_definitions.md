@@ -30,7 +30,7 @@ Un indicateur `implemented` est nécessairement `validated`. Un indicateur
 |---|---|---|---|---|---|---|
 | `revenue` | Olist | `implemented` | `SUM(order_items.price)` | ligne d'article | statuts `canceled` et `unavailable` exclus ; `purchase_ts` | BRL |
 | `freight` | Olist | `implemented` | `SUM(order_items.freight_value)` | ligne d'article | mêmes exclusions que `revenue` | BRL |
-| `order_count` | Olist | `implemented` | `COUNT(DISTINCT orders.order_id)` | commande | mêmes exclusions que `revenue` | nombre |
+| `order_count` | Olist | `implemented` | `COUNT(DISTINCT order_items.order_id)` | commande avec ligne d'article | mêmes exclusions que `revenue` | nombre |
 | `payments_total` | Olist | `validated` | `SUM(payments.payment_value)` | paiement | aucun | BRL |
 | `average_ticket` | Olist | `requires validation` | `revenue / COUNT(DISTINCT eligible order_id)` | commande | mêmes exclusions que `revenue` | BRL |
 
@@ -41,6 +41,9 @@ Un indicateur `implemented` est nécessairement `validated`. Un indicateur
 - **`freight`** : agrégé séparément, jamais additionné au revenu.
 - **`order_count`** : nom canonique. `total_orders` est un ancien alias
   (voir `deprecated`) ; garder deux noms pour la même mesure crée une ambiguïté.
+  Une commande sans ligne d'article n'est **pas** comptée : elle ne contribue à
+  aucun montant, et le décompte doit rester réconciliable avec les totaux
+  mensuels (`SUM(commandes)` des lignes mensuelles = total de la période).
 - **`payments_total`** : sert au **rapprochement** prix + fret vs paiements. Ce
   n'est pas un revenu ; des écarts sont connus sur 1 076 commandes. Statut
   `validated` et non `implemented` : aucun outil ne l'expose.

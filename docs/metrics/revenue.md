@@ -11,6 +11,9 @@
 - **Grain de calcul** : la ligne d'article (`order_id`, `order_item_id`).
 - **Grain temporel** : mois civil de la date d'achat (pas de livraison, pas de paiement).
 - **Fret** : `order_items.freight_value` agrégé séparément, jamais ajouté au revenu.
+- **Commandes comptées** : `count(DISTINCT order_id)` sur la jointure
+  `orders → order_items`, donc les commandes ayant au moins une ligne d'article.
+  Une commande sans ligne ne contribue à aucun montant et n'est pas comptée.
 - **Paiements** : `payments.payment_value` sert uniquement au contrôle de
   rapprochement; ce n'est pas une mesure de revenu.
 - **Devise** : BRL (hypothèse issue de la source Olist).

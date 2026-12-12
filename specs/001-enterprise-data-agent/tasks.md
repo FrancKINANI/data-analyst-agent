@@ -209,6 +209,22 @@ bornée aux sources autorisées (ADR-004, docs/knowledge/semantic-layer.md).
   pour ne pas ajouter un appel payant à chaque question.
 - Suite complète : 219 tests passent contre PostgreSQL.
 
+### Note d’exécution — définitions exécutables (2026-12-12)
+
+- `packs/olist/sql.py` assemble le SQL depuis `measures.json` : formule stricte
+  (`SUM(table.colonne)`, `COUNT(DISTINCT table.colonne)`), alias de requête,
+  filtre de statut et colonne temporelle lus dans la définition. Une formule non
+  exploitable fait échouer le chargement du pack (`validate_formulas`).
+- Défaut trouvé par le test de réconciliation : `order_count` (toutes les
+  commandes) et la somme des commandes mensuelles (commandes avec ligne
+  d'article) différaient de 4 commandes sur 2017. La définition a été précisée :
+  une commande sans ligne d'article n'est pas comptée, car elle ne contribue à
+  aucun montant. Les deux outils donnent maintenant le même total.
+- Vérifié : le SQL mensuel contient `round(SUM(i.price), 2)`,
+  `round(SUM(i.freight_value), 2)` et `COUNT(DISTINCT i.order_id)` issus du
+  registre ; `SUM(commandes)` mensuel = `get_order_count` sur la même période.
+- Suite complète : 233 tests passent contre PostgreSQL.
+
 ## Dépendances et ordre d’exécution
 
 - Phase 1 précède l’import et la validation analytiques.
