@@ -1,0 +1,62 @@
+# Référence de statut d’implémentation
+
+**Référence canonique des statuts au 2026-12-12.** Les documents d’architecture,
+le README et la roadmap résument ce fichier. `implemented` signifie que le
+parcours est réalisé et qu’un test correspondant existe. `partial` indique une
+capacité utilisable dont une partie importante du périmètre manque. `planned`
+désigne une capacité non livrée. La présence d’un module seule ne suffit pas.
+
+Les tests sont des preuves présentes dans le dépôt, pas une affirmation qu’ils
+ont tous été relancés pendant cette revue documentaire.
+
+| Capacité | Statut | Code pertinent | Preuves de test | Limites connues | Vérifié le |
+|---|---|---|---|---|---|
+| Pipeline et schéma Olist PostgreSQL | implemented | `src/pipeline/ingest_olist.py`, `src/pipeline/sql/`, `src/agent/packs/olist/schema.py` | `tests/test_integration.py`, `tests/test_tools.py` | Olist seul ; données complètes locales non versionnées ; rôle de lecture dédié non configuré par défaut | 2026-12-12 |
+| API FastAPI et découverte | implemented | `src/api/main.py`, `src/agent/core/discovery.py` | `tests/test_api.py`, `tests/test_introspection.py` | une source PostgreSQL déclarée ; pas de connecteurs additionnels | 2026-12-12 |
+| Lecture SQL bornée et outils analytiques | implemented | `src/agent/core/guard.py`, `postgres.py`, `src/agent/packs/olist/tools.py` | `tests/test_guard.py`, `tests/test_tools.py`, `tests/test_integration.py` | SQL statique par outil ; linter lexical en défense complémentaire ; plafond/timeout configurés | 2026-12-12 |
+| Introspection de schéma autorisé | implemented | `src/agent/core/introspection.py`, route `/api/sources/{id}/schema` | `tests/test_introspection.py`, `tests/test_api.py` | métadonnées seulement ; tables de l’allowlist ; plafond et troncature ; aucune exploration des lignes | 2026-12-12 |
+| Sélection de capacités par modèle | implemented | `src/agent/core/capabilities.py`, `src/api/main.py` (`/api/ask`) | `tests/test_capabilities.py`, `tests/test_api.py` | catalogue fermé et arguments validés ; limité aux capacités enregistrées | 2026-12-12 |
+| Interprétation en langage naturel | implemented | `src/agent/packs/olist/workflows/interpret_question.py`, `src/agent/core/llm/` | `tests/test_interpret_question.py`, `tests/test_llm.py` | fournisseur compatible OpenAI configuré requis ; modèle retourne des paramètres, pas du SQL | 2026-12-12 |
+| SQL généré contrôlé (Text-to-SQL) | planned | Aucun exécuteur de SQL généré | `tests/test_guard.py` prouve le refus de requêtes dangereuses, pas une génération contrôlée | Les six conditions d’ADR-005 restent un verrou ; aucune génération libre ou exécution de SQL de modèle n’est activée | 2026-12-12 |
+| Comparaison des périodes de revenu (US1) | implemented | `src/agent/packs/olist/workflows/revenue_change.py`, `analysis/period_comparison.py` | `tests/test_period_comparison.py`, `tests/test_evaluation.py`, `tests/test_integration.py` | définition Olist du revenu seulement ; mois de couverture incomplets sont signalés/non comparables | 2026-12-12 |
+| Décomposition par catégorie et État (US2) | implemented | `src/agent/packs/olist/workflows/revenue_drivers.py`, `analysis/revenue_drivers.py` | `tests/test_revenue_drivers.py`, `tests/test_evaluation.py`, `tests/test_integration.py` | décrit où la variation apparaît, pas sa cause ; catégories inconnues conservées | 2026-12-12 |
+| Registre sémantique des mesures et dimensions | implemented | `src/agent/core/semantic.py`, `src/agent/packs/olist/measures.json`, `dimensions.json`, `sql.py` | `tests/test_semantic.py`, `tests/test_measure_sql.py`, `tests/test_dimensions.py`, `tests/test_api.py` | définitions Olist ; certaines mesures restent `defined`, `validated` ou `unavailable` et ne sont pas calculables | 2026-12-12 |
+| Catalogue de données et relations métier | partial | `src/agent/packs/olist/schema.py`, `source.py`, `src/agent/core/introspection.py` | `tests/test_introspection.py`, `tests/test_dimensions.py`, `tests/test_tools.py` | métadonnées déclaratives et introspection physique disponibles ; pas de graphe de relations/join-paths générique exécutable ni de calcul général de cardinalité | 2026-12-12 |
+| Mémoire et suivi conversationnel | implemented | `src/agent/core/conversation/`, `resolve_followup.py`, routes conversationnelles | `tests/test_conversation_store.py`, `tests/test_resolve_followup.py`, `tests/test_conversations_api.py`, `tests/test_summary.py` | mémoire isolée par principal ; résumé/réécriture bornés ; ne constitue pas une base documentaire | 2026-12-12 |
+| Base documentaire, RAG et citations de documents | planned | Aucun pipeline d’ingestion/retrieval livré | Aucun test de retrieval documentaire | pas d’ingestion, ACL documentaire, index ni propagation de citations réelles | 2026-12-12 |
+| Preuves, traces et réconciliation | partial | workflows Olist, `src/agent/core/telemetry/`, payloads de `src/api/main.py` | `tests/test_evaluation.py`, `tests/test_llm_tracing.py`, `tests/test_span.py` | preuves analytiques structurées et réconciliation US2 existent ; vérificateur indépendant général et audit complet prévus | 2026-12-12 |
+| Évaluation déterministe | implemented | `tests/fixtures/evaluation_reference.json`, `tests/test_evaluation.py` | le harnais lui-même : oracle SQL indépendant, refus, groundedness, réconciliation, tolérances/seuils | tests DB nécessitent PostgreSQL ; constantes détaillées valides pour Olist complet ; base CI réduite vérifie surtout invariants/oracle | 2026-12-12 |
+| Évaluation avec modèle réel | partial | `tests/test_llm_evaluation.py` | tests `llm` opt-in | 3 cas ; clé fournisseur et DSN requis ; latence/tokens mesurés ; coût seulement si tarifs fournis ; non exécuté en CI | 2026-12-12 |
+| Interface Next.js et visualisations | partial | `web/src/app/`, `web/src/components/`, `src/agent/core/visualizations.py` | `web/src/app/api/[...path]/route.test.ts`, `web/src/lib/chart.test.ts`, workflow CI lint/test/build | vues d’analyse, décomposition et monitoring existent ; couverture de l’assistant/états et types de graphiques reste limitée ; calculs côté serveur | 2026-12-12 |
+| Authentification API locale et isolation | implemented | `src/api/security.py`, `src/api/main.py`, `src/agent/core/conversation/store.py` | `tests/test_api_security.py`, `tests/test_conversations_api.py` | jeton statique/local, pas d’OIDC ni d’autorisation métier/documentaire complète | 2026-12-12 |
+| Enterprise readiness, multi-source et déploiement | planned | — | aucun test de déploiement/second domaine | rôle PostgreSQL dédié, OIDC, ACL documentaires, second pack, sauvegarde/TLS/audit opérationnel restent à construire | 2026-12-12 |
+
+## Frontières importantes
+
+- **PostgreSQL Query Agent** désigne ici l’introspection bornée, la découverte
+  des capacités enregistrées et leur sélection. Ce n’est pas un agent pouvant
+  composer et exécuter des requêtes ad hoc.
+- **Text-to-SQL contrôlé** désigne une capacité future distincte. Aucun SQL
+  produit par le modèle n’est actuellement exécuté. Le niveau 1 correspond aux
+  outils statiques ; le niveau 2 reste soumis aux six exigences ADR-005.
+- L’interface web est un prototype utilisable mais partiel. Le jalon « Interface
+  complète » n’est pas clos par la seule présence de pages Next.js.
+- Le framework déterministe est distinct des essais opt-in du vrai modèle et de
+  la revue humaine. Il ne mesure pas encore la qualité des insights par des
+  experts.
+
+## Incohérences relevées
+
+Le code et les tests ne permettent pas d’affirmer que le projet possède un
+catalogue générique des chemins de jointure, des cardinalités calculées, un
+RAG, une évaluation humaine, une authentification d’entreprise ou du SQL généré
+contrôlé. Ces éléments sont donc partiels ou planifiés. Les comptes de doublons
+et certains constats de qualité Olist cités ailleurs dépendent du jeu complet ;
+ils ne sont pas reproduits par la fixture réduite de CI.
+
+L’ancienne roadmap déclarait atteint le critère « une question sur une colonne
+non déclarée produit une réponse explicite ». Les tests prouvent l’introspection
+métadonnées bornée et le refus de capacités/arguments inconnus, mais aucun test
+de référence dédié à cette formulation précise n’a été trouvé. Ce critère reste
+à clarifier; le socle d’introspection ne vaut pas preuve d’un Text-to-SQL ou
+d’une réponse générale sur toute colonne non exposée.

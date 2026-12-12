@@ -2,8 +2,10 @@
 
 > **Statut : revue validée le 2026-12-12 par le porteur du projet.** Les
 > révisions d'ADR-003, 004, 005 et 013 sont ratifiées. L'écart ADR-008 est
-> corrigé : l'API a été alignée sur le contrat. Cette revue ne crée aucune
-> décision nouvelle ; elle constate l'état et liste ce qui reste à construire.
+> corrigé : l'API a été alignée sur le contrat. Cette revue ne crée ni
+> n'approuve aucune décision nouvelle ; elle constate l'état et liste ce qui
+> reste à construire. Les statuts canoniques sont dans
+> [`implementation-status.md`](implementation-status.md).
 
 ## 1. Méthode
 
@@ -29,11 +31,11 @@ autres documents. Une décision est jugée :
 | 007 | Erreurs et tentatives | solide | — |
 | 008 | Format des réponses | **écart corrigé** | API alignée sur le contrat |
 | 009 | Cœur générique et packs | solide | décision la plus structurante du dépôt |
-| 010 | Interface Next.js / FastAPI | solide | non implémentée, statut explicite |
+| 010 | Interface Next.js / FastAPI | solide | frontend partiel, routes API livrées |
 | 011 | Orchestration et observabilité maison | solide | — |
-| 012 | Rendu déclaratif | solide | non implémenté ; champs vides dans l'API |
+| 012 | Rendu déclaratif | solide | spécifications graphiques simples livrées; couverture partielle |
 | 013 | Conversation augmentée | **révision ratifiée** | mémoire, données, documents séparés |
-| 014 | Monitoring maison | solide | `parent_id` non propagé (documenté) |
+| 014 | Monitoring maison | solide | `parent_id` non propagé (limite connue) |
 
 ## 3. Révisions ratifiées
 
@@ -97,11 +99,12 @@ Changements appliqués à `POST /api/ask` :
 | `result` | `{base, current, change}` | `{valeur_principale, unite, valeurs_annexes}` ; les anciennes valeurs sont dans `valeurs_annexes` |
 | `trace` | `{steps}` | `{tool, input, execution_time_ms, row_count, tools, steps}` |
 | `limitations_globales` | liste d'avertissements | objet : `hors_couverture`, `donnees_manquantes`, `hypotheses` |
-| `charts`, `visualization` | absents | présents et vides (`[]`, `null`) tant qu'ADR-012 n'est pas implémenté |
+| `charts`, `visualization` | absents | présents; une spécification de graphique est renvoyée quand le parcours en produit une |
 
-Ce qui reste **non implémenté** et ne doit pas être simulé : le rendu de
-visualisations (ADR-012). Le champ `visualization` vaut `null`, ce qui est un fait,
-pas une promesse.
+Le rendu déclaratif simple existe dans `core/visualizations.py` et les
+composants web. Il reste partiel : un champ `visualization` peut légitimement
+rester `null` lorsqu'un parcours ne fournit pas de graphique. Voir le statut
+canonique pour les limites et preuves.
 
 ## 6. Ce qui reste à décider
 
@@ -110,7 +113,7 @@ d'implémentation, à traiter au moment de l'incrément concerné :
 
 | Sujet | Décision attendue | Jalon |
 |---|---|---|
-| Format du semantic layer | YAML/JSON versionné, propriétaire, validation | incrément 3 |
+| Gouvernance du semantic layer | processus métier de validation et propriété durable | incrément 3 (registre JSON et validation technique livrés) |
 | Activation du SQL généré | les six conditions d'ADR-005 | J1 |
 | Index documentaire | lexical d'abord, embeddings après mesure | J2 |
 | Découpage en agents | seuils d'ADR-003 | J3 |

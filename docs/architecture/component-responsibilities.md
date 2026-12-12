@@ -9,13 +9,16 @@
 `livré` = existe et testé · `partiel` = existe incomplètement · `prévu` = conçu,
 non construit.
 
+Les preuves et limites par capacité sont canoniques dans
+[`implementation-status.md`](implementation-status.md).
+
 ## Experience Layer
 
 | Composant | Responsabilité | Ne doit pas | Dépend de | Contrat | Statut |
 |---|---|---|---|---|---|
 | API FastAPI | exposer découverte, analyse, conversation, monitoring | calculer un chiffre, écrire en base | orchestration, registre | HTTP/JSON | livré |
-| Application Next.js | afficher réponses, preuves, traces, états | recalculer, filtrer ou agréger côté client | API | HTTP/JSON | prévu |
-| Monitoring UI | rendre runs, spans, coûts, erreurs lisibles | modifier un run | API monitoring | HTTP/JSON | prévu |
+| Application Next.js | afficher les analyses, preuves, décompositions et monitoring livré | recalculer, filtrer ou agréger côté client | API | HTTP/JSON | partiel |
+| Monitoring UI | présenter les runs et données de monitoring disponibles | modifier un run | API monitoring | HTTP/JSON | partiel |
 
 ## Agent Orchestration Layer
 
@@ -33,7 +36,7 @@ non construit.
 | Composant | Responsabilité | Ne doit pas | Dépend de | Contrat | Statut |
 |---|---|---|---|---|---|
 | Registre de sources | déclarer sources, tables autorisées, mesures, vocabulaires | découvrir des objets non déclarés | packs | `DataSource`, `ToolSpec` | livré |
-| Introspection de schéma | lire tables, colonnes, types, clés d'une source autorisée | lire des lignes métier, scanner tout le serveur | registre, PostgreSQL | métadonnées | prévu |
+| Introspection de schéma | lire tables, colonnes, types, clés d'une source autorisée | lire des lignes métier, scanner tout le serveur | registre, PostgreSQL | métadonnées | livré, borné |
 | Linter SQL | refuser écritures, multi-instructions, tables hors allowlist | garantir seul l'absence d'écriture | allowlist de la source | accepter/refuser | livré (lexical) |
 | Exécution PostgreSQL | appliquer `READ ONLY`, timeout, plafond, trace | exposer la chaîne de connexion | DSN, linter | `ToolResult` | livré |
 | Outils Olist | calculer les indicateurs approuvés | accepter un filtre hors vocabulaire | source, schema | `ToolResult` | livré (4 outils) |
@@ -46,7 +49,7 @@ non construit.
 | Composant | Responsabilité | Ne doit pas | Dépend de | Contrat | Statut |
 |---|---|---|---|---|---|
 | Catalogue de données | décrire les objets physiques et leurs relations | définir une règle métier | introspection, packs | entités, colonnes, clés | partiel — introspection livrée |
-| Semantic layer | définir indicateurs, dimensions, grains, filtres, statuts | stocker des documents | propriétaire métier | définition versionnée | partiel — registre livré |
+| Semantic layer | définir indicateurs, dimensions, grains, filtres, statuts | stocker des documents | propriétaire métier | définition versionnée | livré pour les définitions présentes; certaines mesures ne sont pas calculables |
 | Base documentaire | ingérer, indexer, citer, versionner | fournir un chiffre, exécuter une instruction | stockage, permissions | passages cités | prévu |
 | Glossaire | aligner les termes métier et synonymes | remplacer une définition exécutable | semantic layer | entrées | prévu |
 
@@ -57,8 +60,9 @@ non construit.
 | Tests | verrouiller contrats, sécurité, domaine | dépendre du réseau ou d'une clé | code | pytest | livré |
 | CI | exécuter unitaires et intégration | déployer sans cible | GitHub Actions | workflow | livré |
 | Réconciliation | vérifier sommes, couverture, contributions | masquer un écart | résultats, définitions | écart | partiel |
-| Évaluation | mesurer justesse, groundedness, latence, coût | noter une réponse sans vérité terrain | jeu de référence | scores | **livré** — harnais automatisé, oracle SQL, seuils CI |
-| Jeu de référence | fournir questions et résultats attendus | contenir des données réelles non maîtrisées | données de test | corpus | **livré** — 7 cas KPI/US2 + 2 cas comportement, tolérance 0.01 BRL |
+| Évaluation déterministe | comparer chiffres, réconciliation, preuves et refus à l'oracle | appeler un modèle ou noter des insights | jeu de référence | tests DB | livré; seuils dans `evaluation_framework.md` |
+| Évaluation modèle/humaine | mesurer réponses réelles, qualité d'insight et coût | prétendre que les tests DB mesurent ces dimensions | fournisseur / évaluateurs | rapport et grille | partiel (LLM opt-in); humaine prévue |
+| Jeu de référence | fournir questions et résultats attendus | décrire les valeurs Olist complet comme fixture CI | données de test | corpus | livré — 7 cas analytiques + 2 comportement; seuil 0.01 BRL |
 
 ## Security & Governance
 

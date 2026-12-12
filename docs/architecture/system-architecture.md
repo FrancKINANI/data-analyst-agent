@@ -6,6 +6,9 @@
 > (`architecture-roadmap.md`). Les statuts `livré`, `partiel`, `prévu` décrivent
 > l'état réel, pas une intention.
 
+> **Référence de statut :** les statuts détaillés, preuves de tests, limites et
+> date de vérification sont tenus dans [`implementation-status.md`](implementation-status.md).
+
 ## 1. Objectif
 
 Un **Enterprise Data Intelligence System** : répondre à des questions
@@ -72,10 +75,12 @@ confiance dans `trust-boundaries.md`.
 | Composant | Responsabilité | Statut |
 |---|---|---|
 | API FastAPI (`src/api/`) | exposer découverte, analyse, conversation, monitoring | **livré** |
-| Application Next.js | tableau de bord, assistant, écrans de monitoring | **prévu** |
+| Application Next.js | vues d'analyse, décomposition, monitoring | **partiel** — application livrée, couverture de l'assistant et états incomplète |
 | Rapports / exports | restituer une analyse hors session | **prévu** |
 
-> **Note** : l'espace d'analyse conversationnelle (questions/réponses avec preuves, graphiques, limites) est **livré** via l'API FastAPI (`POST /api/ask`, `GET /api/runs`, etc.). L'application Next.js qui l'affiche est **prévue**.
+> **Note** : l'API expose l'analyse conversationnelle (`POST /api/ask`) et les
+> routes de monitoring. Le frontend Next.js existe et affiche des vues
+> d'analyse, décomposition et monitoring; l'interface complète reste partielle.
 
 Règle : l'expérience ne calcule **aucun** chiffre. Elle affiche `result`,
 `evidence`, `trace`, `limitations` tels que fournis.
@@ -96,7 +101,7 @@ Règle : l'expérience ne calcule **aucun** chiffre. Elle affiche `result`,
 | Composant | Responsabilité | Statut |
 |---|---|---|
 | Registre de sources (`core/registry.py`) | déclarer sources, tables autorisées, mesures, vocabulaires | **livré** |
-| Introspection de schéma | lire tables, colonnes, types, clés d'une source autorisée | **prévu** |
+| Introspection de schéma | lire tables, colonnes, types, clés d'une source autorisée | **livré** — métadonnées bornées, sans lignes métier |
 | Linter SQL (`core/guard.py`) | refuser écritures, multi-instructions, tables hors périmètre | **livré** (lexical) |
 | Exécution (`core/postgres.py`) | transaction `READ ONLY`, timeout, plafond, trace | **livré** |
 | Outils analytiques (`packs/olist/tools.py`) | indicateurs et agrégats approuvés | **livré** (4 outils) |
@@ -111,7 +116,7 @@ Trois sous-systèmes, à ne pas fusionner (voir §6) :
 | Composant | Responsabilité | Statut |
 |---|---|---|
 | Catalogue de données | décrire les objets physiques : tables, colonnes, relations, grain | **partiel** — déclaratif + introspection bornée livrée |
-| Semantic layer | définitions exécutables : indicateurs, dimensions, filtres, règles | **partiel** — registre livré (`measures.json`), dimensions non versionnées |
+| Semantic layer | définitions exécutables : indicateurs, dimensions, filtres, règles | **livré pour les définitions présentes** — mesures et dimensions versionnées |
 | Base documentaire | ingérer, indexer, citer et versionner les documents | **prévu** |
 
 ### 4.5 Verification & Evaluation Layer
@@ -121,8 +126,8 @@ Trois sous-systèmes, à ne pas fusionner (voir §6) :
 | Tests unitaires et d'intégration | verrouiller les contrats et la sécurité | **livré** |
 | CI | exécuter tests et intégration à chaque push | **livré** |
 | Réconciliation interne | vérifier la cohérence d'un résultat (somme, couverture) | **partiel** — US1 |
-| Framework d'évaluation | mesurer justesse, groundedness, latence, coût | **livré** — harnais automatisé, oracle SQL, seuils CI |
-| Jeu de référence | questions et réponses attendues, régression | **livré** — 7 cas KPI/US2 + 2 cas comportement, tolérance 0.01 BRL |
+| Framework d'évaluation | mesurer justesse, groundedness, latence, coût | **partiel** — tests déterministes; coût modèle opt-in, revue humaine prévue |
+| Jeu de référence | questions et réponses attendues, régression | **livré** — 7 cas analytiques + 2 comportement; tolérance 0.01 BRL |
 
 ### 4.6 Security & Governance
 

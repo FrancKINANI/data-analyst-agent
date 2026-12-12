@@ -49,6 +49,11 @@ pour se réconcilier avec le total. La comparaison de périodes valide les dates
 les filtres et la couverture disponible ; elle signale les limites plutôt que
 de présenter une réponse partielle comme complète.
 
+L’application web et les visualisations déclaratives existent sous forme
+partielle : leurs parcours et types de graphiques ne couvrent pas encore toute
+la cible. Les statuts, preuves de tests, limites et date de vérification sont
+centralisés dans [la référence d’implémentation](docs/architecture/implementation-status.md).
+
 ### Ce qui n’est pas encore livré
 
 - **SQL libre généré par un modèle** : non activé. Les analyses passent par des
@@ -244,6 +249,14 @@ sur PostgreSQL, puis le lint, les tests et le build de l’interface.
 
 - [Architecture système](docs/architecture/system-architecture.md) — couches,
   responsabilités et statut réel des composants.
+- [Statut d’implémentation](docs/architecture/implementation-status.md) —
+  référence canonique, code, tests, limites et date de vérification.
+- [Data Context & Relationships](docs/architecture/data-context-and-relationships.md) —
+  schéma, relations, grains, cardinalités, provenance et responsabilités du catalogue.
+- [Roadmap d’architecture](docs/architecture/architecture-roadmap.md) —
+  critères initiaux, livraisons et extensions restantes par incrément.
+- [Framework d’évaluation](docs/evaluation_framework.md) — évaluation déterministe,
+  essais avec modèle réel et évaluation humaine.
 - [Catalogue de capacités](docs/capabilities.md) — opérations que le modèle peut
   sélectionner et règles d’ajout.
 - [Définitions KPI](docs/KPI_definitions.md) et

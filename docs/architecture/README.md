@@ -16,8 +16,10 @@
 | 5 | `trust-boundaries.md` | Qu'est-ce qui est fiable, qu'est-ce qui ne l'est pas ? |
 | 6 | `architecture-roadmap.md` | Dans quel ordre construire, avec quels critères de sortie ? |
 | 7 | `adr-review.md` | Quelles décisions tiennent, lesquelles sont révisées ? |
-| 8 | `mgh-note.md` | MGH change-t-elle ADR-005 ou l'orchestration actuelle ? (note non normative) |
-| 9 | `../capabilities.md` | Quelles capacités le modèle peut-il choisir, et comment en ajouter une ? |
+| 8 | `implementation-status.md` | Quel est le statut réel, avec code, tests, limites et date de vérification ? |
+| 9 | `data-context-and-relationships.md` | Comment décrire le schéma, les grains, les jointures, le fan-out et la provenance ? |
+| 10 | `mgh-note.md` | MGH change-t-elle ADR-005 ou l'orchestration actuelle ? (note non normative) |
+| 11 | `../capabilities.md` | Quelles capacités le modèle peut-il choisir, et comment en ajouter une ? |
 
 ## Légende des statuts
 
@@ -33,3 +35,5 @@
 Un document d'architecture décrit des responsabilités et des frontières. Il ne
 choisit pas une technologie à la place d'un ADR, et il ne transforme pas une
 proposition en décision. Les points ouverts sont listés dans `adr-review.md`.
+Les statuts publiés ailleurs doivent rester cohérents avec
+`implementation-status.md`.
