@@ -17,6 +17,7 @@
 | 6 | `architecture-roadmap.md` | Dans quel ordre construire, avec quels critères de sortie ? |
 | 7 | `adr-review.md` | Quelles décisions tiennent, lesquelles sont révisées ? |
 | 8 | `mgh-note.md` | MGH change-t-elle ADR-005 ou l'orchestration actuelle ? (note non normative) |
+| 9 | `../capabilities.md` | Quelles capacités le modèle peut-il choisir, et comment en ajouter une ? |
 
 ## Légende des statuts
 

@@ -123,6 +123,11 @@ rendue visible.
 | `POST /api/conversations/{thread_id}/summary` | génère le résumé de session (action explicite, coût d'un appel modèle) |
 | `POST /api/dashboards` | créer / enregistrer une page de tableau de bord |
 
+Le catalogue exposé par `GET /api/capabilities` — noms, types, arguments
+acceptés, refus et procédure d'ajout — est documenté dans
+[`docs/capabilities.md`](capabilities.md). Le sélecteur de l'écran ne code aucune
+liste en dur : il lit `selectable`.
+
 La réponse de `POST /api/ask` réutilise le format d'ADR-008 :
 `response`, `evidence`, `result`, `trace`, `limitations_globales`, auxquels
 s'ajoutent `charts` et `visualization` (premier graphique, ou `null`).
