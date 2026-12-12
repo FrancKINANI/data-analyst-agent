@@ -1,139 +1,264 @@
 # Enterprise Data Intelligence Agent
 
-**Statut** : v0.1 — état vérifié le 2026-12-12  
-**Architecture** : `docs/architecture/system-architecture.md` (validée)
+Un agent d’analyse de données qui transforme des questions métier en résultats
+**calculés sur une source autorisée, définis par un référentiel sémantique et
+accompagnés de preuves vérifiables**.
 
----
+Le projet est actuellement un prototype fonctionnel centré sur les données
+e-commerce brésiliennes **Olist**. Il comprend une API FastAPI, une interface
+Next.js, un pipeline PostgreSQL et un catalogue fermé de capacités analytiques.
+L’objectif n’est pas de laisser un modèle inventer des requêtes ou des
+indicateurs : l’agent sélectionne des parcours explicites, et le serveur exécute
+les calculs.
 
-## Ce qui est livré (implémenté et testé)
+## Pourquoi ce projet ?
 
-| Domaine | Composants | Preuve |
-|---|---|---|
-| **Pipeline Olist** | Ingestion CSV → PostgreSQL (schémas `staging` + `olist`), profilage | `src/pipeline/`, `docs/data_quality_report.md` |
-| **Cœur d'agent** | Orchestration modulaire (`Runner`, `Step`), mémoire conversationnelle, télémétrie (spans JSONL + SQLite) | `src/agent/core/orchestration/`, `src/agent/core/telemetry/` |
-| **Sécurité SQL** | Linter lexical (`guard.py`), transaction `READ ONLY`, `statement_timeout`, plafond lignes | `src/agent/core/guard.py`, `src/agent/core/postgres.py` |
-| **Semantic Layer** | Registre versionné mesures (`measures.json`), dimensions (`dimensions.json`), validation, prompt dérivé | `src/agent/core/semantic.py`, `packs/olist/` |
-| **API FastAPI** | Découverte (`/api/sources`, `/api/metrics`), Analyse (`/api/ask`, `/api/revenue/compare`, `/api/revenue/drivers`), Conversation, Monitoring (`/api/runs`, `/api/spans`, `/api/stats`) | `src/api/main.py` |
-| **US1 — Comparaison revenus** | Deux périodes, réconciliation 0,01 BRL, preuve complète (tables, colonnes, filtres, SQL, limites) | `packs/olist/workflows/revenue_change.py` |
-| **US2 — Décomposition (drivers)** | Par catégorie / État, mois complets, seau inconnu conservé, réconciliation au centime | `packs/olist/workflows/revenue_drivers.py` |
-| **Évaluation** | Harnais automatisé, oracle SQL indépendant, tolérance 0,01 BRL, seuils latence/requêtes en CI | `tests/test_evaluation.py`, `tests/fixtures/evaluation_reference.json` |
-| **Tests & CI** | 292 tests unitaires (py3.12/3.13), 33 tests d'intégration (skippés sans DSN), 2 xfail (limites linter) | `.github/workflows/ci.yml` |
+Une réponse analytique n’est utile que si l’on peut comprendre d’où elle vient.
+L’agent vise donc à fournir plus qu’un chiffre :
 
-> **Tests** : `PYTHONPATH=src pytest -m "not db"` → 292 passed, 33 skipped, 2 xfailed
+- **Une définition métier explicite** : mesure, formule, grain, unité et filtres
+  proviennent du registre sémantique versionné.
+- **Un calcul borné** : les capacités disponibles et leurs arguments sont
+  déclarés ; le modèle ne peut pas ajouter une table ou une opération.
+- **Des preuves** : les réponses analytiques exposent notamment la source, les
+  filtres, le SQL exécuté, les limites et les résultats de réconciliation.
+- **Une sécurité en profondeur** : accès aux tables autorisées, requêtes en
+  lecture seule, durée et nombre de lignes plafonnés.
+- **Une mémoire de conversation isolée** : l’API conserve les échanges sans les
+  confondre avec des définitions métier ou des documents de référence.
 
----
+Par exemple, le **montant produit** est défini comme la somme de
+`order_items.price`, attribuée au mois de `orders.purchase_ts`, hors commandes
+`canceled` et `unavailable`. Le fret est une mesure distincte : il n’est pas
+ajouté silencieusement au revenu.
 
-## Ce qui est partiel
+## Ce qui fonctionne aujourd’hui
 
-| Composant | État | Reste à faire |
-|---|---|---|
-| **Introspection de schéma** | Déclarative + bornée livrée | Cache + estimation coût avant lecture |
-| **Catalogue de données** | Introspection livrée | Relations, grain, provenance (→ Data Context & Relationships) |
-| **Base documentaire / RAG** | Prévu | Ingestion, index, citations, permissions |
-| **Visualisations déclaratives (ADR-012)** | Spécifications côté serveur livrées | Rendu côté client (Next.js) |
-| **Rôle PostgreSQL dédié** | Script prêt | Appliquer en déploiement |
+| Domaine | Fonctionnalités disponibles |
+|---|---|
+| **Données** | Ingestion des CSV Olist dans PostgreSQL, schémas `staging` et `olist`, profilage et jeu minimal de test reproductible. |
+| **Analyses** | Comparaison de revenus entre deux périodes, décomposition par catégorie ou État du client, décompte des commandes et découverte bornée du schéma. |
+| **Agent** | Interprétation de questions, sélection dans un catalogue de capacités fermé, orchestration par étapes et suivi conversationnel. |
+| **Référentiel métier** | Mesures et dimensions Olist versionnées ; définitions, filtres, unités et grains consultables par l’API. |
+| **API** | Endpoints de découverte, d’analyse, de conversation et de monitoring avec documentation OpenAPI. |
+| **Interface web** | Espace d’analyse, vue de décomposition et écran de monitoring. L’interface restitue les preuves de l’API et ne calcule pas les indicateurs. |
+| **Qualité** | Tests unitaires et d’intégration PostgreSQL, harnais d’évaluation avec oracle SQL et CI pour Python et le frontend. |
 
----
+Les résultats de décomposition conservent les segments inconnus et sont conçus
+pour se réconcilier avec le total. La comparaison de périodes valide les dates,
+les filtres et la couverture disponible ; elle signale les limites plutôt que
+de présenter une réponse partielle comme complète.
 
-## Ce qui est prévu (non commencé)
+### Ce qui n’est pas encore livré
 
-- Application Next.js (interface utilisateur)
-- Enterprise Knowledge (ingestion documentaire, RAG cité)
-- Authentification OIDC / fédération d'identité
-- Permissions documentaires (ACL)
-- Multi-sources (autres bases, fichiers, APIs)
-- Déploiement reproductible (containers, TLS, sauvegardes)
+- **SQL libre généré par un modèle** : non activé. Les analyses passent par des
+  capacités déclarées et des outils écrits et validés dans le projet.
+- **Autres sources de données** : le pack Olist est le seul connecteur
+  opérationnel.
+- **Base documentaire et RAG** : ingestion, récupération avec citations et
+  permissions documentaires restent à construire.
+- **Identité d’entreprise** : l’authentification OIDC, les permissions granulaires
+  et un déploiement de production complet ne sont pas fournis.
+- **Visualisations** : l’API peut fournir des spécifications déclaratives ; les
+  types de graphiques pris en charge par l’interface restent limités.
 
----
-
-## Deux niveaux d'interrogation — distinction architecturale
-
-| Niveau | Description | État |
-|---|---|---|
-| **Niveau 1 — Capabilities-based analytics** | Le modèle choisit parmi des capacités prédéfinies, validées, bornées (`revenue_comparison`, `revenue_drivers`, `order_count`, `describe_schema`, etc.) | **Actif** |
-| **Niveau 2 — Controlled Text-to-SQL** | Le modèle propose du SQL, validé AST, autorisé par source, exécuté avec rôle dédié lecture seule, bornes exécution/coût | **Non activé** — 6 conditions ADR-005 |
-
-> Le niveau 2 n'est **pas activé**. Son activation nécessite : validation AST, rôle PG dédié, bornes exécution/coût, tests adverses, évaluation justesse SQL, approbation documentée.
-
----
-
-## Lancer l'API
-
-```bash
-# PostgreSQL démarré en Docker (container olist-postgres)
-# Base de données olist créée et peuplée (via alembic + seed)
-
-cd enterprise-data-agent
-source .venv/bin/activate
-pip install -r src/pipeline/requirements.txt -r src/api/requirements.txt
-
-# Migrations (alembic)
-DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/olist \
-PYTHONPATH=src python -m alembic -c alembic.ini upgrade head
-
-# Données de test (jeu minimal reproductible)
-psql -h localhost -U postgres -d olist -v ON_ERROR_STOP=1 -f tests/fixtures/seed_olist.sql
-
-# Lancer l'API
-PYTHONPATH=src DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/olist \
-.venv/bin/uvicorn api.main:app --reload --port 8000
-
-# Documentation interactive : http://127.0.0.1:8000/api/docs
-```
-
----
-
-## Tests et CI
-
-```bash
-# Unitaires (sans base, sans clé modèle)
-PYTHONPATH=src pytest -m "not db"
-
-# Intégration (nécessite OLIST_TEST_DSN)
-PYTHONPATH=src pytest -m db
-```
-
-**Résultats vérifiés** : 292 passed, 33 skipped (OLIST_TEST_DSN non défini), 2 xfailed (limites linter connues : alias CTE réutilisé, `EXTRACT(x FROM y)` lu comme table).
-
-**Seuils CI bloquants** : tolérance 0,01 BRL, latence ≤ 5 s, ≤ 6 requêtes SQL par réponse.
-
----
+Ce dépôt est un prototype de développement, pas une distribution prête à exposer
+sur Internet. Voir [docs/security.md](docs/security.md) avant toute exposition
+hors de la boucle locale.
 
 ## Architecture
 
-Documents de référence (validés 2026-12-12) :
+```text
+Navigateur
+   │
+   ▼
+Interface Next.js ── proxy serveur ──► API FastAPI
+                                         │
+                            orchestration + capacités
+                               │                 │
+                               ▼                 ▼
+                    Registre sémantique     PostgreSQL
+                    mesures/dimensions      Olist, lecture seule
+                               │
+                               ▼
+                    preuves, résultat, limites
+```
 
-- `docs/architecture/system-architecture.md` — vue d'ensemble, couches, statuts, Niveau 1/2, Data Context & Relationships
-- `docs/architecture/component-responsibilities.md` — responsabilités explicites par composant
-- `docs/architecture/architecture-roadmap.md` — 8 incréments, jalons de décision
-- `docs/security.md` — modèle de sécurité 4 barrières, hygiène secrets, identité ADR-015
-- `docs/knowledge/semantic-layer.md` — format JSON versionné, statuts, cohérence
+- `src/agent/core/` contient le cœur générique : orchestration, registre des
+  sources, interprétation, couche sémantique, outils SQL, mémoire et télémétrie.
+- `src/agent/packs/olist/` contient les définitions et analyses propres au
+  domaine Olist.
+- `src/api/` expose les parcours via FastAPI.
+- `src/pipeline/` charge et transforme les données.
+- `web/` contient l’application Next.js.
+- `tests/` contient les tests Python et les fixtures d’intégration.
+- `docs/` et `specs/` documentent les décisions, définitions et évolutions.
 
----
+Pour le détail, consulter [l’architecture système](docs/architecture/system-architecture.md),
+[les capacités disponibles](docs/capabilities.md) et
+[les définitions KPI](docs/KPI_definitions.md).
 
-## Spécifications
+## Démarrage local
 
-- Constitution : `.specify/memory/constitution.md`
-- Besoins fonctionnels : `specs/001-enterprise-data-agent/spec.md`
-- Plan : `specs/001-enterprise-data-agent/plan.md`
-- Tâches : `specs/001-enterprise-data-agent/tasks.md`
-- Catalogue KPIs : `docs/KPI_definitions.md`
-- Framework d'évaluation : `docs/evaluation_framework.md`
+### Prérequis
 
----
+- Python **3.12 ou 3.13**
+- PostgreSQL (la CI utilise PostgreSQL 16)
+- Node.js **22** et npm pour l’interface
 
-## Principes de conception
+### 1. Installer les dépendances Python
 
-1. **Lecture seule** : PostgreSQL en transaction `READ ONLY`, privilèges minimaux
-2. **Définitions explicites** : mesures, périodes, filtres, grain dans chaque réponse
-3. **Agrégation avant jointure** : tables de faits agrégées avant jointures 1:N
-4. **Honnêteté** : hypothèses et anomalies visibles ; pas de causalité sans preuve
-5. **Séparation des connaissances** : KPIs catalogués, pas dans les prompts
-6. **Preuve tracée** : tables, colonnes, grain, définition, filtres, SQL, limites
-7. **Investigation conversationnelle** : contexte conservé sans confusion d'analyses
+Depuis la racine du dépôt :
 
----
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install \
+  -r src/pipeline/requirements.txt \
+  -r src/api/requirements.txt \
+  -r requirements-dev.txt
+```
 
-## Contact et contribution
+### 2. Préparer PostgreSQL et les données
 
-Ce dépôt contient un système fonctionnel : pipeline Olist, cœur d'agent, API FastAPI, semantic layer, analyses US1/US2, évaluation, tests et CI. La vision complète et l'ordre de construction sont dans `docs/architecture/`. Toute contribution doit distinguer **livré** / **partiel** / **prévu** avec une preuve (code, test, décision documentée).
+Choisissez **une** des deux options ci-dessous.
+
+#### Option A — jeu minimal reproductible
+
+Cette option convient pour démarrer rapidement et exécuter les tests
+d’intégration. Elle crée quelques commandes de démonstration ; ce n’est pas le
+jeu de données Olist complet.
+
+```bash
+createdb olist
+
+DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/olist \
+PYTHONPATH=src python -m alembic -c alembic.ini upgrade head
+
+psql -h 127.0.0.1 -U postgres -d olist \
+  -v ON_ERROR_STOP=1 -f tests/fixtures/seed_olist.sql
+```
+
+Adaptez l’utilisateur, le mot de passe et l’adresse à votre installation
+PostgreSQL.
+
+#### Option B — jeu de données Olist complet
+
+Placez les neuf CSV attendus dans `data/raw/olist/`, puis lancez le pipeline.
+Les fichiers de données ne sont pas versionnés avec le code.
+
+```bash
+createdb olist
+
+DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/olist \
+python src/pipeline/ingest_olist.py
+```
+
+Le script crée les schémas de staging et de destination, charge les CSV, puis
+applique les transformations. Les noms de fichiers et le format attendu sont
+décrits dans [ingest_olist.py](src/pipeline/ingest_olist.py).
+
+### 3. Démarrer l’API
+
+```bash
+DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/olist \
+PYTHONPATH=src \
+.venv/bin/uvicorn api.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+Documentation interactive : <http://127.0.0.1:8000/api/docs>
+
+Vérifier que l’API répond :
+
+```bash
+curl http://127.0.0.1:8000/api/health
+curl http://127.0.0.1:8000/api/capabilities
+```
+
+Parcours analytiques disponibles notamment via `POST /api/revenue/compare` et
+`POST /api/revenue/drivers`. La route `POST /api/ask` interprète une question en
+langage naturel et nécessite un fournisseur de modèle configuré.
+
+Pour activer l’interprétation en langage naturel, configurez une clé compatible
+avec l’API OpenAI dans l’environnement du processus FastAPI :
+
+```bash
+export LLM_API_KEY="votre-clé"
+# Facultatif : surcharge du fournisseur ou du modèle
+export LLM_BASE_URL="https://integrate.api.nvidia.com/v1"
+export LLM_MODEL="nvidia/nemotron-3-ultra-550b-a55b"
+```
+
+`NVIDIA_NIM_API_KEY` est également accepté à la place de `LLM_API_KEY`. Sans
+clé, les routes analytiques explicites restent utilisables, mais la route
+conversationnelle ne peut pas appeler le modèle.
+
+### 4. Démarrer l’interface web (facultatif)
+
+Dans un second terminal, à la racine du dépôt :
+
+```bash
+cd web
+cp .env.example .env.local
+npm ci
+npm run dev
+```
+
+Ouvrir <http://localhost:3000>. Le proxy Next.js utilise `API_URL` et
+`API_ACCESS_TOKEN` côté serveur ; ne placez jamais ces valeurs dans une variable
+`NEXT_PUBLIC_*`.
+
+### Accès et sécurité en développement
+
+Sans `API_ACCESS_TOKEN`, l’API n’accepte que les requêtes locales. Si un jeton
+est configuré, le même secret doit être disponible pour l’API et le proxy
+Next.js. Gardez les services liés à la boucle locale pour le développement et
+ne publiez pas l’API derrière un proxy sans configurer et vérifier
+l’authentification. Les routes de monitoring nécessitent le rôle `admin`.
+
+La lecture seule, le linter SQL, les délais et les plafonds de lignes constituent
+des barrières complémentaires ; ils ne rendent pas sûr l’usage de SQL arbitraire
+généré par un modèle. Celui-ci n’est donc pas activé.
+
+## Essais et vérifications
+
+```bash
+# Tests Python hors base de données et hors fournisseur LLM
+PYTHONPATH=src python -m pytest -m "not db"
+
+# Tests d’intégration, après préparation de PostgreSQL avec le jeu minimal
+OLIST_TEST_DSN=postgresql://postgres:postgres@127.0.0.1:5432/olist \
+PYTHONPATH=src python -m pytest -m db
+
+# Vérifications du frontend
+cd web
+npm test
+npm run lint
+npm run build
+```
+
+La CI exécute les tests Python sur Python 3.12 et 3.13, les tests d’intégration
+sur PostgreSQL, puis le lint, les tests et le build de l’interface.
+
+## Documentation
+
+- [Architecture système](docs/architecture/system-architecture.md) — couches,
+  responsabilités et statut réel des composants.
+- [Catalogue de capacités](docs/capabilities.md) — opérations que le modèle peut
+  sélectionner et règles d’ajout.
+- [Définitions KPI](docs/KPI_definitions.md) et
+  [semantic layer](docs/knowledge/semantic-layer.md) — mesures, dimensions,
+  formules et cycle de validation.
+- [Sécurité](docs/security.md) — limites, secrets, identité et contrôles SQL.
+- [Guide de l’interface](web/README.md) — pages, proxy API et commandes frontend.
+- [Spécification](specs/001-enterprise-data-agent/spec.md) et
+  [plan](specs/001-enterprise-data-agent/plan.md) — exigences et évolution
+  planifiée.
+
+## Contribuer
+
+Avant de modifier une analyse, vérifiez la définition correspondante dans le
+registre sémantique et ses tests. Toute nouvelle capacité doit valider ses
+entrées, rester dans le périmètre de sa source et exposer ses preuves et limites.
+Lorsqu’une fonctionnalité n’est pas implémentée, documentez-la comme prévue
+plutôt que de la présenter comme acquise.
