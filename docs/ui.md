@@ -8,7 +8,7 @@
 | Couche | Technologie | Rôle |
 |---|---|---|
 | Frontend | **Next.js + React + TypeScript** | Interface utilisateur |
-| Design system | **Tailwind CSS + shadcn/ui** | Composants et thème (dark par défaut) |
+| Design system | **Tailwind CSS**, primitives locales au style shadcn/ui | Composants et thème (dark par défaut) |
 | Backend | **FastAPI** | API HTTP, expose l'agent et ses outils |
 | Données | **PostgreSQL** | Entrepôt analytique (premier temps : Olist) |
 
@@ -229,7 +229,8 @@ Deux zones restent aveugles dans l'interface, et elle ne doit pas les combler :
 
 ## Ce qui reste à décider
 
-- Bibliothèque de graphiques (Recharts vs ECharts vs visx) — à trancher au
-  moment du frontend, pas avant.
+- Bibliothèque de graphiques : le seul type livré (`bar`) est rendu par des
+  composants locaux, sans dépendance. Une bibliothèque ne se justifiera qu'en
+  ajoutant courbes, nuages de points ou histogrammes au catalogue ADR-012.
 - Pagination et export (CSV, PNG) des cartes.
 - Authentification et partage : hors périmètre du MVP local.

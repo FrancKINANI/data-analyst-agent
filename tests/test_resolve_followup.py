@@ -14,6 +14,7 @@ from agent.core.orchestration.state import RunState
 from agent.core.orchestration.step import Outcome
 from agent.packs.olist.workflows.interpret_question import QuestionInterpreterStep
 from agent.packs.olist.workflows.resolve_followup import (
+    SYSTEM_PROMPT,
     FollowupResolutionStep,
     build_prompt,
 )
@@ -139,3 +140,19 @@ def test_interpreter_falls_back_to_the_original_question(make_llm) -> None:
     QuestionInterpreterStep(llm=llm).run(RunState(question="compare le revenu T1 et T2 2017"))
 
     assert llm.calls[0][1] == "compare le revenu T1 et T2 2017"
+
+
+def test_prompt_preserves_a_previous_decomposition_axis() -> None:
+    history = [
+        {
+            **HISTORY[0],
+            "result": {
+                "change": {"relative_percent": 276.93},
+                "dimension": "category",
+            },
+        }
+    ]
+    prompt = build_prompt(state("et par État ?", history=history))
+
+    assert "décomposition par category" in prompt
+    assert "nouvel axe" in SYSTEM_PROMPT

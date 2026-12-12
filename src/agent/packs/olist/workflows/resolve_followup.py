@@ -36,6 +36,12 @@ Réponds UNIQUEMENT avec un objet JSON :
 Règles :
 - Conserve l'indicateur (revenu, commandes, etc.) et les périodes du tour
   précédent quand la nouvelle question n'en donne pas.
+- Conserve aussi le **type d'analyse** : si le tour précédent portait sur une
+  décomposition par catégorie ou par État, la question réécrite doit rester une
+  demande de décomposition, pas redevenir une simple comparaison.
+- Si la nouvelle question nomme un autre axe (« et par État ? »), réécris une
+  question de décomposition complète avec ce **nouvel axe** et les périodes du
+  tour précédent.
 - Si la nouvelle question est déjà autoportante, recopie-la telle quelle.
 - Si le contexte ne permet pas de la rendre autoportante, mets
   `standalone_question` à null : une clarification sera demandée.
@@ -88,6 +94,9 @@ def build_prompt(state: RunState, summary: str | None = None) -> str:
             change = result.get("change")
             if isinstance(change, Mapping) and change.get("relative_percent") is not None:
                 lines.append(f"  Variation : {change['relative_percent']} %")
+            dimension = result.get("dimension")
+            if isinstance(dimension, str) and dimension.strip():
+                lines.append(f"  Analyse : décomposition par {dimension.strip()}")
     lines.append("")
     lines.append(f"Nouvelle question : {state.question}")
     lines.append("")

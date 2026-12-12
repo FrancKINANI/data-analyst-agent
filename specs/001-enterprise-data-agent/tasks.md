@@ -37,8 +37,8 @@
 - [x] T012 [US1] Exposer le parcours US1 par une API FastAPI dans src/api/main.py : `/api/health`, `/api/sources`, `/api/sources/{id}`, `/api/capabilities`, `/api/metrics`, `/api/revenue/compare`, `/api/ask` ; sans clé de modèle, `/api/ask` répond **503** (et non plus 501)
 - [x] T008b [US1] Résoudre les questions de suivi à partir de l'historique (réécriture autoportante) dans src/agent/packs/olist/workflows/resolve_followup.py, selon ADR-013 — livré avec T024–T026
 - [x] T008c [US1] Créer la mémoire de conversation (tours structurés, résumé de session, thread_id) dans src/agent/core/conversation/ — génération du résumé de session non branchée
-- [ ] T012c [US1] Construire l'écran Monitoring du frontend (liste des runs, chronologie, SQL, indicateurs) selon docs/ui.md et ADR-014
-- [ ] T012b [US1] Construire le frontend Next.js + React + TypeScript (Tailwind + shadcn/ui) consommant cette API, selon docs/ui.md
+- [x] T012c [US1] Construire l'écran Monitoring du frontend (liste des runs, chronologie, SQL, indicateurs) selon docs/ui.md et ADR-014 — `web/src/app/monitoring`
+- [x] T012b [US1] Construire le frontend Next.js + React + TypeScript (Tailwind) consommant cette API, selon docs/ui.md — `web/`, écrans `/` et `/drivers`
 
 ## Phase 4 : US2 — Décomposer les facteurs (P2)
 
@@ -49,7 +49,7 @@
 - [x] T013 [US2] Calculer les contributions par catégorie, en préservant les catégories non traduites, dans src/agent/packs/olist/analysis/revenue_drivers.py (outil `get_dimension_distribution`, seau « catégorie inconnue » jamais supprimé)
 - [x] T014 [US2] Calculer les contributions par État client sans multiplier les lignes d’articles : jointure `orders → customers` 1:1, agrégation préalable des lignes d'article
 - [x] T015 [US2] Rendre les segments triés et expliciter la différence entre décomposition et causalité dans src/agent/packs/olist/workflows/revenue_drivers.py
-- [ ] T016 [US2] Ajouter les visualisations de comparaison et de contributions dans l’interface Next.js (voir docs/ui.md : règle de choix graphique/texte et badge de preuve)
+- [x] T016 [US2] Ajouter les visualisations de comparaison et de contributions dans l’interface Next.js (voir docs/ui.md : règle de choix graphique/texte et badge de preuve) — rendu `bar` ADR-012 dans `web/src/components/bar-chart.tsx`
 
 ## Phase 5 : tests automatisés et CI
 
@@ -251,7 +251,7 @@ bornée aux sources autorisées (ADR-004, docs/knowledge/semantic-layer.md).
   de réconciliation est renvoyé avec les deux montants.
 - Évaluation : 7 cas KPI/US2, 2 cas de comportement dangereux, un oracle SQL
   indépendant. Les seuils (0,01 BRL, 5 s, 6 requêtes) font échouer la CI.
-- Suite complète : **274 tests** contre PostgreSQL ; 243 sans base.
+- Suite complète : **289 tests backend** (dont 3 opt-in avec le vrai modèle) plus **6 tests frontend** (`npm test`) ; build et lint verts.
 
 ## Dépendances et ordre d’exécution
 

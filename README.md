@@ -212,9 +212,9 @@ réécriture — l'interface devra montrer une progression, pas un écran figé.
   existent (jalon J4 de la roadmap)
 
 **Ensuite, par ordre de dépendance** :
-- Sécuriser un accès SQL en lecture seule avec privilèges minimaux (rôle dédié)
 - Tester le changement de domaine (passer d'Olist à un scénario PMO)
-- Construire le frontend quand le jalon J4 est atteint
+- Mesurer tokens et coût dans les spans de monitoring (aujourd'hui hors ligne)
+- Protocole humain d'`insight quality` (la seule dimension non outillée)
 
 ## Structure du projet
 
@@ -225,7 +225,7 @@ docs/
 │   ├── schema.md                 modèle relationnel et requêtes de référence
 │   ├── metrics/revenue.md        définition approuvée du revenu
 │   ├── KPI_definitions.md        catalogue des indicateurs et leur disponibilité
-│   ├── evaluation_framework.md   framework d'évaluation (documenté, non outillé)
+│   ├── evaluation_framework.md   framework d'évaluation outillé (oracle, seuils, LLM opt-in)
 │   ├── architecture/             cible logique, flux, confiance, roadmap, revue ADR
 │   ├── knowledge/                connaissance documentaire et semantic layer
 │   └── diagrams/                 diagrammes Archify (HTML + SVG)
@@ -239,12 +239,13 @@ src/
 │   │                             orchestration, télémétrie, client LLM et mémoire du
 │   │                             dialogue (aucun domaine)
 │   ├── agent/packs/olist/        pack Olist : schéma, source, outils, analyses, parcours
-│   └── api/main.py               API FastAPI (découverte, US1, monitoring)
+│   └── api/main.py               API FastAPI (découverte, US1, US2, monitoring)
+web/                              interface Next.js + React + TypeScript + Tailwind
 .github/workflows/                CI : tests et vérifications à chaque push
 specs/001-enterprise-data-agent/  spécification, plan, modèle et tâches
 tests/                            tests automatisés (pytest)
 
-La stack est décidée (2026-12-11) : **Next.js + React + TypeScript** et **Tailwind CSS + shadcn/ui** pour l'interface, **FastAPI** pour l'API et l'agent, **PostgreSQL** pour l'entrepôt. Streamlit est écarté. Le détail de l'écran cible et du contrat d'API est dans `docs/ui.md`.
+La stack est décidée (2026-12-11) : **Next.js + React + TypeScript** et **Tailwind CSS** (primitives locales au style shadcn/ui) pour l'interface, **FastAPI** pour l'API et l'agent, **PostgreSQL** pour l'entrepôt. Streamlit est écarté. Le détail de l'écran cible et du contrat d'API est dans `docs/ui.md`.
 L'orchestration et la télémétrie sont écrites maison, sans LangGraph ni LangSmith : étapes typées, routage explicite, reprise après clarification, budget de tentatives, traces locales au format OpenTelemetry (`ADR-011`). L'architecture cible est décrite dans `docs/architecture/system-architecture.md`. Elle distingue trois connaissances — catalogue de données, semantic layer, base documentaire — dont les deux premières sont partielles (le registre sémantique et l'introspection bornée existent), la troisième n'étant pas livrée. Le RAG documentaire n'est pas livré, et le multi-agent n'est pas une cible : ADR-003 (ratifié) le conditionne à des mesures de fiabilité, de latence et de coût.
 
 **Ce que ça change concrètement** : ajouter une base, un schéma PostgreSQL différent ou un autre format = créer `src/agent/packs/<nom>/` et une ligne dans `src/agent/packs/__init__.py`. Zéro modification de `src/agent/core/`. Et l'agent commence par demander ce qui existe (`list_data_sources`, `describe_data_source`, `list_capabilities`) au lieu de tout charger.
@@ -276,6 +277,22 @@ PYTHONPATH=src DATABASE_URL=postgresql:///olist \
 ```
 
 Documentation interactive : `http://127.0.0.1:8000/docs`.
+
+## Lancer l'interface
+
+```bash
+cd web
+cp .env.example .env.local     # NEXT_PUBLIC_API_URL si l'API n'est pas sur :8000
+npm install
+npm run dev                    # http://localhost:3000
+```
+
+Trois écrans : **Espace d'analyse** (`/`, conversation à droite et sortie de
+l'agent au centre), **Décomposition** (`/drivers`) et **Monitoring**
+(`/monitoring`). L'interface ne calcule rien : elle affiche les réponses de
+l'API, preuves, graphiques déclaratifs et limites. Aucune donnée n'est
+préchargée : le canvas reste vide jusqu'à la première question. `npm test`,
+`npm run lint` et `npm run build` vérifient le frontend.
 
 Pour `/api/ask`, la clé doit être dans l'environnement du processus — le code de
 l'agent ne lit jamais `.env` (`docs/security.md`) :

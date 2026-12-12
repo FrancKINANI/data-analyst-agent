@@ -90,12 +90,28 @@ période dans la couverture, statut et État limités aux vocabulaires déclaré
 la source, catégorie vérifiée en base. L'erreur est informative et ne contient
 aucun extrait de données.
 
+## Rôle PostgreSQL en lecture seule
+
+`src/pipeline/sql/readonly_role.sql` crée (ou réaligne) `olist_reader`, distinct
+du rôle d'ingestion :
+
+```bash
+psql -v reader_password="$OLIST_READER_PASSWORD" -d olist \
+  -f src/pipeline/sql/readonly_role.sql
+```
+
+Le rôle ne reçoit que `USAGE` sur `olist` et `SELECT` sur ses tables ;
+`default_transaction_read_only`, un `search_path` borné (`olist, pg_catalog`),
+un `statement_timeout` de 15 s et aucun `CREATE` sur `public` complètent la
+défense en profondeur. Le mot de passe n'est jamais dans le fichier. C'est le
+rôle que `DATABASE_URL` doit utiliser en déploiement ; l'ingestion garde le sien.
+
 ## Risques connus et non traités à ce stade
 
 | Risque | État |
 |---|---|
 | Données personnelles (commentaires d'avis, villes) exposées dans les résultats | Non traité — les outils actuels n'exposent que des agrégats |
-| Rôle PostgreSQL en lecture seule distinct du rôle d'ingestion | **Non traité — prérequis bloquant avant tout déploiement et avant le niveau 2 d'ADR-005** |
+| Rôle PostgreSQL en lecture seule distinct du rôle d'ingestion | **Traité** — script idempotent `src/pipeline/sql/readonly_role.sql`, à appliquer sur chaque environnement ; reste à vérifier en déploiement que `DATABASE_URL` utilise bien ce rôle |
 | Injection via prompt (LLM) | Partiellement traité — le modèle ne reçoit que la question et un prompt fixe, ne déclenche aucun outil librement et ne peut pas écrire de SQL. Aucun document externe n'est encore ingéré ; les documents seront traités comme des données non fiables (ADR-013, `docs/knowledge/`) |
 | Injection via document récupéré (RAG futur) | Non traité — règle posée : un passage récupéré n'est jamais une instruction |
 | Coût d'une requête lourde | Partiellement traité (`statement_timeout`) ; pas de `EXPLAIN` préalable |
