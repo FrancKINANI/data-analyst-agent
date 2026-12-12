@@ -51,9 +51,9 @@ jobs:
           python -m pip install pip-audit
           REQS="-r src/pipeline/requirements.txt -r src/api/requirements.txt \
             -r requirements-dev.txt"
-          python -m pip-audit ${REQS}
+          python -m pip_audit ${REQS}
           # Ignorer les vulnérabilités connues dans l'environnement de test
-          python -m pip-audit ${REQS} --skip-editable || true
+          python -m pip_audit ${REQS} --skip-editable || true
 
   web:
     name: Frontend (lint, tests, build)

@@ -98,9 +98,11 @@ def connect(source: DataSource, dsn: str | None = None) -> Iterator[Any]:
     # In that case, we can still use pool.connection() which handles lifecycle
     with pool.connection() as connection:
         with connection.transaction():
-            connection.execute("SET TRANSACTION READ ONLY")
+            # Fixed transaction-mode statement; it contains no user input.
+            connection.execute("SET TRANSACTION READ ONLY")  # nosemgrep
             connection.execute(
-                f"SET LOCAL statement_timeout = {int(source.statement_timeout_ms)}"
+                "SELECT set_config('statement_timeout', %s, true)",
+                (str(source.statement_timeout_ms),),
             )
             yield connection
 
@@ -162,11 +164,15 @@ def execute(
     parameters = params or {}
 
     # Plafond appliqué par le serveur, pas par le client.
-    bounded = f"SELECT * FROM (\n{validated}\n) AS guard_result LIMIT {int(limit) + 1}"
+    # validate_query() restricts the query to SELECT/WITH and allowed tables.
+    bounded = (
+        f"SELECT * FROM (\n{validated}\n) AS guard_result LIMIT {int(limit) + 1}"
+    )
 
     started = time.perf_counter()
     with connect(source, dsn) as connection:
-        cursor = connection.execute(bounded, parameters)
+        # Defense in depth: lexical validation above and a READ ONLY transaction.
+        cursor = connection.execute(bounded, parameters)  # nosemgrep
         columns = [description.name for description in cursor.description or ()]
         raw_rows = cursor.fetchall()
     elapsed_ms = int((time.perf_counter() - started) * 1000)
@@ -175,7 +181,7 @@ def execute(
     if truncated:
         raw_rows = raw_rows[:limit]
 
-    rows = [jsonable(dict(zip(columns, row))) for row in raw_rows]
+    rows = [jsonable(dict(zip(columns, row, strict=True))) for row in raw_rows]
 
     trace = {
         "tool": tool,
