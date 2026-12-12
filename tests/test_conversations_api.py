@@ -152,8 +152,8 @@ def test_followup_question_is_rewritten_and_stored(api, monkeypatch, olist_dsn) 
     assert payload["rewritten_question"] == (
         "compare le revenu du T4 2017 avec le T1 2018"
     )
-    assert payload["result"]["base"]["start"] == "2017-10-01"
-    assert payload["result"]["current"]["start"] == "2018-01-01"
+    assert payload["result"]["valeurs_annexes"]["base"]["start"] == "2017-10-01"
+    assert payload["result"]["valeurs_annexes"]["current"]["start"] == "2018-01-01"
     assert payload["run_id"] != first.json()["run_id"]
 
     # La question de suivi est bien réécrite depuis l'historique du thread.

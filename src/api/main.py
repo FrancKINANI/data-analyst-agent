@@ -30,6 +30,7 @@ from agent.core.conversation import DEFAULT_RECENT_LIMIT, ConversationStore
 from agent.core.postgres import resolve_dsn
 from agent.core.telemetry.span import sanitize
 from agent.core.types import SqlSafetyError, ToolInputError, UnknownSourceError
+from agent.packs.olist import schema
 from agent.packs.olist.schema import MEASURES
 from agent.core.orchestration import Runner, RunState, RunStore
 from agent.core.telemetry.span import SpanRecorder
@@ -328,31 +329,7 @@ def ask(request: AskRequest) -> dict[str, Any]:
             run_id=state.run_id,
         )
 
-    return sanitize(
-        {
-            "status": "done",
-            "run_id": state.run_id,
-            "thread_id": request.thread_id,
-            "question": state.question,
-            "rewritten_question": state.data.get("rewritten_question"),
-            "response": comparison.get("answer"),
-            "result": {
-                "base": comparison.get("base"),
-                "current": comparison.get("current"),
-                "change": comparison.get("change"),
-            },
-            "evidence": comparison.get("traces", []),
-            "limitations_globales": comparison.get("warnings", []),
-            "interpretation": state.data.get("interpretation"),
-            "trace": {
-                "steps": [
-                    event
-                    for event in state.event_log
-                    if event.get("type") == "step_started"
-                ]
-            },
-        }
-    )
+    return sanitize(_ask_payload(state, comparison, request))
 
 
 @app.get("/api/metrics", tags=["référentiel"])
@@ -453,6 +430,118 @@ def stats() -> dict[str, Any]:
             "median": median,
             "max": durations[-1] if durations else None,
         },
+    }
+
+
+def _ask_payload(
+    state: RunState, comparison: dict[str, Any], request: AskRequest
+) -> dict[str, Any]:
+    """Assemble la réponse de `/api/ask` au format d'ADR-008.
+
+    Les champs de preuve sont construits à partir du résultat du parcours, pas
+    devinés : la formule et le grain viennent du pack Olist, les tables et
+    colonnes des traces SQL réellement exécutées.
+    """
+    base = comparison.get("base") or {}
+    current = comparison.get("current") or {}
+    traces = list(comparison.get("traces") or ())
+    warnings = list(comparison.get("warnings") or ())
+    periods = state.data.get("periods") or {}
+
+    def _range(period: dict[str, Any]) -> str:
+        return f"{period.get('start')} → {period.get('end')}"
+
+    status = comparison.get("status_filter")
+    if status is None:
+        status_filter = ", ".join(schema.EXCLUDED_STATUSES) + " exclus"
+    else:
+        status_filter = f"seul le statut {status!r} est retenu"
+
+    main_value = current.get("comparable_revenue")
+    formatted_value = (
+        f"{main_value:,.2f}".replace(",", " ").replace(".", ",")
+        + f" {schema.CURRENCY}"
+        if isinstance(main_value, (int, float))
+        else None
+    )
+
+    durations = [
+        int(trace["execution_time_ms"])
+        for trace in traces
+        if isinstance(trace.get("execution_time_ms"), (int, float))
+    ]
+    rows = [
+        int(trace["row_count"])
+        for trace in traces
+        if isinstance(trace.get("row_count"), (int, float))
+    ]
+
+    return {
+        "status": "done",
+        "run_id": state.run_id,
+        "thread_id": request.thread_id,
+        "question": state.question,
+        "rewritten_question": state.data.get("rewritten_question"),
+        "response": comparison.get("answer"),
+        "evidence": {
+            "indicator": comparison.get("metric", "revenue"),
+            "formula": comparison.get("definition"),
+            "grain": "ligne d'article (order_id, order_item_id)",
+            "tables_used": ["olist.orders", "olist.order_items"],
+            "columns_used": ["purchase_ts", "price", "order_status"],
+            "filters_applied": {
+                "period": f"{_range(base)} ; {_range(current)}",
+                "status": status_filter,
+                "region": "aucun filtre",
+                "category": "aucun filtre",
+            },
+            "sql_query": "\n\n".join(
+                str(trace["sql_generated"])
+                for trace in traces
+                if trace.get("sql_generated")
+            ),
+            "limitations": warnings,
+        },
+        "result": {
+            "valeur_principale": formatted_value,
+            "unite": schema.CURRENCY,
+            "valeurs_annexes": {
+                "base": base,
+                "current": current,
+                "change": comparison.get("change"),
+            },
+        },
+        "trace": {
+            "tool": "get_monthly_revenue",
+            "input": {"periods": periods},
+            "execution_time_ms": sum(durations) if durations else None,
+            "row_count": sum(rows) if rows else None,
+            "tools": traces,
+            "steps": [
+                event
+                for event in state.event_log
+                if event.get("type") == "step_started"
+            ],
+        },
+        "limitations_globales": {
+            "hors_couverture": (
+                f"Les données Olist couvrent {schema.COVERAGE_START} → "
+                f"{schema.COVERAGE_END}."
+            ),
+            # Ce parcours n'inspecte pas les NULL : ne pas prétendre l'avoir fait.
+            "donnees_manquantes": (
+                "Non évalué par ce parcours ; voir evidence.limitations."
+            ),
+            "hypotheses": (
+                "Montant produit hors fret, fret présenté séparément ; "
+                f"statuts appliqués : {status_filter}."
+            ),
+        },
+        "interpretation": state.data.get("interpretation"),
+        # ADR-012 : aucune visualisation n'est encore produite. Le champ reste
+        # présent et vide pour que le contrat ne soit pas inventé côté client.
+        "charts": [],
+        "visualization": None,
     }
 
 

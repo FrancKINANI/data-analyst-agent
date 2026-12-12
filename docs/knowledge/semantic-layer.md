@@ -1,8 +1,8 @@
-# Semantic Layer — v0.1 (proposition)
+# Semantic Layer — v0.1 (validée)
 
-> **Statut : proposition (2026-12-11).** Le semantic layer est aujourd'hui
-> partiel : définitions dans le code et dans un catalogue documentaire, sans
-> registre versionné unique.
+> **Statut : cible validée le 2026-12-12 par le porteur du projet.** Le semantic
+> layer est aujourd'hui partiel : définitions dans le code et dans un catalogue
+> documentaire, sans registre versionné unique.
 
 ## 1. Rôle
 
@@ -31,7 +31,7 @@ Risque actuel : trois endroits peuvent diverger. Le catalogue documentaire a
 déjà contenu des indicateurs non calculables ; c'est le défaut que ce layer doit
 empêcher.
 
-## 3. Modèle cible (proposition)
+## 3. Modèle cible (à valider à l'incrément 3)
 
 Une définition par indicateur, dans un format lisible et validable (YAML ou
 JSON), par exemple :

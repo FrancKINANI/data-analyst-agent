@@ -1,11 +1,10 @@
-<!-- Proposition de révision soumise au porteur du projet. Le statut de ratification n'est pas modifié par l'agent. -->
+<!-- Ratifiée le 2026-12-12 par le porteur du projet. -->
 # Enterprise Data Intelligence System — Constitution
 
-**Version** : 0.2.0-proposition | **Statut** : en attente de ratification | **Date** : 2026-12-11
+**Version** : 0.2.0 | **Statut** : ratifiée | **Date** : 2026-12-12
 
-> Ce document remplace le brouillon 0.1.0. Il est proposé, pas ratifié. Les
-> principes ci-dessous engagent le projet seulement après accord explicite du
-> porteur du projet.
+> Ce document remplace le brouillon 0.1.0. Il engage le projet depuis sa
+> ratification explicite par le porteur du projet.
 
 ## Principes fondamentaux
 
@@ -95,4 +94,4 @@ constitution et les décisions structurantes ; l'agent les propose et les met en
 | Version | Date | Changement |
 |---|---|---|
 | 0.1.0 | 2026-12-09 | Premier brouillon, ratification en attente |
-| 0.2.0-proposition | 2026-12-11 | Vision système complète, responsabilité humaine, honnêteté de l'état, évaluation avant extension ; multi-agent requalifié en option ; clause « aucun code avant validation » remplacée par les tests avant fonctionnalité. **En attente de ratification.** |
+| 0.2.0 | 2026-12-11 | Vision système complète, responsabilité humaine, honnêteté de l'état, évaluation avant extension ; multi-agent requalifié en option ; clause « aucun code avant validation » remplacée par les tests avant fonctionnalité. **Ratifiée le 2026-12-12.** |

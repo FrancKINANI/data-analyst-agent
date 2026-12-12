@@ -1,8 +1,8 @@
-# Responsabilités des composants — v0.1 (proposition)
+# Responsabilités des composants — v0.1 (validée)
 
-> **Statut : proposition (2026-12-11).** Une responsabilité sans limite explicite
-> devient une responsabilité floue. Chaque ligne indique aussi ce que le
-> composant **ne doit pas** faire.
+> **Statut : référence validée le 2026-12-12 par le porteur du projet.** Une
+> responsabilité sans limite explicite devient une responsabilité floue. Chaque
+> ligne indique aussi ce que le composant **ne doit pas** faire.
 
 ## Légende
 

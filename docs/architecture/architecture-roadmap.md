@@ -1,9 +1,9 @@
-# Roadmap d'architecture — v0.1 (proposition)
+# Roadmap d'architecture — v0.1 (validée)
 
-> **Statut : proposition soumise à validation (2026-12-11).** Les incréments
-> ci-dessous organisent des capacités, pas des versions logicielles. Aucun
+> **Statut : roadmap validée le 2026-12-12 par le porteur du projet.** Les
+> incréments organisent des capacités, pas des versions logicielles. Aucun
 > engagement de date. L'ordre peut évoluer si une dépendance ou une décision
-> change.
+> change, avec une révision documentée.
 
 ## 1. Règle de séquencement
 

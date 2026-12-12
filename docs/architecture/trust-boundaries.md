@@ -1,7 +1,7 @@
-# Frontières de confiance — v0.1 (proposition)
+# Frontières de confiance — v0.1 (validée)
 
-> **Statut : proposition (2026-12-11).** Décrit ce qui est fiable, ce qui ne
-> l'est pas, et ce qui traverse chaque frontière.
+> **Statut : référence validée le 2026-12-12 par le porteur du projet.** Décrit
+> ce qui est fiable, ce qui ne l'est pas, et ce qui traverse chaque frontière.
 
 ## 1. Zones
 

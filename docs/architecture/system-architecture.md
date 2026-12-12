@@ -1,9 +1,10 @@
-# Architecture système — v0.1 (proposition)
+# Architecture système — v0.1 (validée)
 
-> **Statut : proposition soumise à validation (2026-12-11).** Ce document décrit
-> le système cible. Il ne remplace aucune décision approuvée et n'autorise aucune
-> implémentation. Les statuts `livré`, `partiel`, `prévu` engagent la description,
-> pas une feuille de route validée (voir `architecture-roadmap.md`).
+> **Statut : cible validée le 2026-12-12 par le porteur du projet.** Ce document
+> décrit le système cible et fait référence. Il n'autorise pas à lui seul une
+> implémentation : chaque incrément garde ses critères de sortie
+> (`architecture-roadmap.md`). Les statuts `livré`, `partiel`, `prévu` décrivent
+> l'état réel, pas une intention.
 
 ## 1. Objectif
 
@@ -149,7 +150,7 @@ Trois sous-systèmes, à ne pas fusionner (voir §6) :
 - Pas une base de connaissances complète : la couche documentaire est un
   sous-système à construire, avec ses permissions et sa fraîcheur.
 - Pas un système multi-agent par principe : l'orchestration est modulaire, le
-  découpage en agents est une option mesurée (ADR-003, révision proposée).
+  découpage en agents est une option mesurée (ADR-003, ratifié).
 
 ## 6. Trois connaissances, trois responsabilités
 
@@ -181,10 +182,10 @@ métier s'applique. Voir `docs/knowledge/`.
 
 | Sujet | État | Document |
 |---|---|---|
-| Multi-agent ou orchestrateur unique | révision proposée | ADR-003 |
-| Registre vs introspection de schéma | révision proposée | ADR-004 |
+| Multi-agent ou orchestrateur unique | **ratifié** : orchestration modulaire, agent optionnel | ADR-003 |
+| Registre vs introspection de schéma | **ratifié** : deux mécanismes distincts | ADR-004 |
 | Activation du SQL généré | conditions posées, non activé | ADR-005, `security.md` |
-| Séparation mémoire / RAG / données | révision proposée | ADR-013 |
+| Séparation mémoire / RAG / données | **ratifié** : trois mécanismes | ADR-013 |
 | Format du semantic layer | à décider | `docs/knowledge/semantic-layer.md` |
 | Stratégie de récupération documentaire | à décider | `docs/knowledge/retrieval-strategy.md` |
 | Authentification et permissions | à décider | `trust-boundaries.md` |

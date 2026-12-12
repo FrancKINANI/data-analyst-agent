@@ -124,7 +124,16 @@ def test_ask_end_to_end_with_a_fake_model(api, monkeypatch, make_llm, olist_dsn)
     payload = response.json()
     assert payload["status"] == "done"
     assert payload["run_id"]
-    assert len(payload["evidence"]) == 2
+    assert payload["evidence"]["indicator"] == "revenue"
+    assert payload["evidence"]["formula"]
+    assert payload["evidence"]["grain"].startswith("ligne d'article")
+    assert payload["evidence"]["tables_used"] == ["olist.orders", "olist.order_items"]
+    assert payload["evidence"]["filters_applied"]["status"]
+    assert payload["evidence"]["sql_query"]
+    assert len(payload["trace"]["tools"]) == 2
+    assert payload["result"]["unite"] == "BRL"
+    assert payload["result"]["valeur_principale"].endswith("BRL")
+    assert payload["limitations_globales"]["hors_couverture"]
     assert payload["interpretation"]["reasoning"] == "deux trimestres"
 
     monitored = api.get(f"/api/runs/{payload['run_id']}").json()

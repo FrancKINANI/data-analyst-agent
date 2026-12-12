@@ -1,7 +1,8 @@
-# Contexte du système — v0.1 (proposition)
+# Contexte du système — v0.1 (validée)
 
-> **Statut : proposition (2026-12-11).** Ce document délimite le système : qui
-> l'utilise, quels systèmes externes il touche, ce qui est dedans et dehors.
+> **Statut : référence validée le 2026-12-12 par le porteur du projet.** Ce
+> document délimite le système : qui l'utilise, quels systèmes externes il touche,
+> ce qui est dedans et dehors.
 
 ## 1. Acteurs
 

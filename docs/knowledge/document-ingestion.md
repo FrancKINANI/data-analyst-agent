@@ -1,7 +1,7 @@
-# Ingestion documentaire — v0.1 (proposition)
+# Ingestion documentaire — v0.1 (validée)
 
-> **Statut : proposition (2026-12-11).** Aucun code. Ce document fixe les règles
-> avant de choisir un outil.
+> **Statut : règles validées le 2026-12-11 par le porteur du projet.** Aucun code.
+> Ce document fixe les règles avant de choisir un outil.
 
 ## 1. Périmètre
 

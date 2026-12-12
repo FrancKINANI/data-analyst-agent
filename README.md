@@ -100,8 +100,8 @@ Les CSV bruts sont des sources de référence et ne doivent pas être modifiés 
 - `src/pipeline/ingest_olist.py` — chargement et transformation PostgreSQL
 - `docs/KPI_definitions.md` — catalogue des indicateurs, avec statut de disponibilité
 - `docs/evaluation_framework.md` — framework d'évaluation (documenté, non outillé)
-- `docs/architecture/` — architecture cible et roadmap (propositions à valider)
-- `docs/knowledge/` — connaissance d'entreprise et semantic layer (propositions)
+- `docs/architecture/` — architecture cible et roadmap (validées le 2026-12-12)
+- `docs/knowledge/` — connaissance d'entreprise et semantic layer (périmètre validé)
 - Dépôt Git initialisé avec historique des modifications
 - PostgreSQL en conteneur Docker, base `olist` peuplée
 
@@ -162,11 +162,11 @@ périodes exactes, `+276,93 %` identique à la requête de référence ; un suiv
 l'indicateur. Coût mesuré : ~13 s pour l'interprétation, ~6 s de plus pour la
 réécriture — l'interface devra montrer une progression, pas un écran figé.
 
-**Prochaine étape : revue d'architecture, pas de nouvelle fonctionnalité** :
-- Valider ou amender les propositions de `docs/architecture/` et la constitution
-  0.2.0 ; tant qu'elles ne sont pas approuvées, elles restent des propositions
-- Trancher les points ouverts listés dans `docs/architecture/adr-review.md`
-  (multi-agent, introspection, SQL généré, séparation mémoire/documents)
+**Revue d'architecture validée le 2026-12-12** :
+- Constitution 0.2.0 ratifiée ; ADR-003, 004, 005 et 013 révisés et ratifiés
+- `POST /api/ask` aligné sur le format d'ADR-008 : `evidence` objet (indicateur,
+  formule, grain, tables, colonnes, filtres, SQL), `result.valeur_principale`,
+  `trace` outil, `limitations_globales` objet
 - Ne pas construire le frontend Next.js avant que les capacités à afficher
   existent (jalon J4 de la roadmap)
 
@@ -208,7 +208,7 @@ specs/001-enterprise-data-agent/  spécification, plan, modèle et tâches
 tests/                            tests automatisés (pytest)
 
 La stack est décidée (2026-12-11) : **Next.js + React + TypeScript** et **Tailwind CSS + shadcn/ui** pour l'interface, **FastAPI** pour l'API et l'agent, **PostgreSQL** pour l'entrepôt. Streamlit est écarté. Le détail de l'écran cible et du contrat d'API est dans `docs/ui.md`.
-L'orchestration et la télémétrie sont écrites maison, sans LangGraph ni LangSmith : étapes typées, routage explicite, reprise après clarification, budget de tentatives, traces locales au format OpenTelemetry (`ADR-011`). L'architecture cible est décrite dans `docs/architecture/system-architecture.md`. Elle distingue trois connaissances — catalogue de données, semantic layer, base documentaire — dont seules les deux premières sont partielles aujourd'hui. Le RAG documentaire n'est pas livré, et le multi-agent n'est pas une cible : ADR-003 (révision proposée) le conditionne à des mesures de fiabilité, de latence et de coût.
+L'orchestration et la télémétrie sont écrites maison, sans LangGraph ni LangSmith : étapes typées, routage explicite, reprise après clarification, budget de tentatives, traces locales au format OpenTelemetry (`ADR-011`). L'architecture cible est décrite dans `docs/architecture/system-architecture.md`. Elle distingue trois connaissances — catalogue de données, semantic layer, base documentaire — dont seules les deux premières sont partielles aujourd'hui. Le RAG documentaire n'est pas livré, et le multi-agent n'est pas une cible : ADR-003 (ratifié) le conditionne à des mesures de fiabilité, de latence et de coût.
 
 **Ce que ça change concrètement** : ajouter une base, un schéma PostgreSQL différent ou un autre format = créer `src/agent/packs/<nom>/` et une ligne dans `src/agent/packs/__init__.py`. Zéro modification de `src/agent/core/`. Et l'agent commence par demander ce qui existe (`list_data_sources`, `describe_data_source`, `list_capabilities`) au lieu de tout charger.
 ```
@@ -295,11 +295,22 @@ remplacé par un faux client déterministe.
 
 ```bash
 pip install -r requirements-dev.txt
-python -m pytest            # unitaires ; les tests `db` sont ignorés sans DSN
+python -m pytest            # 149 passent, 8 tests db ignorés, 2 xfail attendus
 
 OLIST_TEST_DSN=postgresql://postgres:postgres@127.0.0.1:5432/olist \
     python -m pytest -m db  # intégration : vraie base, vraie transaction READ ONLY
 ```
+
+Les **8 tests ignorés** portent le marqueur `db` et exigent `OLIST_TEST_DSN` :
+probe de la source, couverture réelle, refus d'écriture par le serveur, un mois
+par ligne, plafond de lignes, comparaison de périodes, API de bout en bout et
+suivi conversationnel. Sans base, ils sont ignorés pour garder la suite locale
+hermétique — pas parce qu'ils sont cassés.
+
+Les **2 `xfail(strict=True)`** sont des limites connues du linter, pas des
+fonctionnalités attendues : alias de CTE réutilisé, et `EXTRACT(x FROM y)` lu
+comme une table. `strict=True` fait échouer la suite si quelqu'un les corrige
+sans retirer le marqueur : la limite ne peut pas disparaître en silence.
 
 Ce qui est couvert :
 
@@ -391,6 +402,5 @@ GROUP BY 1 ORDER BY 1 LIMIT 3;"
 
 Ce dépôt contient un prototype fonctionnel : pipeline Olist, cœur d'agent, API
 FastAPI, tests et CI. La vision complète et l'ordre de construction sont décrits
-dans `docs/architecture/` ; les propositions y sont marquées comme telles et
-attendent la validation du porteur du projet. Toute contribution doit distinguer
-ce qui est livré, partiel ou prévu.
+dans `docs/architecture/`, validés le 2026-12-12 par le porteur du projet. Toute
+contribution doit distinguer ce qui est livré, partiel ou prévu.

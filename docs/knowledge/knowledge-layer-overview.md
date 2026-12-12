@@ -1,7 +1,8 @@
-# Couche de connaissance d'entreprise — vue d'ensemble (proposition)
+# Couche de connaissance d'entreprise — vue d'ensemble (validée)
 
-> **Statut : proposition (2026-12-11).** Aucun composant documentaire n'est
-> implémenté. Ce document définit le périmètre avant toute technologie.
+> **Statut : périmètre validé le 2026-12-11 par le porteur du projet.** Aucun
+> composant documentaire n'est implémenté. Ce document définit le périmètre avant
+> toute technologie.
 
 ## 1. Pourquoi trois sous-systèmes
 

@@ -1,8 +1,9 @@
 # Architecture — guide de lecture
 
-> Tous les documents de ce dossier sont des **propositions** datées du
-> 2026-12-11, soumises au porteur du projet. Ils décrivent la cible ; ils
-> n'autorisent aucune implémentation et ne remplacent aucune décision approuvée.
+> Les documents de ce dossier ont été **validés le 2026-12-12** par le porteur du
+> projet comme référence de la cible. Ils n'autorisent pas à eux seuls une
+> implémentation : chaque incrément garde ses critères de sortie et ses jalons de
+> décision.
 
 ## Ordre de lecture
 
@@ -23,7 +24,7 @@
 | `livré` | existe, testé, utilisé |
 | `partiel` | existe incomplètement ; la limite est connue |
 | `prévu` | conçu, non construit |
-| `proposition` | soumis à validation, non approuvé |
+| `proposition` | soumis à validation, non approuvé (aucun document actuel) |
 
 ## Règle
 

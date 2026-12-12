@@ -1,7 +1,7 @@
-# Stratégie de récupération — v0.1 (proposition)
+# Stratégie de récupération — v0.1 (validée)
 
-> **Statut : proposition (2026-12-11).** Décrit le routage et la recherche
-> documentaire cible. Non implémenté.
+> **Statut : stratégie validée le 2026-12-12 par le porteur du projet.** Décrit le
+> routage et la recherche documentaire cible. Non implémenté.
 
 ## 1. Trois récupérations
 

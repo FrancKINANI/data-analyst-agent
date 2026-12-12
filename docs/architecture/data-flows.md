@@ -1,7 +1,7 @@
-# Flux de données — v0.1 (proposition)
+# Flux de données — v0.1 (validée)
 
-> **Statut : proposition (2026-12-11).** Les flux A et B sont livrés. Les flux C
-> à E décrivent la cible et ne sont pas implémentés.
+> **Statut : référence validée le 2026-12-12 par le porteur du projet.** Les flux
+> A et B sont livrés. Les flux C à E décrivent la cible et ne sont pas implémentés.
 
 ## Flux A — Question simple (livré)
 

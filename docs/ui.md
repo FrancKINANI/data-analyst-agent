@@ -123,7 +123,8 @@ rendue visible.
 
 La réponse de `POST /api/ask` réutilise le format d'ADR-008 :
 `response`, `evidence`, `result`, `trace`, `limitations_globales`, auxquels
-s'ajoute `visualization` (`null` si une réponse textuelle suffit).
+s'ajoutent `charts` (`[]`) et `visualization` (`null` tant qu'ADR-012 n'est pas
+implémenté). L'écart est visible dans la réponse, pas masqué par le client.
 
 ## Implications pour l'implémentation
 
