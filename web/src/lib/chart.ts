@@ -5,7 +5,7 @@
  * largeurs de barres. Aucune donnée n'est recalculée ou complétée.
  */
 
-import type { ChartPoint, ChartSpec, Emphasis } from "./api";
+import type { ChartPoint, ChartSpec, Emphasis } from "./api.ts";
 
 export type BarRow = {
   label: string;

@@ -19,6 +19,48 @@ export class ApiError extends Error {
   }
 }
 
+export class NetworkError extends ApiError {
+  constructor(message: string) {
+    super(message, 0);
+    this.name = "NetworkError";
+  }
+}
+
+export class ValidationError extends ApiError {
+  constructor(message: string) {
+    super(message, 422);
+    this.name = "ValidationError";
+  }
+}
+
+export class AuthenticationError extends ApiError {
+  constructor(message: string) {
+    super(message, 401);
+    this.name = "AuthenticationError";
+  }
+}
+
+export class AuthorizationError extends ApiError {
+  constructor(message: string) {
+    super(message, 403);
+    this.name = "AuthorizationError";
+  }
+}
+
+export class NotFoundError extends ApiError {
+  constructor(message: string) {
+    super(message, 404);
+    this.name = "NotFoundError";
+  }
+}
+
+export class ServerError extends ApiError {
+  constructor(message: string) {
+    super(message, 500);
+    this.name = "ServerError";
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
@@ -27,9 +69,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       ...init,
     });
   } catch {
-    throw new ApiError(
+    throw new NetworkError(
       "API injoignable via le proxy Next.js. Lancez l'API FastAPI puis réessayez.",
-      0,
     );
   }
 
@@ -39,7 +80,20 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       body && typeof body === "object" && "detail" in body
         ? String((body as { detail: unknown }).detail)
         : `Erreur HTTP ${response.status}.`;
-    throw new ApiError(detail, response.status);
+    switch (response.status) {
+      case 401:
+        throw new AuthenticationError(detail);
+      case 403:
+        throw new AuthorizationError(detail);
+      case 404:
+        throw new NotFoundError(detail);
+      case 422:
+        throw new ValidationError(detail);
+      case 500:
+        throw new ServerError(detail);
+      default:
+        throw new ApiError(detail, response.status);
+    }
   }
   return body as T;
 }
@@ -88,6 +142,31 @@ export type Trace = {
   provider?: string;
 };
 
+export type Evidence = {
+  indicator?: string;
+  indicator_version?: number;
+  formula?: string;
+  grain?: string;
+  tables_used?: string[];
+  columns_used?: string[];
+  filters_applied?: Record<string, string>;
+  sql_query?: string | null;
+  limitations?: string[];
+};
+
+export type StepTrace = {
+  step: string;
+  outcome: string;
+  message?: string;
+  [key: string]: unknown;
+};
+
+export type LimitationsGlobales = Record<string, string | null>;
+
+export type Interpretation = Record<string, unknown>;
+
+export type AnnexValues = Record<string, unknown>;
+
 export type AskDone = {
   status: "done";
   run_id: string;
@@ -95,31 +174,21 @@ export type AskDone = {
   rewritten_question?: string | null;
   capability?: { name: string; dimension?: string | null };
   response: string;
-  evidence: Record<string, unknown> & {
-    indicator?: string;
-    indicator_version?: number;
-    formula?: string;
-    grain?: string;
-    tables_used?: string[];
-    columns_used?: string[];
-    filters_applied?: Record<string, string>;
-    sql_query?: string | null;
-    limitations?: string[];
-  };
+  evidence: Evidence;
   result: {
     valeur_principale?: string | null;
     unite?: string | null;
-    valeurs_annexes?: Record<string, unknown>;
+    valeurs_annexes?: AnnexValues;
   };
   trace: {
     tool?: string;
     execution_time_ms?: number | null;
     row_count?: number | null;
     tools?: Trace[];
-    steps?: Record<string, unknown>[];
+    steps?: StepTrace[];
   };
-  limitations_globales?: Record<string, string | null>;
-  interpretation?: Record<string, unknown> | null;
+  limitations_globales?: LimitationsGlobales;
+  interpretation?: Interpretation | null;
   charts?: ChartSpec[];
   visualization?: ChartSpec | null;
 };
@@ -128,7 +197,7 @@ export type AskNeedsInput = {
   status: "needs_input";
   question: string;
   run_id: string;
-  interpretation?: Record<string, unknown> | null;
+  interpretation?: Interpretation | null;
 };
 
 export type AskResponse = AskDone | AskNeedsInput;

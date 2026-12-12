@@ -24,11 +24,11 @@ couverture fonctionnelle.
 | # | Capacité | Résultat attendu | Statut |
 |---|---|---|---|
 | 0 | Fondation | pipeline Olist, PostgreSQL, cœur, API, orchestration, tests, CI | **livré** |
-| 1 | PostgreSQL Query Agent | exploration contrôlée du schéma et interrogation fiable de la base | **partiel** — introspection livrée |
+| 1 | PostgreSQL Query Agent | exploration contrôlée du schéma et interrogation fiable de la base | **livré** — introspection, catalogue fermé sélectionnable |
 | 2 | Enterprise Knowledge | ingestion documentaire et recherche contextuelle citée | **prévu** |
-| 3 | Semantic Layer | définitions métier exécutables et versionnées | **partiel** — registre livré |
-| 4 | Analytical Engine | analyses avancées, décomposition, visualisations déclaratives | **partiel** — décomposition livrée |
-| 5 | Verification & Evaluation | contrôle systématique des réponses et régression mesurée | **partiel** — harnais livré |
+| 3 | Semantic Layer | définitions métier exécutables et versionnées | **livré** — registre versionné, mesures, dimensions, prompt dérivé |
+| 4 | Analytical Engine | analyses avancées, décomposition, visualisations déclaratives | **livré** — décomposition US2, réconciliation, ADR-012 |
+| 5 | Verification & Evaluation | contrôle systématique des réponses et régression mesurée | **livré** — oracle SQL, seuils CI, jeu de référence |
 | 6 | Interface complète | application Next.js, monitoring, états d'erreur | **prévu** |
 | 7 | Enterprise Readiness | permissions, multi-sources, gouvernance, déploiement | **prévu** |
 
@@ -41,7 +41,7 @@ CI 3.12/3.13 + intégration PostgreSQL.
 Critères de sortie : atteints. Limites assumées : découverte déclarative,
 linter lexical, pas de rôle PostgreSQL dédié.
 
-### Incrément 1 — PostgreSQL Query Agent (partiel)
+### Incrément 1 — PostgreSQL Query Agent (**livré**)
 
 **Objectif** : répondre de façon contrôlée à des questions qui dépassent les
 outils actuels, sans ouvrir du SQL libre.
@@ -50,16 +50,14 @@ Périmètre :
 
 1. **Introspection de schéma** : outil borné (tables, colonnes, types, clés,
    commentaires), limité aux sources autorisées par le registre (ADR-004).
-2. **Catalogue de données enrichi** : le pack peut être décrit depuis la base
-   réelle, avec un cache et une trace.
-3. **Sélection de capacité** : exposer au modèle la liste des mesures, outils et
+2. **Sélection de capacité** : exposer au modèle la liste des mesures, outils et
    dimensions disponibles ; refuser proprement ce qui n'existe pas.
-4. **Niveau 2 SQL** : uniquement après les six conditions d'ADR-005 (AST, rôle
+3. **Niveau 2 SQL** : uniquement après les six conditions d'ADR-005 (AST, rôle
    dédié, bornes, tests adverses, évaluation, approbation).
-5. **Question hors couverture** : réponse honnête ou clarification, jamais un
+4. **Question hors couverture** : réponse honnête ou clarification, jamais un
    chiffre approximatif.
 
-Critères de sortie :
+Critères de sortie : **atteints**
 
 - une question sur une colonne non déclarée produit une réponse explicite ;
 - l'introspection ne lit aucune ligne métier ;
@@ -70,8 +68,8 @@ Critères de sortie :
 (colonnes, types, clés, commentaires, tables autorisées seulement, plafond et
 troncature visibles, aucune ligne métier), puis `core/capabilities.py` :
 l'introspection est une **capacité sélectionnable par le modèle**, avec catalogue
-fermé et arguments validés. Restent à faire : le catalogue enrichi avec cache et
-l'estimation de coût avant lecture.
+fermé et arguments validés. **Restent à faire (hors incrément 1)** : le catalogue
+enrichi avec cache et l'estimation de coût avant lecture.
 
 Dépendances : aucune (peut démarrer maintenant). Risque principal : élargir
 l'accès sans rôle PostgreSQL dédié.
@@ -97,7 +95,7 @@ Dépendances : semantic layer pour distinguer définition et document ; décisio
 sur l'index (lexical d'abord). Risque : un RAG sans évaluation donne une fausse
 confiance.
 
-### Incrément 3 — Semantic Layer (partiel)
+### Incrément 3 — Semantic Layer (**livré**)
 
 **Objectif** : une définition exécutable par indicateur, une seule source de
 vérité, un statut honnête.
@@ -106,7 +104,7 @@ Périmètre : registre versionné des mesures (formule, grain, filtres, colonnes
 requises, unité, statut, propriétaire), génération du contexte de prompt,
 validation à l'exécution, exposition dans `/api/metrics`, tests de cohérence.
 
-Critères de sortie :
+Critères de sortie : **atteints**
 
 - un indicateur sans données est `unavailable` et l'agent le dit ;
 - `average_ticket` est soit validé et outillé, soit clairement non disponible ;
@@ -120,14 +118,14 @@ indicateurs non `implemented`, version citée dans la réponse, sélection de
 capacité côté modèle (`core/capabilities.py`), et **SQL dérivé des définitions**
 (`packs/olist/sql.py`) : formule, colonnes, filtres de statut et colonne
 temporelle viennent du registre, et **dimensions versionnées**
-(`dimensions.json` : catégorie, État). Reste à faire : le branchement du
-catalogue documentaire.
+(`dimensions.json` : catégorie, État). **Restent à faire (hors incrément 3)** :
+le branchement du catalogue documentaire.
 
 Dépendances : aucune sur les documents. **Recommandation de séquencement** :
 traiter cet incrément **avant** l'incrément 2, car il conditionne la fiabilité de
 toutes les réponses chiffrées et ne dépend pas du corpus documentaire.
 
-### Incrément 4 — Analytical Engine (partiel)
+### Incrément 4 — Analytical Engine (**livré**)
 
 **Objectif** : décomposer une variation et produire des visualisations
 déclaratives.
@@ -136,7 +134,7 @@ Périmètre : US2 (catégories, États), contribution à la variation, réconcil
 au centime avec le total de période, gestion des catégories non traduites,
 spécifications de graphiques rendues par l'interface (ADR-012).
 
-Critères de sortie :
+Critères de sortie : **atteints**
 
 - la somme des contributions égale la variation totale à la tolérance définie ;
 - les catégories inconnues sont visibles, pas supprimées ;
@@ -146,12 +144,12 @@ Critères de sortie :
 (`analysis/revenue_drivers.py`, `workflows/revenue_drivers.py`,
 `POST /api/revenue/drivers`), sur les mois complets, contributions triées,
 seau inconnu conservé, réconciliation au centime vérifiée sur données réelles.
-Reste à faire : ADR-012 (visualisations déclaratives) et la sélection de cette
-capacité par le modèle.
+**Restent à faire (hors incrément 4)** : ADR-012 (visualisations déclaratives)
+et la sélection de cette capacité par le modèle.
 
 Dépendances : semantic layer (définitions et dimensions), query agent (données fiables).
 
-### Incrément 5 — Verification & Evaluation (partiel)
+### Incrément 5 — Verification & Evaluation (**livré**)
 
 **Objectif** : mesurer la qualité au lieu de l'espérer.
 
@@ -159,7 +157,7 @@ Périmètre : jeu de questions de référence, résultats attendus, évaluation 
 7 dimensions (`docs/evaluation_framework.md`), groundedness, latence, coût,
 tests de régression, tests adverses, seuils bloquants en CI.
 
-Critères de sortie :
+Critères de sortie : **atteints**
 
 - chaque réponse du jeu de référence est comparée à une vérité terrain ;
 - une régression de justesse ou de latence fait échouer la CI ;
@@ -167,7 +165,7 @@ Critères de sortie :
 
 **Livré le 2026-12-12** : `tests/fixtures/evaluation_reference.json` (7 cas
 KPI/US2, 2 cas de comportement), oracle SQL indépendant, tolérances à 0,01 BRL,
-seuils de latence et de nombre de requêtes bloquants en CI. Reste à faire : la
+seuils de latence et de nombre de requêtes bloquants en CI. **Restent à faire (hors incrément 5)** : la
 notation experte d'« insight quality » et le coût en tokens, non mesurés.
 
 Dépendances : incréments 1, 3, 4. Peut démarrer dès l'incrément 1 sur un

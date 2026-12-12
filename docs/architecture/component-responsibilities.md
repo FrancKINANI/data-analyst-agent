@@ -24,7 +24,7 @@ non construit.
 | Runner | exécuter des étapes typées, router, reprendre, budgéter | connaître un domaine, décider de la sémantique métier | étapes, store, télémétrie | `StepOutcome` | livré |
 | `resolve_followup` | réécrire une question de suivi en question autoportante | inventer une période, produire des paramètres | LLM, mémoire conversationnelle | texte réécrit | livré |
 | `interpret_question` | transformer une question en paramètres validés | écrire du SQL, calculer un montant | LLM, schéma du pack | `PeriodsRequest` / `Clarification` | livré |
-| Sélection de capacité | choisir l'outil ou l'analyse adaptée | exécuter un outil non autorisé | registre, semantic layer | catalogue fermé validé | livré (catalogue borné) |
+| Sélection de capacité | choisir l'outil ou l'analyse adaptée | exécuter un outil non autorisé | registre, semantic layer | catalogue fermé validé | **livré** — catalogue fermé sélectionnable |
 | Planificateur général | décomposer une question non couverte | générer du SQL exécuté sans validation | outils, niveau 2 | plan | prévu |
 | Vérificateur | contrôler cohérence et preuve avant restitution | modifier un résultat sans le signaler | traces, réconciliation | verdict | prévu |
 
@@ -38,7 +38,7 @@ non construit.
 | Exécution PostgreSQL | appliquer `READ ONLY`, timeout, plafond, trace | exposer la chaîne de connexion | DSN, linter | `ToolResult` | livré |
 | Outils Olist | calculer les indicateurs approuvés | accepter un filtre hors vocabulaire | source, schema | `ToolResult` | livré (4 outils) |
 | Analyse US1 | comparer deux périodes, réconcilier, rédiger | utiliser un mois incomplet sans le signaler | outils, définitions | comparaison | livré |
-| Analyse US2 | décomposer par catégorie / État | perdre des lignes non classées | outils | décomposition | partiel |
+| Analyse US2 | décomposer par catégorie / État | perdre des lignes non classées | outils | décomposition | **livré** — réconciliation au centime, seau inconnu conservé, mois complets |
 | SQL généré contrôlé | répondre hors outils avec validation renforcée | exécuter sans AST ni rôle dédié | linter renforcé, rôle PG | `ToolResult` | prévu |
 
 ## Enterprise Knowledge Layer
@@ -57,8 +57,8 @@ non construit.
 | Tests | verrouiller contrats, sécurité, domaine | dépendre du réseau ou d'une clé | code | pytest | livré |
 | CI | exécuter unitaires et intégration | déployer sans cible | GitHub Actions | workflow | livré |
 | Réconciliation | vérifier sommes, couverture, contributions | masquer un écart | résultats, définitions | écart | partiel |
-| Évaluation | mesurer justesse, groundedness, latence, coût | noter une réponse sans vérité terrain | jeu de référence | scores | prévu |
-| Jeu de référence | fournir questions et résultats attendus | contenir des données réelles non maîtrisées | données de test | corpus | prévu |
+| Évaluation | mesurer justesse, groundedness, latence, coût | noter une réponse sans vérité terrain | jeu de référence | scores | **livré** — harnais automatisé, oracle SQL, seuils CI |
+| Jeu de référence | fournir questions et résultats attendus | contenir des données réelles non maîtrisées | données de test | corpus | **livré** — 7 cas KPI/US2 + 2 cas comportement, tolérance 0.01 BRL |
 
 ## Security & Governance
 

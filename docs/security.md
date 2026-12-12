@@ -83,7 +83,18 @@ lignes, plafond, troncature. Une réponse sans trace n'est pas acceptable.
 Pour les outils de découverte, `sql_generated` vaut `None` : l'extension du
 contrat ADR-006 est explicite, pas implicite.
 
-## Identité API et isolation
+## Identité API et isolation — deux questions distinctes
+
+Il existe **deux questions d'autorisation différentes** qu'il ne faut pas confondre :
+
+| Question | Mécanisme actuel | Périmètre |
+|---|---|---|
+| **1. Le système a-t-il le droit d'accéder à une source ?** | `allowed_tables` par source (registre) | Technique — protège le périmètre d'exécution SQL |
+| **2. L'utilisateur a-t-il le droit de consulter ces données ?** | `Principal` + rôles (ADR-015) | Métier — protège l'accès aux résultats |
+
+> **Distinction critique** : `allowed_tables` n'est **pas** un système de permissions utilisateur. C'est une *allowlist technique* qui limite ce que le code *peut* interroger. Les permissions utilisateur (qui voit quoi) sont gérées au niveau API via `Principal` et les rôles.
+
+### Implémentation actuelle
 
 - Chaque route HTTP, y compris le schéma OpenAPI, passe par `get_principal` et
   retourne un `Principal(user_id, tenant_id, roles)`.
@@ -102,6 +113,18 @@ contrat ADR-006 est explicite, pas implicite.
   sont migrées vers `local/local-dev`.
 - Les endpoints runs, résultats de runs, spans et statistiques exigent le rôle
   `admin`. Les listes et lectures de conversation restent limitées au principal.
+
+### Architecture cible — permissions granulaires
+
+À terme, il faudra distinguer :
+
+1. **Accès technique à la source** : déjà fait via `allowed_tables` par source
+2. **Permissions utilisateur par source** : qui peut interroger `olist` vs `crm`
+3. **Permissions par document** : ACL sur la base documentaire (RAG)
+4. **Sécurité lignes/colonnes** : politiques PostgreSQL (RLS) ou filtres sémantiques
+5. **Isolation conversations/données** : déjà fait par `(tenant_id, user_id, thread_id)`
+
+Cette distinction doit apparaître dans `trust-boundaries.md` et guider l'implémentation OIDC/fédération.
 
 ## Limites d'usage LLM
 

@@ -86,6 +86,38 @@ body {
   }
 }
 
+.animate-pulse-soft {
+  animation: pulse-soft 1.2s ease-in-out infinite;
+}
+
+.animate-delay-60 {
+  animation-delay: 60ms;
+}
+
+.animate-delay-120 {
+  animation-delay: 120ms;
+}
+
+.animate-delay-150 {
+  animation-delay: 150ms;
+}
+
+.animate-delay-180 {
+  animation-delay: 180ms;
+}
+
+.animate-delay-240 {
+  animation-delay: 240ms;
+}
+
+.animate-delay-300 {
+  animation-delay: 300ms;
+}
+
+.animate-delay-360 {
+  animation-delay: 360ms;
+}
+
 @keyframes shimmer {
   0% {
     background-position: -200% 0;

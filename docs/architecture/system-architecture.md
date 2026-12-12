@@ -75,6 +75,8 @@ confiance dans `trust-boundaries.md`.
 | Application Next.js | tableau de bord, assistant, écrans de monitoring | **prévu** |
 | Rapports / exports | restituer une analyse hors session | **prévu** |
 
+> **Note** : l'espace d'analyse conversationnelle (questions/réponses avec preuves, graphiques, limites) est **livré** via l'API FastAPI (`POST /api/ask`, `GET /api/runs`, etc.). L'application Next.js qui l'affiche est **prévue**.
+
 Règle : l'expérience ne calcule **aucun** chiffre. Elle affiche `result`,
 `evidence`, `trace`, `limitations` tels que fournis.
 
@@ -85,7 +87,7 @@ Règle : l'expérience ne calcule **aucun** chiffre. Elle affiche `result`,
 | Runner (`core/orchestration/`) | exécuter des étapes typées, router, reprendre, budgéter | **livré** |
 | Interprétation (`interpret_question`) | question → paramètres validés | **livré** |
 | Réécriture de suivi (`resolve_followup`) | question de suivi → question autoportante | **livré** |
-| Sélection de capacité | choisir l'outil ou l'analyse adaptée | **partiel** — routage fixe |
+| Sélection de capacité | choisir l'outil ou l'analyse adaptée | **livré** — catalogue fermé sélectionnable |
 | Planification générale | décomposer une question non couverte | **prévu** |
 | Vérification | contrôler une conclusion avant restitution | **prévu** |
 
@@ -99,7 +101,7 @@ Règle : l'expérience ne calcule **aucun** chiffre. Elle affiche `result`,
 | Exécution (`core/postgres.py`) | transaction `READ ONLY`, timeout, plafond, trace | **livré** |
 | Outils analytiques (`packs/olist/tools.py`) | indicateurs et agrégats approuvés | **livré** (4 outils) |
 | Analyse US1 | comparaison de revenus, réconciliation, réponse | **livré** |
-| Analyse US2 | décomposition par catégorie et État | **partiel** — outils disponibles, parcours et réconciliation à faire |
+| Analyse US2 | décomposition par catégorie et État | **livré** — réconciliation au centime, seau inconnu conservé, mois complets |
 | SQL généré contrôlé | répondre hors outils avec validation renforcée | **prévu** — conditions dans ADR-005 |
 
 ### 4.4 Enterprise Knowledge Layer
@@ -119,8 +121,8 @@ Trois sous-systèmes, à ne pas fusionner (voir §6) :
 | Tests unitaires et d'intégration | verrouiller les contrats et la sécurité | **livré** |
 | CI | exécuter tests et intégration à chaque push | **livré** |
 | Réconciliation interne | vérifier la cohérence d'un résultat (somme, couverture) | **partiel** — US1 |
-| Framework d'évaluation | mesurer justesse, groundedness, latence, coût | **prévu** — documenté, non outillé |
-| Jeu de référence | questions et réponses attendues, régression | **prévu** |
+| Framework d'évaluation | mesurer justesse, groundedness, latence, coût | **livré** — harnais automatisé, oracle SQL, seuils CI |
+| Jeu de référence | questions et réponses attendues, régression | **livré** — 7 cas KPI/US2 + 2 cas comportement, tolérance 0.01 BRL |
 
 ### 4.6 Security & Governance
 
@@ -152,7 +154,38 @@ Trois sous-systèmes, à ne pas fusionner (voir §6) :
 - Pas un système multi-agent par principe : l'orchestration est modulaire, le
   découpage en agents est une option mesurée (ADR-003, ratifié).
 
-## 6. Trois connaissances, trois responsabilités
+## 6. Deux niveaux d'interrogation — distinction architecturale
+
+Le système distingue explicitement deux niveaux d'accès aux données :
+
+| Niveau | Description | État | Condition d'activation |
+|---|---|---|---|
+| **Niveau 1 — Capabilities-based analytics** | Le modèle choisit parmi des capacités prédéfinies, validées et bornées (`revenue_comparison`, `revenue_drivers`, `order_count`, `describe_schema`, etc.) | **Actif** | Déployé en production locale |
+| **Niveau 2 — Controlled Text-to-SQL** | Le modèle propose une requête SQL, validée syntaxiquement (AST), autorisée par source, exécutée avec rôle dédié en lecture seule, bornes d'exécution et coût estimé | **Non activé** | 6 conditions d'ADR-005 remplies + tests adverses verts |
+
+> **Décision** : le niveau 2 n'est pas activé maintenant. L'architecture cible le prévoit explicitement (ADR-005) mais son activation nécessite : validation AST, rôle PostgreSQL dédié, bornes d'exécution/coût, corpus de tests adverses, évaluation de justesse SQL, approbation documentée. Cette distinction doit apparaître dans toute roadmap et vision système.
+
+## 7. Data Context & Relationships — responsabilité explicite
+
+Le Data Catalog et le Semantic Layer ne suffisent pas pour un système multi-sources.
+Il manque la compréhension des **relations entre entités, clés de jointure, grains,
+dépendances entre mesures/dimensions, provenance et fraîcheur**.
+
+Cette responsabilité, nommée **Data Context & Relationships**, englobe :
+
+- **Relations entre entités** : comment `customer_id` relie CRM, facturation, commercial
+- **Clés et chemins de jointure** : jointures naturelles vs artificielles, risque de multiplication
+- **Grain des tables** : transactionnel vs agrégé, cohérence dans les agrégations
+- **Dépendances mesure↔dimension** : `revenue` agrégé par `category` (grain produit), pas par `customer_state` sans jointure
+- **Provenance des données** : source physique, ETL, transformation appliquée
+- **Fraîcheur** : `purchase_ts` max, décalage d'ingestion, fenêtres comparables
+
+> **Intégration** : ce n'est pas un nouveau microservice. C'est une responsabilité
+> conceptuelle à intégrer au **Data Catalog** (relations, grain, provenance) et au
+> **Semantic Layer** (dépendances mesure/dimension, règles de grain).
+> Voir `docs/knowledge/data-context.md` (à créer).
+
+## 8. Trois connaissances, trois responsabilités
 
 | Sous-système | Question | Exemple | Source de vérité |
 |---|---|---|---|
@@ -164,7 +197,7 @@ Les fusionner produirait un objet ambigu : un document ne définit pas un chiffr
 une définition ne raconte pas une procédure, un schéma ne dit pas quelle règle
 métier s'applique. Voir `docs/knowledge/`.
 
-## 7. Invariants d'architecture
+## 9. Invariants d'architecture
 
 1. `src/agent/core/` ne contient aucun nom de table, de mesure ou de vocabulaire
    métier.
@@ -177,8 +210,10 @@ métier s'applique. Voir `docs/knowledge/`.
 7. La mémoire conversationnelle n'est pas une base de connaissances.
 8. Un composant est décrit avec son statut réel : `livré`, `partiel` ou `prévu`.
 9. Aucun code généré n'est exécuté tel quel.
+10. **Data Context & Relationships** est une responsabilité explicite du Data Catalog
+    et du Semantic Layer, pas un sous-système distinct.
 
-## 8. Décisions ouvertes
+## 10. Décisions ouvertes
 
 | Sujet | État | Document |
 |---|---|---|
@@ -189,8 +224,9 @@ métier s'applique. Voir `docs/knowledge/`.
 | Format du semantic layer | **tranché** : JSON versionné, propriétaire et statut par définition | `measures.json`, `docs/knowledge/semantic-layer.md` |
 | Stratégie de récupération documentaire | à décider | `docs/knowledge/retrieval-strategy.md` |
 | Authentification et permissions | à décider | `trust-boundaries.md` |
+| Data Context & Relationships | à formaliser | `docs/knowledge/data-context.md` |
 
-## 9. Hors périmètre de cette version
+## 11. Hors périmètre de cette version
 
 - Choix technologique d'index vectoriel.
 - Déploiement, orchestration de conteneurs, multi-tenant.

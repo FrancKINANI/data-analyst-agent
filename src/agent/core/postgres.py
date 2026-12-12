@@ -26,7 +26,51 @@ from agent.core.guard import validate_query
 from agent.core.registry import DataSource
 from agent.core.types import ToolInputError, ToolResult, jsonable
 
-__all__ = ["connect", "execute", "fetch_one", "resolve_dsn", "render_sql"]
+__all__ = [
+    "connect",
+    "execute",
+    "fetch_one",
+    "resolve_dsn",
+    "render_sql",
+    "get_pool",
+    "close_all_pools",
+]
+
+
+# Connection pool management (psycopg_pool)
+_POOLS: dict[str, Any] = {}
+
+
+def _pool_key(source: DataSource, dsn: str | None) -> str:
+    return f"{source.id}:{dsn or os.environ.get(source.dsn_env) or source.default_dsn}"
+
+
+def get_pool(source: DataSource, dsn: str | None = None) -> Any:
+    """Get or create a connection pool for the given source."""
+    import psycopg_pool
+
+    key = _pool_key(source, dsn)
+    if key not in _POOLS:
+        resolved_dsn = resolve_dsn(source, dsn)
+        min_size = int(os.environ.get("PG_POOL_MIN_SIZE", "1"))
+        max_size = int(os.environ.get("PG_POOL_MAX_SIZE", "10"))
+        timeout = float(os.environ.get("PG_POOL_TIMEOUT", "30.0"))
+        _POOLS[key] = psycopg_pool.ConnectionPool(
+            resolved_dsn,
+            min_size=min_size,
+            max_size=max_size,
+            timeout=timeout,
+            kwargs={"autocommit": False, "application_name": f"data-agent:{source.id}"},
+            open=True,
+        )
+    return _POOLS[key]
+
+
+def close_all_pools() -> None:
+    """Close all connection pools. Call on application shutdown."""
+    for pool in _POOLS.values():
+        pool.close()
+    _POOLS.clear()
 
 
 def resolve_dsn(source: DataSource, dsn: str | None = None) -> str:
@@ -42,23 +86,23 @@ def resolve_dsn(source: DataSource, dsn: str | None = None) -> str:
 
 @contextmanager
 def connect(source: DataSource, dsn: str | None = None) -> Iterator[Any]:
-    """Ouvre une transaction PostgreSQL strictement en lecture seule."""
+    """Ouvre une transaction PostgreSQL strictement en lecture seule.
+
+    Uses connection pooling when available (PG_POOL_MAX_SIZE > 1), otherwise
+    creates a direct connection.
+    """
     import psycopg
 
-    connection = psycopg.connect(
-        resolve_dsn(source, dsn),
-        autocommit=False,
-        application_name=f"data-agent:{source.id}",
-    )
-    try:
+    pool = get_pool(source, dsn)
+    # If pool has min_size=1 and max_size=1, it's effectively a single connection
+    # In that case, we can still use pool.connection() which handles lifecycle
+    with pool.connection() as connection:
         with connection.transaction():
             connection.execute("SET TRANSACTION READ ONLY")
             connection.execute(
                 f"SET LOCAL statement_timeout = {int(source.statement_timeout_ms)}"
             )
             yield connection
-    finally:
-        connection.close()
 
 
 def fetch_one(

@@ -189,16 +189,9 @@ export default function WorkspacePage() {
           {busy ? (
             <div className="animate-fade-up flex items-center gap-2 text-[11px] text-muted">
               <span className="flex gap-1">
-                {[0, 150, 300].map((delay) => (
-                  <span
-                    key={delay}
-                    className="h-1.5 w-1.5 rounded-full bg-sky-400/80"
-                    style={{
-                      animation: "pulse-soft 1.2s ease-in-out infinite",
-                      animationDelay: `${delay}ms`,
-                    }}
-                  />
-                ))}
+                <span className="h-1.5 w-1.5 rounded-full bg-sky-400/80 animate-pulse-soft" />
+                <span className="h-1.5 w-1.5 rounded-full bg-sky-400/80 animate-pulse-soft animate-delay-150" />
+                <span className="h-1.5 w-1.5 rounded-full bg-sky-400/80 animate-pulse-soft animate-delay-300" />
               </span>
               interprétation, SQL, analyse…
             </div>
@@ -419,8 +412,16 @@ function Artifact({ payload }: { payload: Extract<AskResponse, { status: "done" 
       {charts.map((chart, index) => (
         <div
           key={`${chart.title}-${index}`}
-          className="animate-fade-up"
-          style={{ animationDelay: `${index * 60}ms` }}
+          className={
+            `animate-fade-up ${[
+              "animate-delay-60",
+              "animate-delay-120",
+              "animate-delay-180",
+              "animate-delay-240",
+              "animate-delay-300",
+              "animate-delay-360",
+            ][index % 6]}`
+          }
         >
           <BarChart spec={chart} />
         </div>

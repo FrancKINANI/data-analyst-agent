@@ -1,0 +1,263 @@
+# Data Context & Relationships
+
+**Statut** : proposition d'architecture — à valider  
+**Objectif** : formaliser la compréhension des relations, grains, jointures, provenance et fraîcheur des données comme responsabilité explicite du Data Catalog et du Semantic Layer.
+
+---
+
+## 1. Pourquoi ce concept ?
+
+Le Data Catalog décrit *ce qui existe* (tables, colonnes, types).  
+Le Semantic Layer définit *ce que signifient* les mesures et dimensions.
+
+Mais ni l'un ni l'autre ne répondent à :
+
+- Comment `customer_id` relie-t-il le CRM, la facturation et le commercial ?
+- Quelle jointure est naturelle, laquelle multiplie artificiellement les montants ?
+- À quel grain une mesure est-elle agrégée quand elle est croisée avec une dimension ?
+- D'où vient physiquement la donnée, quelles transformations a-t-elle subies ?
+- Quelle est la fraîcheur effective (`max(purchase_ts)`, décalage d'ingestion) ?
+
+Ces questions relèvent du **Data Context & Relationships**.
+
+---
+
+## 2. Responsabilités
+
+| Domaine | Responsabilité | Intégré où |
+|---|---|---|
+| **Relations entre entités** | Clés étrangères logiques, cardinalités, chemins de jointure naturels | Data Catalog |
+| **Clés et chemins de jointure** | Jointures 1:1, 1:N, N:M ; détection des multiplications artificielles | Data Catalog + Semantic Layer |
+| **Grain des tables** | Transactionnel vs agrégé ; cohérence dans les agrégations croisées | Data Catalog |
+| **Dépendances mesure ↔ dimension** | `revenue` par `category` (grain produit) vs `customer_state` (nécessite jointure client) | Semantic Layer |
+| **Provenance des données** | Source physique, ETL, transformations appliquées, responsables | Data Catalog |
+| **Fraîcheur** | `max(purchase_ts)`, décalage max d'ingestion, fenêtres comparables valides | Data Catalog + Semantic Layer |
+
+---
+
+## 3. Modèle de données proposé (JSON)
+
+### 3.1 Relations entre entités (`entity-relationships.json`)
+
+```json
+{
+  "version": 1,
+  "entities": [
+    {
+      "name": "customer",
+      "primary_key": "customer_id",
+      "tables": ["olist.customers", "olist.orders"],
+      "relationships": [
+        {
+          "target": "order",
+          "type": "one-to-many",
+          "foreign_key": "customer_id",
+          "natural_join": true,
+          "notes": "Un client a plusieurs commandes"
+        }
+      ]
+    },
+    {
+      "name": "order",
+      "primary_key": "order_id",
+      "tables": ["olist.orders", "olist.order_items", "olist.payments", "olist.reviews"],
+      "relationships": [
+        {
+          "target": "order_item",
+          "type": "one-to-many",
+          "foreign_key": "order_id",
+          "natural_join": true,
+          "risk": "multiplication",
+          "notes": "Une commande a plusieurs lignes ; agréger AVANT jointure"
+        },
+        {
+          "target": "payment",
+          "type": "one-to-many",
+          "foreign_key": "order_id",
+          "natural_join": false,
+          "risk": "multiplication",
+          "notes": "Plusieurs paiements possibles ; réconciliation séparée"
+        },
+        {
+          "target": "review",
+          "type": "zero-or-one-to-one",
+          "foreign_key": "order_id",
+          "natural_join": true
+        }
+      ]
+    },
+    {
+      "name": "product",
+      "primary_key": "product_id",
+      "tables": ["olist.products", "olist.order_items", "olist.product_category"],
+      "relationships": [
+        {
+          "target": "order_item",
+          "type": "one-to-many",
+          "foreign_key": "product_id",
+          "natural_join": true
+        },
+        {
+          "target": "category",
+          "type": "many-to-one",
+          "foreign_key": "product_category_name",
+          "natural_join": true,
+          "notes": "Certaines catégories non traduites → seau inconnu"
+        }
+      ]
+    },
+    {
+      "name": "seller",
+      "primary_key": "seller_id",
+      "tables": ["olist.sellers", "olist.order_items"],
+      "relationships": [
+        {
+          "target": "order_item",
+          "type": "one-to-many",
+          "foreign_key": "seller_id",
+          "natural_join": true
+        }
+      ]
+    },
+    {
+      "name": "geolocation",
+      "primary_key": "geolocation_zip_code_prefix",
+      "tables": ["olist.geolocation_zip"],
+      "relationships": [
+        {
+          "target": "customer",
+          "type": "many-to-one",
+          "foreign_key": "customer_zip_code_prefix",
+          "natural_join": false,
+          "notes": "Préfixe seulement, pas code postal complet"
+        },
+        {
+          "target": "seller",
+          "type": "many-to-one",
+          "foreign_key": "seller_zip_code_prefix",
+          "natural_join": false
+        }
+      ]
+    }
+  ]
+}
+```
+
+### 3.2 Dépendances mesure ↔ dimension (`measure-dimension-dependencies.json`)
+
+```json
+{
+  "version": 1,
+  "dependencies": [
+    {
+      "measure": "revenue",
+      "native_grain": "order_item",
+      "compatible_dimensions": [
+        { "dimension": "category", "join_path": "order_item → product → category", "risk": "none" },
+        { "dimension": "customer_state", "join_path": "order_item → order → customer → state", "risk": "none" },
+        { "dimension": "seller_state", "join_path": "order_item → seller → state", "risk": "none" },
+        { "dimension": "month", "join_path": "order_item → order → purchase_ts", "risk": "none" }
+      ],
+      "incompatible_dimensions": [],
+      "notes": "Agréger revenue au grain order_item AVANT toute jointure 1:N"
+    },
+    {
+      "measure": "order_count",
+      "native_grain": "order",
+      "compatible_dimensions": [
+        { "dimension": "customer_state", "join_path": "order → customer → state", "risk": "none" },
+        { "dimension": "month", "join_path": "order → purchase_ts", "risk": "none" }
+      ],
+      "incompatible_dimensions": ["category"],
+      "notes": "category nécessite jointure via order_item → multiplication"
+    },
+    {
+      "measure": "freight",
+      "native_grain": "order_item",
+      "compatible_dimensions": [
+        { "dimension": "category", "join_path": "order_item → product → category", "risk": "none" }
+      ],
+      "incompatible_dimensions": [],
+      "notes": "Présenté séparément du revenue (définition approuvée)"
+    }
+  ]
+}
+```
+
+### 3.3 Provenance et fraîcheur (`data-provenance.json`)
+
+```json
+{
+  "version": 1,
+  "sources": [
+    {
+      "table": "olist.orders",
+      "source_system": "Olist CSV",
+      "ingestion_script": "src/pipeline/ingest_olist.py",
+      "transformations": [
+        "Cast timestamps",
+        "Normalize status values",
+        "Drop duplicates on order_id"
+      ],
+      "freshness": {
+        "max_event_timestamp": "2018-08-29",
+        "ingestion_lag_max_hours": 24,
+        "last_ingested": "2026-12-12T10:00:00Z",
+        "comparable_window_end": "2018-08-29"
+      },
+      "owner": "data-engineering",
+      "last_validated": "2026-12-12"
+    },
+    {
+      "table": "olist.order_items",
+      "source_system": "Olist CSV",
+      "ingestion_script": "src/pipeline/ingest_olist.py",
+      "transformations": [
+        "Cast price, freight_value to numeric(12,2)",
+        "Validate order_id exists in olist.orders"
+      ],
+      "freshness": {
+        "max_event_timestamp": "2018-08-29",
+        "ingestion_lag_max_hours": 24,
+        "last_ingested": "2026-12-12T10:00:00Z",
+        "comparable_window_end": "2018-08-29"
+      },
+      "owner": "data-engineering",
+      "last_validated": "2026-12-12"
+    }
+  ]
+}
+```
+
+---
+
+## 4. Règles d'utilisation par l'agent
+
+| Règle | Description |
+|---|---|
+| **Agrégation avant jointure** | Toujours agréger la mesure à son grain natif AVANT de joindre une dimension 1:N |
+| **Jointures naturelles seulement** | N'utiliser que les chemins marqués `natural_join: true` pour les analyses standard |
+| **Risque multiplication** | Si `risk: "multiplication"`, l'agent doit signaler la limitation ou refuser |
+| **Fenêtres comparables** | Vérifier `comparable_window_end` avant d'accepter une période |
+| **Fraîcheur** | Signaler si `last_ingested` > 48h ou si période demandée > `comparable_window_end` |
+
+---
+
+## 5. Intégration au système
+
+| Composant | Utilise |
+|---|---|
+| `QuestionInterpreterStep` | Vérifie compatibilité mesure↔dimension avant de proposer `revenue_drivers` |
+| `RevenueDriversStep` | Applique règle "agrégation avant jointure" pour la décomposition |
+| `Semantic Layer` | Expose `measure_dimension_dependencies` dans le prompt du modèle |
+| `Data Catalog` | Expose `entity_relationships` via `/api/sources/{id}/relationships` (à créer) |
+| `Evaluation Framework` | Vérifie que les décompositions respectent les règles de grain |
+
+---
+
+## 6. Évolutions futures
+
+- **Multi-sources** : Étendre les relations pour mapper `customer_id` entre Olist, CRM, Facturation
+- **Lignée de données** : Ajouter `column_lineage` pour tracer `price` depuis CSV jusqu'à `revenue`
+- **Qualité** : Scores de complétude, unicité, fraîcheur par table/colonne
+- **Catalogue unifié** : Fusionner `entity-relationships`, `measure-dimension-dependencies`, `data-provenance` dans un `data-context.json` versionné unique

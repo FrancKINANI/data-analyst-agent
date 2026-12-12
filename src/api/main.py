@@ -20,27 +20,23 @@ from contextlib import asynccontextmanager
 from datetime import date
 from typing import Any, Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
 from pydantic import BaseModel, Field
 
 from agent import load_packs
-from agent.core import capabilities, discovery, registry, semantic
+from agent.core import capabilities, registry, semantic
 from agent.core.visualizations import comparison_chart, contribution_chart
 from agent.core.conversation import DEFAULT_RECENT_LIMIT, ConversationStore
-from agent.core.postgres import resolve_dsn
-from agent.core.telemetry.span import sanitize
+from agent.core.postgres import resolve_dsn, close_all_pools
+from agent.core.telemetry.span import sanitize, SpanRecorder
 from agent.core.types import SqlSafetyError, ToolInputError, UnknownSourceError
 from agent.packs.olist import schema
 from agent.core.orchestration import Runner, RunState, RunStore
-from agent.core.telemetry.span import SpanRecorder
 from api.budget import BudgetExceeded, DailyUsageBudget
 from api.security import Principal, get_principal, require_admin
-from agent.packs.olist.workflows.revenue_change import (
-    RevenueComparisonStep,
-    compare_revenue_periods,
-)
+from agent.packs.olist.workflows.revenue_change import RevenueComparisonStep
 
 # ---------------------------------------------------------------------------
 # Observabilité : tout passage par le runner laisse une trace persistée
@@ -86,6 +82,7 @@ async def lifespan(_app: FastAPI):
     """Enregistre les packs au démarrage : sans eux, aucun outil n'existe."""
     load_packs()
     yield
+    close_all_pools()
 
 
 app = FastAPI(
