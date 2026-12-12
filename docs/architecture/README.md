@@ -16,6 +16,7 @@
 | 5 | `trust-boundaries.md` | Qu'est-ce qui est fiable, qu'est-ce qui ne l'est pas ? |
 | 6 | `architecture-roadmap.md` | Dans quel ordre construire, avec quels critères de sortie ? |
 | 7 | `adr-review.md` | Quelles décisions tiennent, lesquelles sont révisées ? |
+| 8 | `mgh-note.md` | MGH change-t-elle ADR-005 ou l'orchestration actuelle ? (note non normative) |
 
 ## Légende des statuts
 
