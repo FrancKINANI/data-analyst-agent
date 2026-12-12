@@ -5,4 +5,5 @@ pythonpath = ["src"]
 addopts = "-ra --strict-markers"
 markers = [
     "db: nécessite une base Olist joignable (variable OLIST_TEST_DSN)",
+    "llm: appelle le vrai modèle (variable LLM_API_KEY) ; jamais exécuté en CI",
 ]

@@ -48,8 +48,11 @@ Réponds UNIQUEMENT avec un objet JSON de cette forme :
   "current_start": "AAAA-MM-JJ",
   "current_end": "AAAA-MM-JJ",
   "status_filter": null,
+  "dimension": null,
   "reasoning": "une phrase courte"
 }}
+
+{dimensions}
 
 {capabilities}
 
@@ -57,7 +60,11 @@ Règles :
 - Choisis `capability` uniquement parmi les noms du catalogue ci-dessus. Ne
   fabrique jamais un nom de capacité.
 - `revenue_comparison` : deux périodes sont nécessaires, la période de référence
-  (`base`) et la période comparée (`current`). Vérifie les points suivants.
+  (`base`) et la période comparée (`current`). `dimension` vaut null.
+- `revenue_drivers` : même périodes, puis décomposition de la variation selon
+  `dimension`. Choisis l'identifiant exact d'une dimension disponible dans la
+  liste ci-dessus (jamais un libellé) ; omets-la seulement si la question ne
+  précise aucun axe, auquel cas `category` s'applique.
 - Les bornes sont incluses. Utilise le premier et le dernier jour du mois pour
   une comparaison mensuelle complète.
 - Toute date doit tomber entre {coverage_start} et {coverage_end}.
@@ -85,13 +92,18 @@ class PeriodsRequest:
     current_end: date
     status_filter: str | None
     reasoning: str = ""
+    capability: str = "revenue_comparison"
+    dimension: str | None = None
 
     def to_periods(self) -> dict[str, Any]:
-        return {
+        periods: dict[str, Any] = {
             "base": [self.base_start.isoformat(), self.base_end.isoformat()],
             "current": [self.current_start.isoformat(), self.current_end.isoformat()],
             "status_filter": self.status_filter,
         }
+        if self.dimension is not None:
+            periods["dimension"] = self.dimension
+        return periods
 
 
 @dataclass(frozen=True)
@@ -125,8 +137,23 @@ def build_system_prompt() -> str:
         coverage_end=schema.COVERAGE_END.isoformat(),
         statuses=", ".join(schema.ORDER_STATUSES),
         measures=semantic.prompt_block("olist_postgres"),
+        dimensions=dimension_prompt_block(),
         capabilities=capabilities.capability_prompt(),
     )
+
+
+def dimension_prompt_block(domain: str = "olist") -> str:
+    """Dimensions utilisables, avec identifiant et alias : le modèle choisit l'id."""
+    dimensions = semantic.all_dimensions(domain=domain, status="implemented")
+    if not dimensions:
+        return "Dimensions disponibles : aucune."
+    lines = ["Dimensions disponibles (identifiant à utiliser dans `dimension`) :"]
+    lines.extend(
+        f"  - {definition.id} v{definition.version} : {definition.label} "
+        f"(grain {definition.grain})"
+        for definition in dimensions
+    )
+    return "\n".join(lines)
 
 
 def refusal_for_unavailable(question: str) -> Clarification | None:
@@ -234,6 +261,22 @@ def parse_interpretation(
                 f"{schema.COVERAGE_END}) : {start} → {end}."
             )
 
+    dimension: str | None = None
+    if capability.name == "revenue_drivers":
+        raw_dimension = payload.get("dimension")
+        if raw_dimension is None or str(raw_dimension).strip() == "":
+            raw_dimension = "category"
+        try:
+            resolved = semantic.get_dimension(str(raw_dimension))
+        except semantic.UnknownDimensionError as error:
+            raise ToolInputError(str(error)) from error
+        if not resolved.usable:
+            raise ToolInputError(
+                f"Dimension {resolved.id!r} non disponible ({resolved.status}). "
+                f"{resolved.notes}"
+            )
+        dimension = resolved.id
+
     status = payload.get("status_filter")
     if status is not None:
         if not isinstance(status, str) or status.strip().lower() not in schema.ORDER_STATUSES:
@@ -250,6 +293,8 @@ def parse_interpretation(
         current_end=current_end,
         status_filter=status,
         reasoning=reasoning,
+        capability=capability.name,
+        dimension=dimension,
     )
 
 
@@ -323,14 +368,22 @@ class QuestionInterpreterStep:
         state.data["interpretation"] = {
             "reasoning": result.reasoning,
             "status_filter": result.status_filter,
+            "capability": result.capability,
         }
-        state.data["next"] = self._next_step
+        if result.capability == "revenue_drivers":
+            state.data["dimension"] = result.dimension
+            state.data["interpretation"]["dimension"] = result.dimension
+            state.data["next"] = "revenue_drivers"
+        else:
+            state.data["next"] = self._next_step
 
         return StepOutcome(
             state,
             attributes={
+                "capability": result.capability,
                 "base": f"{result.base_start}→{result.base_end}",
                 "current": f"{result.current_start}→{result.current_end}",
                 "status_filter": result.status_filter,
+                "dimension": result.dimension,
             },
         )

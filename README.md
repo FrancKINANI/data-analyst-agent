@@ -160,27 +160,35 @@ un schéma ou un format = ajouter un pack dans `src/agent/packs/`, sans toucher 
   registre, transaction `READ ONLY`, plafond et troncature signalée. Aucune ligne
   métier n'est lue
 - `src/agent/core/capabilities.py` — **sélection de capacité** : le modèle choisit
-  dans un catalogue fermé (`revenue_comparison`, `describe_schema`,
-  `list_data_sources`, `describe_data_source`, `list_capabilities`), dans le même
+  dans un catalogue fermé (`revenue_comparison`, `revenue_drivers`,
+  `describe_schema`, `list_data_sources`, `describe_data_source`,
+  `list_capabilities`), dans le même
   JSON que l'interprétation — aucun appel supplémentaire. Un nom inconnu, un
   argument non déclaré ou une table hors allowlist sont refusés avant exécution
 - `src/agent/core/conversation/summary.py` + `POST /api/conversations/{id}/summary`
   — **résumé de session** généré à la demande : prompt borné, champs structurés
   seulement, échec sans écraser l'ancien résumé. Il est relu par la réécriture
   des questions de suivi
-- **US2** — `POST /api/revenue/drivers` : décomposition par catégorie ou par État,
-  sur les mois complets, contributions triées, catégories inconnues visibles,
-  réconciliation au centime du total. La réponse dit explicitement qu'une
-  décomposition n'établit pas de causalité
+- **US2** — `POST /api/revenue/drivers` **et capacité `revenue_drivers`** :
+  décomposition par catégorie ou par État, sur les mois complets, contributions
+  triées, catégories inconnues visibles, réconciliation au centime du total. Le
+  modèle choisit la capacité et le champ `dimension` (identifiant du registre),
+  validé avant toute requête. La réponse dit explicitement qu'une décomposition
+  n'établit pas de causalité
 - **Dimensions versionnées** — `packs/olist/dimensions.json` : catégorie et État
   client avec colonne, grain, seau inconnu, statut et version, exposés par
   `/api/metrics`
+- **Visualisations ADR-012** — `src/agent/core/visualizations.py` : specs
+  déclaratifs validés (histogramme comparatif, contributions avec le seau inconnu
+  signalé), exposés dans `charts` et `visualization` ; aucun code n'est exécuté
 - **Évaluation** — `tests/fixtures/evaluation_reference.json` + `tests/test_evaluation.py` :
   jeu de référence, oracle SQL indépendant, tolérances à 0,01 BRL et seuils de
-  latence/requêtes bloquants en CI
+  latence/requêtes bloquants en CI. `tests/test_llm_evaluation.py` mesure en plus,
+  sur demande (`pytest -m llm`), la latence de bout en bout, les tokens et le coût
+  estimé avec le vrai modèle
 
 **Tests et CI livrés (2026-12-11)** :
-- `tests/` — 274 tests : linter SQL, validation des périodes et des vocabulaires,
+- `tests/` — 289 tests (dont 3 opt-in avec le vrai modèle) : linter SQL, validation des périodes et des vocabulaires,
   interprétation avec un faux modèle, réécriture des questions de suivi, mémoire
   conversationnelle, comparaison, orchestration/reprise, spans, API ; intégration
   PostgreSQL (transaction READ ONLY, plafond, couverture)

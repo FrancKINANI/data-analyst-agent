@@ -231,6 +231,9 @@ bornée aux sources autorisées (ADR-004, docs/knowledge/semantic-layer.md).
 
 - [x] T031 [P] Versionner les dimensions (catégorie, État client) dans `packs/olist/dimensions.json` et `core/semantic.py` : colonne, grain, seau inconnu, statut, version, alias
 - [x] T032 [P] Outiller l'évaluation : jeu de référence (`tests/fixtures/evaluation_reference.json`), oracle SQL indépendant, tolérances à 0,01 BRL, seuils de latence et de requêtes bloquants en CI
+- [x] T033 [US2] Rendre la décomposition sélectionnable : capacité `revenue_drivers` dans le catalogue fermé, champ `dimension` validé par le registre dans l'interprétation, routage `/api/ask` vers l'étape dédiée
+- [x] T034 [P] Specs de visualisation déclaratifs (ADR-012) : histogramme de comparaison et de contributions, validés côté serveur, exposés dans `charts` sans exécuter de code
+- [x] T035 [P] Mesurer latence, tokens et coût de bout en bout avec le vrai modèle : `tests/test_llm_evaluation.py` (marqueur `llm`, opt-in, jamais en CI)
 
 ### Note d’exécution — US2 et évaluation (2026-12-12)
 

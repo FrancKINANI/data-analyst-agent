@@ -179,8 +179,29 @@ def test_revenue_drivers_endpoint_reconciles(api, monkeypatch, olist_dsn) -> Non
     assert payload["dimension"] == "category"
     assert payload["dimension_version"] == 1
     assert payload["segments"]
-    assert payload["change"]["relative_percent"] == 276.93
+    expected_relative = round(
+        (
+            payload["current"]["comparable_revenue"]
+            - payload["base"]["comparable_revenue"]
+        )
+        / payload["base"]["comparable_revenue"]
+        * 100,
+        2,
+    )
+    assert payload["change"]["relative_percent"] == pytest.approx(
+        expected_relative, abs=0.01
+    )
+    total = sum(segment["current"] for segment in payload["segments"])
+    if payload.get("others"):
+        total += payload["others"]["current"]
+    assert total == pytest.approx(payload["current"]["comparable_revenue"], abs=0.01)
     assert "aucune causalité" in payload["answer"]
+    chart = payload["visualization"]
+    assert chart["type"] == "bar"
+    assert chart["y"]["unit"] == "BRL"
+    assert len(chart["series"][0]["points"]) == len(payload["segments"]) + (
+        1 if payload.get("others") else 0
+    )
 
     monitored = api.get(f"/api/runs/{payload['run_id']}").json()
     assert monitored["status"] == "done"
@@ -188,6 +209,44 @@ def test_revenue_drivers_endpoint_reconciles(api, monkeypatch, olist_dsn) -> Non
         event.get("step") == "revenue_drivers" or "revenue_drivers" in str(event)
         for event in monitored["events"]
     )
+
+
+@pytest.mark.db
+def test_ask_can_select_revenue_drivers(
+    api, monkeypatch, make_llm, olist_dsn
+) -> None:
+    monkeypatch.setenv("DATABASE_URL", olist_dsn)
+    fake = make_llm(
+        payload={
+            "capability": "revenue_drivers",
+            "dimension": "category",
+            "clarification_required": False,
+            "base_start": "2017-01-01",
+            "base_end": "2017-03-31",
+            "current_start": "2018-01-01",
+            "current_end": "2018-03-31",
+            "reasoning": "décomposition par catégorie",
+        }
+    )
+    monkeypatch.setattr(
+        "agent.core.llm.OpenAICompatibleLLM.from_env", classmethod(lambda cls: fake)
+    )
+
+    response = api.post(
+        "/api/ask",
+        json={"question": "quelles catégories expliquent la variation du revenu ?"},
+    )
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["status"] == "done"
+    assert payload["capability"]["name"] == "revenue_drivers"
+    assert payload["capability"]["dimension"] == "category"
+    assert payload["evidence"]["dimension_version"] == 1
+    assert payload["evidence"]["reconciled"] is True
+    assert "aucune causalité" in payload["response"]
+    assert payload["charts"] and payload["charts"][0] == payload["visualization"]
+    assert payload["result"]["valeurs_annexes"]["segments"]
 
 
 @pytest.mark.db

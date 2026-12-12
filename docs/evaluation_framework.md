@@ -12,15 +12,39 @@ Le cadre est outillé, pas seulement documenté :
 | Oracle indépendant | `tests/test_evaluation.py` | recalcule la vérité terrain en SQL, sans passer par les outils |
 | Seuils bloquants | même fichier, clé `thresholds` | 0,01 BRL, 5 s, 6 requêtes SQL ; dépassement = échec CI |
 | Dimensions couvertes | `kpi_accuracy`, `sql_correctness`, `groundedness`, `task_completion` | vérifiées automatiquement |
-| Dimensions non outillées | `insight quality`, `latency` de bout en bout avec LLM, `cost` en tokens | restent à instrumenter |
+| Modèle réel (opt-in) | `tests/test_llm_evaluation.py`, marqueur `llm` | latence de bout en bout, tokens, coût estimé ; jamais exécuté en CI |
+| Dimensions non outillées | `insight quality` | reste une revue humaine |
 
 Les cas de décomposition vérifient en plus la réconciliation au centime et
 l'absence de conclusion causale dans le texte. Le harnais tourne dans le job
 d'intégration PostgreSQL : une régression chiffrée casse la CI.
 
-**Limite assumée** : l'évaluation n'appelle pas le modèle. Elle mesure les
-chiffres, les preuves et les refus déterministes ; la qualité rédactionnelle
+**Limite assumée** : l'évaluation par défaut n'appelle pas le modèle. Elle mesure
+les chiffres, les preuves et les refus déterministes ; la qualité rédactionnelle
 reste une revue humaine.
+
+### Mesure avec le vrai modèle (opt-in)
+
+```bash
+export LLM_API_KEY=…                 # jamais en CI
+export OLIST_TEST_DSN=postgresql://…
+export LLM_PRICE_INPUT_PER_1M=…     # tarifs optionnels, en dollars
+.venv/bin/python -m pytest -m llm -q
+```
+
+Trois questions de référence passent par l'interprétation réelle, puis par le
+parcours SQL : comparaison T1 2017 / T1 2018, décomposition par catégorie et par
+État. Chaque cas vérifie que les paramètres extraits correspondent au cas, que
+les montants réconcilient l'oracle à 0,01 BRL, et mesure :
+
+- la **latence de bout en bout** (modèle + analyse + SQL), seuil
+  `LLM_EVAL_LATENCY_MS` (30 s par défaut, à ajuster au fournisseur) ;
+- les **tokens** renvoyés par le fournisseur (`usage`) ; sans eux, le test
+  échoue plutôt que d'afficher zéro ;
+- le **coût estimé**, uniquement si les deux tarifs sont fournis. Sans tarif, le
+  rapport porte `cost_usd: null` : aucun coût n'est inventé.
+
+Le rapport est écrit dans `data/llm_evaluation.json` ; il n'est pas versionné.
 
 ## Dimensions d'évaluation
 

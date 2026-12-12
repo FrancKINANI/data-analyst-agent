@@ -149,8 +149,18 @@ def test_period_without_a_complete_month_is_refused() -> None:
 # ---------------------------------------------------------------------------
 
 
+def _full_dataset(dsn: str) -> bool:
+    import psycopg
+
+    with psycopg.connect(dsn) as connection:
+        rows = connection.execute("SELECT count(*) FROM olist.orders").fetchone()
+    return int(rows[0]) >= 50_000
+
+
 @pytest.mark.db
 def test_real_category_decomposition_reconciles_and_shows_unknown(olist_dsn: str) -> None:
+    from agent.packs.olist.tools import get_monthly_revenue
+
     result = workflow.compare_revenue_drivers(
         "2017-01-01",
         "2017-03-31",
@@ -162,10 +172,21 @@ def test_real_category_decomposition_reconciles_and_shows_unknown(olist_dsn: str
     )
     decomposition = result.decomposition
 
+    # La référence est le KPI mensuel, pas la décomposition elle-même.
+    base = get_monthly_revenue("2017-01-01", "2017-03-31", dsn=olist_dsn)
+    current = get_monthly_revenue("2018-01-01", "2018-03-31", dsn=olist_dsn)
     assert decomposition.reconciled is True
-    assert decomposition.base_total == 733398.94
-    assert decomposition.current_total == 2764402.78
-    assert any(segment.unknown for segment in decomposition.segments)
+    assert decomposition.base_total == pytest.approx(
+        sum(row["revenu_produits"] for row in base.rows), abs=0.01
+    )
+    assert decomposition.current_total == pytest.approx(
+        sum(row["revenu_produits"] for row in current.rows), abs=0.01
+    )
+
+    # Le seau inconnu n'existe que sur le jeu Olist complet : la CI utilise six
+    # commandes toutes catégorisées.
+    if _full_dataset(olist_dsn):
+        assert any(segment.unknown for segment in decomposition.segments)
 
     total = sum(segment.current for segment in decomposition.segments) + (
         decomposition.others.current if decomposition.others else 0.0

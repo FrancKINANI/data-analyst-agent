@@ -26,6 +26,7 @@ from pydantic import BaseModel, Field
 
 from agent import load_packs
 from agent.core import capabilities, discovery, registry, semantic
+from agent.core.visualizations import comparison_chart, contribution_chart
 from agent.core.conversation import DEFAULT_RECENT_LIMIT, ConversationStore
 from agent.core.postgres import resolve_dsn
 from agent.core.telemetry.span import sanitize
@@ -274,7 +275,15 @@ def revenue_compare(request: RevenueCompareRequest) -> dict[str, Any]:
     if comparison is None:  # garde-fou : une réponse sans résultat serait un bug
         raise HTTPException(status_code=500, detail="Run terminé sans comparaison.")
 
-    return sanitize({**comparison, "run_id": state.run_id})
+    chart = comparison_chart(comparison)
+    return sanitize(
+        {
+            **comparison,
+            "run_id": state.run_id,
+            "charts": [chart] if chart else [],
+            "visualization": chart,
+        }
+    )
 
 
 @app.post("/api/revenue/drivers", tags=["analyse"])
@@ -321,7 +330,15 @@ def revenue_drivers(request: RevenueDriversRequest) -> dict[str, Any]:
     if decomposition is None:  # garde-fou : une réponse sans résultat serait un bug
         raise HTTPException(status_code=500, detail="Run terminé sans décomposition.")
 
-    return sanitize({**decomposition, "run_id": state.run_id})
+    chart = contribution_chart(decomposition)
+    return sanitize(
+        {
+            **decomposition,
+            "run_id": state.run_id,
+            "charts": [chart] if chart else [],
+            "visualization": chart,
+        }
+    )
 
 
 @app.post("/api/ask", tags=["analyse"])
@@ -340,6 +357,7 @@ def ask(request: AskRequest) -> dict[str, Any]:
     from agent.packs.olist.workflows.interpret_question import QuestionInterpreterStep
     from agent.packs.olist.workflows.resolve_followup import FollowupResolutionStep
     from agent.packs.olist.workflows.revenue_change import RevenueComparisonStep
+    from agent.packs.olist.workflows.revenue_drivers import RevenueDriversStep
 
     try:
         llm = OpenAICompatibleLLM.from_env()
@@ -368,6 +386,7 @@ def ask(request: AskRequest) -> dict[str, Any]:
             ),
             "capability": CapabilityStep(),
             "revenue_comparison": RevenueComparisonStep(),
+            "revenue_drivers": RevenueDriversStep(),
         },
         lambda state: state.data.get(
             "next", "resolve_followup" if history else "interpret_question"
@@ -406,6 +425,24 @@ def ask(request: AskRequest) -> dict[str, Any]:
                 run_id=state.run_id,
             )
         return sanitize(_capability_payload(state, request))
+
+    if state.data.get("decomposition"):
+        decomposition = state.data["decomposition"]
+        if request.thread_id:
+            conversation_store.append_turn(
+                request.thread_id,
+                request.question,
+                rewritten_question=state.data.get("rewritten_question"),
+                periods=state.data.get("periods"),
+                result={
+                    "metric": decomposition.get("metric"),
+                    "dimension": decomposition.get("dimension"),
+                    "change": decomposition.get("change"),
+                    "reconciled": decomposition.get("reconciled"),
+                },
+                run_id=state.run_id,
+            )
+        return sanitize(_drivers_payload(state, decomposition, request))
 
     comparison = state.data.get("comparison", {})
 
@@ -642,6 +679,7 @@ def _ask_payload(
         for trace in traces
         if isinstance(trace.get("row_count"), (int, float))
     ]
+    chart = comparison_chart(comparison)
 
     return {
         "status": "done",
@@ -706,10 +744,96 @@ def _ask_payload(
             ),
         },
         "interpretation": state.data.get("interpretation"),
-        # ADR-012 : aucune visualisation n'est encore produite. Le champ reste
-        # présent et vide pour que le contrat ne soit pas inventé côté client.
-        "charts": [],
-        "visualization": None,
+        # ADR-012 : spec déclaratif, aucun code exécuté. Le champ reste présent
+        # et vide si aucune donnée ne permet de le construire.
+        "charts": _charts(chart),
+        "visualization": chart,
+    }
+
+
+def _charts(chart: dict[str, Any] | None) -> list[dict[str, Any]]:
+    return [chart] if chart else []
+
+
+def _drivers_payload(
+    state: RunState, decomposition: dict[str, Any], request: AskRequest
+) -> dict[str, Any]:
+    """Réponse d'une décomposition sélectionnée par le modèle, au format ADR-008."""
+    definition = semantic.get_measure(decomposition.get("metric") or "revenue")
+    base = decomposition.get("base") or {}
+    current = decomposition.get("current") or {}
+    traces = list(decomposition.get("traces") or ())
+    warnings = list(decomposition.get("warnings") or ())
+    chart = contribution_chart(decomposition)
+
+    return {
+        "status": "done",
+        "run_id": state.run_id,
+        "thread_id": request.thread_id,
+        "question": state.question,
+        "rewritten_question": state.data.get("rewritten_question"),
+        "capability": {
+            "name": "revenue_drivers",
+            "dimension": decomposition.get("dimension"),
+        },
+        "response": decomposition.get("answer"),
+        "evidence": {
+            "indicator": definition.id,
+            "indicator_version": definition.version,
+            "formula": definition.definition,
+            "grain": definition.grain_description or definition.grain,
+            "dimension": decomposition.get("dimension"),
+            "dimension_version": decomposition.get("dimension_version"),
+            "tables_used": ["olist.orders", "olist.order_items"],
+            "filters_applied": {
+                "period": (
+                    f"{base.get('start')} → {base.get('end')} ; "
+                    f"{current.get('start')} → {current.get('end')}"
+                ),
+                "status": decomposition.get("status_filter") or "exclus par défaut",
+            },
+            "sql_query": "\n\n".join(
+                str(trace.get("sql_generated"))
+                for trace in traces
+                if trace.get("sql_generated")
+            ),
+            "limitations": warnings,
+            "reconciled": decomposition.get("reconciled"),
+        },
+        "result": {
+            "valeur_principale": None,
+            "unite": decomposition.get("currency"),
+            "valeurs_annexes": {
+                "base": base,
+                "current": current,
+                "change": decomposition.get("change"),
+                "segments": decomposition.get("segments"),
+                "others": decomposition.get("others"),
+            },
+        },
+        "trace": {
+            "tool": "get_dimension_distribution",
+            "input": {"periods": state.data.get("periods")},
+            "tools": traces,
+            "steps": [
+                event
+                for event in state.event_log
+                if event.get("type") == "step_started"
+            ],
+        },
+        "limitations_globales": {
+            "hors_couverture": (
+                f"Les données Olist couvrent {schema.COVERAGE_START} → "
+                f"{schema.COVERAGE_END}."
+            ),
+            "donnees_manquantes": "Non évalué par ce parcours ; voir evidence.limitations.",
+            "hypotheses": (
+                "Décomposition descriptive de la variation : aucune causalité."
+            ),
+        },
+        "interpretation": state.data.get("interpretation"),
+        "charts": _charts(chart),
+        "visualization": chart,
     }
 
 

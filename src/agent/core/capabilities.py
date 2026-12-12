@@ -175,6 +175,16 @@ for _capability in (
         inputs=(),
         handler=_run_list_capabilities,
     ),
+    Capability(
+        name="revenue_drivers",
+        kind="analysis",
+        description=(
+            "Décompose la variation de revenu entre deux périodes par catégorie ou "
+            "par État ; les segments réconcilient le total, sans causalité."
+        ),
+        inputs=("dimension?",),
+        measures=("revenue",),
+    ),
 ):
     register_capability(_capability)
 

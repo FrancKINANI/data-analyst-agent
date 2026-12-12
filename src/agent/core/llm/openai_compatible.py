@@ -22,6 +22,8 @@ class OpenAICompatibleLLM:
 
     def __init__(self, config: LLMConfig) -> None:
         self._config = config
+        # Consommation du dernier appel, quand le fournisseur la renvoie.
+        self.last_usage: dict[str, Any] | None = None
 
     @classmethod
     def from_env(cls) -> "OpenAICompatibleLLM":
@@ -73,6 +75,8 @@ class OpenAICompatibleLLM:
         try:
             envelope = json.loads(raw)
             content = envelope["choices"][0]["message"]["content"]
+            usage = envelope.get("usage")
+            self.last_usage = usage if isinstance(usage, dict) else None
         except (ValueError, KeyError, IndexError, TypeError) as error:
             raise LLMError("Réponse du modèle illisible (enveloppe inattendue).") from error
 

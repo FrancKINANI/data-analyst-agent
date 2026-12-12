@@ -125,8 +125,36 @@ rendue visible.
 
 La réponse de `POST /api/ask` réutilise le format d'ADR-008 :
 `response`, `evidence`, `result`, `trace`, `limitations_globales`, auxquels
-s'ajoutent `charts` (`[]`) et `visualization` (`null` tant qu'ADR-012 n'est pas
-implémenté). L'écart est visible dans la réponse, pas masqué par le client.
+s'ajoutent `charts` et `visualization` (premier graphique, ou `null`).
+
+### Spec de graphique (ADR-012)
+
+Un spec est **déclaratif** : le frontend le rend, il ne l'exécute pas. Le
+catalogue est volontairement minimal (histogramme) ; un besoin non couvert
+renvoie `charts: []`, jamais un graphique improvisé.
+
+```json
+{
+  "type": "bar",
+  "title": "Contribution à la variation de revenu",
+  "subtitle": "par catégorie (v1) — décrit où, pas pourquoi",
+  "x": {"label": "segment", "type": "category"},
+  "y": {"label": "variation", "unit": "BRL"},
+  "series": [{
+    "name": "contribution",
+    "points": [{"label": "…", "value": 12.5, "emphasis": "increase"}]
+  }],
+  "source": "olist_postgres"
+}
+```
+
+Règles vérifiées côté serveur (`core/visualizations.py`) : type dans le
+catalogue, libellés non vides, valeurs finies, 50 points maximum, `emphasis`
+parmi `neutral` / `increase` / `decrease` / `unknown`, aucun champ supplémentaire.
+Le seau inconnu porte `emphasis: "unknown"` : il reste visible.
+
+L'écart de réconciliation est visible dans la réponse (`reconciled`,
+`warnings`), pas masqué par le client.
 
 ## Implications pour l'implémentation
 
@@ -191,9 +219,11 @@ chaque appel écrit une span `llm.complete_json` avec le fournisseur, le modèle
 statut et la durée. La latence du modèle est donc distincte de celle du SQL, et
 l'écran doit l'afficher comme une étape.
 
-Deux zones restent aveugles, et l'interface ne doit pas les combler :
+Deux zones restent aveugles dans l'interface, et elle ne doit pas les combler :
 
-- **Tokens et coût** : non mesurés à ce jour, aucun champ ne doit être estimé ;
+- **Tokens et coût** : absents des spans, donc absents de l'écran. Ils sont
+  mesurés hors ligne par `tests/test_llm_evaluation.py` (marqueur `llm`), pas par
+  le monitoring ; aucun champ ne doit être estimé côté client ;
 - **Corrélation fine** : la span LLM porte le `run_id` mais pas encore de
   `parent_id` ; le regroupement se fait par run, pas par étape.
 

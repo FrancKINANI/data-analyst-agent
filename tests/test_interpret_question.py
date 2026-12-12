@@ -282,7 +282,66 @@ def test_step_writes_validated_periods_for_the_next_step(make_llm) -> None:
     assert outcome.state.data["next"] == "revenue_comparison"
     assert outcome.state.data["interpretation"]["reasoning"] == "deux trimestres complets"
     assert outcome.attributes == {
+        "capability": "revenue_comparison",
         "base": "2017-01-01→2017-03-31",
         "current": "2017-04-01→2017-06-30",
         "status_filter": "delivered",
+        "dimension": None,
     }
+
+
+# ---------------------------------------------------------------------------
+# Décomposition sélectionnable (US2)
+# ---------------------------------------------------------------------------
+
+
+def test_prompt_lists_usable_dimensions_and_the_drivers_capability() -> None:
+    prompt = build_system_prompt()
+
+    assert "revenue_drivers" in prompt
+    assert "category v1" in prompt
+    assert "customer_state v1" in prompt
+
+
+def test_drivers_selection_resolves_an_alias_to_the_registry_id() -> None:
+    result = parse_interpretation(
+        payload(capability="revenue_drivers", dimension="catégorie")
+    )
+
+    assert isinstance(result, PeriodsRequest)
+    assert result.capability == "revenue_drivers"
+    assert result.dimension == "category"
+    assert result.to_periods()["dimension"] == "category"
+
+
+def test_drivers_selection_defaults_to_category_when_no_axis_is_named() -> None:
+    result = parse_interpretation(payload(capability="revenue_drivers", dimension=None))
+    assert isinstance(result, PeriodsRequest)
+    assert result.dimension == "category"
+
+
+def test_unknown_dimension_is_refused() -> None:
+    with pytest.raises(ToolInputError, match="Dimension inconnue"):
+        parse_interpretation(payload(capability="revenue_drivers", dimension="ville"))
+
+
+def test_comparison_selection_never_carries_a_dimension() -> None:
+    result = parse_interpretation(payload(dimension="customer_state"))
+    assert isinstance(result, PeriodsRequest)
+    assert result.dimension is None
+    assert "dimension" not in result.to_periods()
+
+
+def test_step_routes_drivers_to_their_own_step(make_llm) -> None:
+    llm = make_llm(
+        payload=payload(capability="revenue_drivers", dimension="customer_state")
+    )
+    outcome = QuestionInterpreterStep(llm=llm).run(
+        RunState(question="quels États expliquent la variation du T1 2017 au T1 2018 ?")
+    )
+
+    assert outcome.outcome is Outcome.CONTINUE
+    assert outcome.state.data["next"] == "revenue_drivers"
+    assert outcome.state.data["dimension"] == "customer_state"
+    assert outcome.state.data["periods"]["dimension"] == "customer_state"
+    assert outcome.state.data["interpretation"]["capability"] == "revenue_drivers"
