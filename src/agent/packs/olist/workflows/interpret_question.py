@@ -11,6 +11,7 @@ déterministes, sans clé d'API (voir `agent/core/llm/base.py`).
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from datetime import date
 from typing import Any, Mapping
@@ -47,8 +48,11 @@ Réponds UNIQUEMENT avec un objet JSON de cette forme :
   "base_end": "AAAA-MM-JJ",
   "current_start": "AAAA-MM-JJ",
   "current_end": "AAAA-MM-JJ",
+  "start_date": null,
+  "end_date": null,
   "status_filter": null,
   "dimension": null,
+  "top": null,
   "reasoning": "une phrase courte"
 }}
 
@@ -64,7 +68,11 @@ Règles :
 - `revenue_drivers` : même périodes, puis décomposition de la variation selon
   `dimension`. Choisis l'identifiant exact d'une dimension disponible dans la
   liste ci-dessus (jamais un libellé) ; omets-la seulement si la question ne
-  précise aucun axe, auquel cas `category` s'applique.
+  précise aucun axe, auquel cas `category` s'applique. `top` peut fixer le
+  nombre de segments détaillés (entier de 1 à 50), sinon null.
+- `order_count` : une seule période suffit ; renseigne `start_date` et
+  `end_date` (incluses), et laisse les quatre autres dates à null. Réponds au
+  nombre de commandes distinctes, pas au revenu.
 - Les bornes sont incluses. Utilise le premier et le dernier jour du mois pour
   une comparaison mensuelle complète.
 - Toute date doit tomber entre {coverage_start} et {coverage_end}.
@@ -94,6 +102,7 @@ class PeriodsRequest:
     reasoning: str = ""
     capability: str = "revenue_comparison"
     dimension: str | None = None
+    top: int | None = None
 
     def to_periods(self) -> dict[str, Any]:
         periods: dict[str, Any] = {
@@ -103,7 +112,27 @@ class PeriodsRequest:
         }
         if self.dimension is not None:
             periods["dimension"] = self.dimension
+        if self.top is not None:
+            periods["top"] = self.top
         return periods
+
+
+@dataclass(frozen=True)
+class OrderCountRequest:
+    """Période unique validée pour un décompte de commandes."""
+
+    start: date
+    end: date
+    status_filter: str | None
+    reasoning: str = ""
+    capability: str = "order_count"
+
+    def to_request(self) -> dict[str, Any]:
+        return {
+            "start": self.start.isoformat(),
+            "end": self.end.isoformat(),
+            "status_filter": self.status_filter,
+        }
 
 
 @dataclass(frozen=True)
@@ -194,13 +223,34 @@ def interpret_question(
     if refusal is not None:
         return refusal
 
-    payload = llm.complete_json(build_system_prompt(), question.strip())
-    return parse_interpretation(payload)
+    system = build_system_prompt()
+    payload = llm.complete_json(system, question.strip())
+    try:
+        return parse_interpretation(payload)
+    except ToolInputError as error:
+        # Un paramètre invalide est rendu au modèle **une seule fois**, avec le
+        # message de validation. Même schéma, mêmes règles : le modèle corrige
+        # un paramètre, il n'élargit pas son périmètre.
+        repair_prompt = (
+            "Question : "
+            + question.strip()
+            + "\nRéponse précédente (JSON) : "
+            + json.dumps(payload, ensure_ascii=False, default=str)
+            + "\nErreur de validation : "
+            + str(error)
+            + "\nCorrige uniquement les paramètres fautifs et renvoie le même "
+            "objet JSON, sans commentaire ni SQL."
+        )
+        repaired = llm.complete_json(system, repair_prompt)
+        try:
+            return parse_interpretation(repaired)
+        except ToolInputError:
+            raise error from None
 
 
 def parse_interpretation(
     payload: Mapping[str, Any],
-) -> PeriodsRequest | CapabilityRequest | Clarification:
+) -> PeriodsRequest | OrderCountRequest | CapabilityRequest | Clarification:
     """Valide la sortie du modèle contre le domaine et le catalogue de capacités.
 
     Séparé de l'appel réseau pour être testable sans modèle.
@@ -232,14 +282,40 @@ def parse_interpretation(
             name=capability.name, arguments=arguments, reasoning=reasoning
         )
 
+    status = _parse_status(payload)
+
+    if capability.name == "order_count":
+        missing = [
+            key
+            for key in ("start_date", "end_date")
+            if not isinstance(payload.get(key), str)
+            or not str(payload.get(key)).strip()
+        ]
+        if missing:
+            return Clarification(
+                "Précisez la période du décompte : il manque "
+                + ", ".join(missing)
+                + "."
+            )
+        start = _parse_date(payload["start_date"], "start_date")
+        end = _parse_date(payload["end_date"], "end_date")
+        _validate_window("période du décompte", start, end)
+        return OrderCountRequest(
+            start=start,
+            end=end,
+            status_filter=status,
+            reasoning=reasoning,
+            capability=capability.name,
+        )
+
     missing = [
         key
         for key in ("base_start", "base_end", "current_start", "current_end")
         if not isinstance(payload.get(key), str) or not str(payload.get(key)).strip()
     ]
     if missing:
-        raise ToolInputError(
-            "Périodes incomplètes dans la sortie du modèle : " + ", ".join(missing) + "."
+        return Clarification(
+            "Précisez la comparaison : il manque " + ", ".join(missing) + "."
         )
 
     base_start = _parse_date(payload["base_start"], "base_start")
@@ -251,15 +327,7 @@ def parse_interpretation(
         ("période de référence", base_start, base_end),
         ("période comparée", current_start, current_end),
     ):
-        if start > end:
-            raise ToolInputError(
-                f"{label} : début {start} postérieur à la fin {end}."
-            )
-        if end < schema.COVERAGE_START or start > schema.COVERAGE_END:
-            raise ToolInputError(
-                f"{label} hors couverture ({schema.COVERAGE_START} → "
-                f"{schema.COVERAGE_END}) : {start} → {end}."
-            )
+        _validate_window(label, start, end)
 
     dimension: str | None = None
     if capability.name == "revenue_drivers":
@@ -277,14 +345,18 @@ def parse_interpretation(
             )
         dimension = resolved.id
 
-    status = payload.get("status_filter")
-    if status is not None:
-        if not isinstance(status, str) or status.strip().lower() not in schema.ORDER_STATUSES:
+    top: int | None = None
+    if capability.name == "revenue_drivers" and payload.get("top") is not None:
+        raw_top = payload["top"]
+        if (
+            isinstance(raw_top, bool)
+            or not isinstance(raw_top, int)
+            or not 1 <= raw_top <= 50
+        ):
             raise ToolInputError(
-                f"Statut inconnu proposé par le modèle : {status!r}. "
-                "Statuts possibles : " + ", ".join(schema.ORDER_STATUSES) + "."
+                f"top doit être un entier de 1 à 50, reçu {raw_top!r}."
             )
-        status = status.strip().lower()
+        top = raw_top
 
     return PeriodsRequest(
         base_start=base_start,
@@ -295,7 +367,30 @@ def parse_interpretation(
         reasoning=reasoning,
         capability=capability.name,
         dimension=dimension,
+        top=top,
     )
+
+
+def _parse_status(payload: Mapping[str, Any]) -> str | None:
+    status = payload.get("status_filter")
+    if status is None:
+        return None
+    if not isinstance(status, str) or status.strip().lower() not in schema.ORDER_STATUSES:
+        raise ToolInputError(
+            f"Statut inconnu proposé par le modèle : {status!r}. "
+            "Statuts possibles : " + ", ".join(schema.ORDER_STATUSES) + "."
+        )
+    return status.strip().lower()
+
+
+def _validate_window(label: str, start: date, end: date) -> None:
+    if start > end:
+        raise ToolInputError(f"{label} : début {start} postérieur à la fin {end}.")
+    if end < schema.COVERAGE_START or start > schema.COVERAGE_END:
+        raise ToolInputError(
+            f"{label} hors couverture ({schema.COVERAGE_START} → "
+            f"{schema.COVERAGE_END}) : {start} → {end}."
+        )
 
 
 def _parse_date(value: Any, label: str) -> date:
@@ -364,6 +459,24 @@ class QuestionInterpreterStep:
                 },
             )
 
+        if isinstance(result, OrderCountRequest):
+            state.data["order_count_request"] = result.to_request()
+            state.data["interpretation"] = {
+                "reasoning": result.reasoning,
+                "status_filter": result.status_filter,
+                "capability": result.capability,
+            }
+            state.data["next"] = "order_count"
+            return StepOutcome(
+                state,
+                attributes={
+                    "capability": result.capability,
+                    "start": str(result.start),
+                    "end": str(result.end),
+                    "status_filter": result.status_filter,
+                },
+            )
+
         state.data["periods"] = result.to_periods()
         state.data["interpretation"] = {
             "reasoning": result.reasoning,
@@ -373,6 +486,9 @@ class QuestionInterpreterStep:
         if result.capability == "revenue_drivers":
             state.data["dimension"] = result.dimension
             state.data["interpretation"]["dimension"] = result.dimension
+            if result.top is not None:
+                state.data["top"] = result.top
+                state.data["interpretation"]["top"] = result.top
             state.data["next"] = "revenue_drivers"
         else:
             state.data["next"] = self._next_step

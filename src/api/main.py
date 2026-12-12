@@ -356,6 +356,7 @@ def ask(request: AskRequest) -> dict[str, Any]:
     from agent.core.orchestration import Runner, RunState
     from agent.packs.olist.workflows.interpret_question import QuestionInterpreterStep
     from agent.packs.olist.workflows.resolve_followup import FollowupResolutionStep
+    from agent.packs.olist.workflows.order_count import OrderCountStep
     from agent.packs.olist.workflows.revenue_change import RevenueComparisonStep
     from agent.packs.olist.workflows.revenue_drivers import RevenueDriversStep
 
@@ -387,6 +388,7 @@ def ask(request: AskRequest) -> dict[str, Any]:
             "capability": CapabilityStep(),
             "revenue_comparison": RevenueComparisonStep(),
             "revenue_drivers": RevenueDriversStep(),
+            "order_count": OrderCountStep(),
         },
         lambda state: state.data.get(
             "next", "resolve_followup" if history else "interpret_question"
@@ -443,6 +445,22 @@ def ask(request: AskRequest) -> dict[str, Any]:
                 run_id=state.run_id,
             )
         return sanitize(_drivers_payload(state, decomposition, request))
+
+    if state.data.get("order_count"):
+        order_count = state.data["order_count"]
+        if request.thread_id:
+            conversation_store.append_turn(
+                request.thread_id,
+                request.question,
+                rewritten_question=state.data.get("rewritten_question"),
+                periods={"order_count": order_count.get("period")},
+                result={
+                    "metric": order_count.get("metric"),
+                    "value": order_count.get("value"),
+                },
+                run_id=state.run_id,
+            )
+        return sanitize(_order_count_payload(state, order_count, request))
 
     comparison = state.data.get("comparison", {})
 
@@ -918,6 +936,83 @@ def _capability_payload(state: RunState, request: AskRequest) -> dict[str, Any]:
             "donnees_manquantes": "Aucune ligne métier n'a été lue pour cette capacité.",
             "hypotheses": (
                 "Capacité choisie par le modèle et validée contre le catalogue fermé."
+            ),
+        },
+        "interpretation": state.data.get("interpretation"),
+        "charts": [],
+        "visualization": None,
+    }
+
+
+def _order_count_payload(
+    state: RunState, order_count: dict[str, Any], request: AskRequest
+) -> dict[str, Any]:
+    """Réponse d'un décompte de commandes, au format ADR-008."""
+    definition = semantic.get_measure("order_count")
+    traces = list(order_count.get("traces") or ())
+    period = order_count.get("period") or {}
+    count = int(order_count.get("value") or 0)
+    formatted = f"{count:,}".replace(",", " ")
+    tables_used = sorted(
+        {f"olist.{column.split('.')[0]}" for column in definition.required_columns}
+    )
+    columns_used = [column.split(".")[-1] for column in definition.required_columns]
+    status = order_count.get("status_filter")
+
+    return {
+        "status": "done",
+        "run_id": state.run_id,
+        "thread_id": request.thread_id,
+        "question": state.question,
+        "rewritten_question": state.data.get("rewritten_question"),
+        "capability": {"name": "order_count"},
+        "response": order_count.get("answer"),
+        "evidence": {
+            "indicator": definition.id,
+            "indicator_version": definition.version,
+            "formula": definition.definition,
+            "grain": definition.grain_description or definition.grain,
+            "tables_used": tables_used,
+            "columns_used": columns_used,
+            "filters_applied": {
+                "period": f"{period.get('start')} → {period.get('end')}",
+                "status": (
+                    f"seul le statut {status!r} est retenu"
+                    if status
+                    else ", ".join(schema.EXCLUDED_STATUSES) + " exclus"
+                ),
+            },
+            "sql_query": "\n\n".join(
+                str(trace.get("sql_generated"))
+                for trace in traces
+                if trace.get("sql_generated")
+            ),
+            "limitations": list(order_count.get("warnings") or ()),
+        },
+        "result": {
+            "valeur_principale": f"{formatted} commandes",
+            "unite": "commandes",
+            "valeurs_annexes": {"period": period, "value": count},
+        },
+        "trace": {
+            "tool": "get_order_count",
+            "input": {"periods": state.data.get("order_count_request")},
+            "tools": traces,
+            "steps": [
+                event
+                for event in state.event_log
+                if event.get("type") == "step_started"
+            ],
+        },
+        "limitations_globales": {
+            "hors_couverture": (
+                f"Les données Olist couvrent {schema.COVERAGE_START} → "
+                f"{schema.COVERAGE_END}."
+            ),
+            "donnees_manquantes": "Non évalué par ce parcours.",
+            "hypotheses": (
+                "Une commande est comptée si elle a au moins une ligne d'article ; "
+                "canceled et unavailable sont exclus par défaut."
             ),
         },
         "interpretation": state.data.get("interpretation"),

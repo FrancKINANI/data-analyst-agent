@@ -290,6 +290,7 @@ class RevenueDriversStep:
             )
 
         dimension = str(state.data.get("dimension") or "category")
+        top = state.data.get("top", 12)
         try:
             result = compare_revenue_drivers(
                 periods["base"][0],
@@ -298,6 +299,7 @@ class RevenueDriversStep:
                 periods["current"][1],
                 dimension=dimension,
                 status_filter=periods.get("status_filter"),
+                top=top,
                 dsn=self.dsn,
             )
         except ToolInputError as error:

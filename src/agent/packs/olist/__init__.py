@@ -53,4 +53,18 @@ register_capability(
     )
 )
 
+register_capability(
+    Capability(
+        name="order_count",
+        kind="analysis",
+        description=(
+            "Compte les commandes distinctes d'une période, avec la définition "
+            "versionnée et les filtres de statut."
+        ),
+        inputs=("start_date", "end_date", "status_filter?"),
+        source_id=OLIST.id,
+        measures=("order_count",),
+    )
+)
+
 __all__ = ["DIMENSIONS_FILE", "OLIST", "MEASURES_FILE", "schema", "tools"]

@@ -16,6 +16,7 @@ from agent.packs.olist import schema
 from agent.packs.olist.workflows.interpret_question import (
     CapabilityRequest,
     Clarification,
+    OrderCountRequest,
     PeriodsRequest,
     QuestionInterpreterStep,
     build_system_prompt,
@@ -191,11 +192,12 @@ def test_non_object_payload_is_refused() -> None:
 @pytest.mark.parametrize(
     "field", ["base_start", "base_end", "current_start", "current_end"]
 )
-def test_missing_period_field_is_named_in_the_error(field: str) -> None:
+def test_missing_period_field_becomes_a_clarification(field: str) -> None:
     incomplete = payload()
     incomplete.pop(field)
-    with pytest.raises(ToolInputError, match=field):
-        parse_interpretation(incomplete)
+    result = parse_interpretation(incomplete)
+    assert isinstance(result, Clarification)
+    assert field in result.question
 
 
 @pytest.mark.parametrize("value", ["2017-13-01", "01/02/2017", "demain"])
@@ -345,3 +347,69 @@ def test_step_routes_drivers_to_their_own_step(make_llm) -> None:
     assert outcome.state.data["dimension"] == "customer_state"
     assert outcome.state.data["periods"]["dimension"] == "customer_state"
     assert outcome.state.data["interpretation"]["capability"] == "revenue_drivers"
+
+
+# ---------------------------------------------------------------------------
+# Décompte de commandes, top N et correction guidée
+# ---------------------------------------------------------------------------
+
+
+def test_order_count_reads_a_single_period() -> None:
+    result = parse_interpretation(
+        payload(
+            capability="order_count",
+            start_date="2017-01-01",
+            end_date="2017-12-31",
+        )
+    )
+
+    assert isinstance(result, OrderCountRequest)
+    assert result.start.isoformat() == "2017-01-01"
+    assert result.end.isoformat() == "2017-12-31"
+    assert result.to_request()["status_filter"] is None
+
+
+def test_order_count_missing_period_asks_for_it() -> None:
+    result = parse_interpretation(payload(capability="order_count"))
+
+    assert isinstance(result, Clarification)
+    assert "start_date" in result.question
+    assert "end_date" in result.question
+
+
+def test_drivers_top_is_validated_and_kept() -> None:
+    result = parse_interpretation(
+        payload(capability="revenue_drivers", top=5)
+    )
+
+    assert isinstance(result, PeriodsRequest)
+    assert result.top == 5
+    assert result.to_periods()["top"] == 5
+
+
+@pytest.mark.parametrize("value", [0, 51, "5", True])
+def test_invalid_top_is_refused(value) -> None:
+    with pytest.raises(ToolInputError, match="top"):
+        parse_interpretation(payload(capability="revenue_drivers", top=value))
+
+
+def test_interpretation_is_repaired_once_after_a_validation_error() -> None:
+    bad = payload(capability="revenue_drivers", dimension="ville")
+    good = payload(capability="revenue_drivers", dimension="category")
+
+    class SequencedLLM:
+        def __init__(self) -> None:
+            self.calls: list[str] = []
+
+        def complete_json(self, system: str, user: str) -> dict:
+            self.calls.append(user)
+            return bad if len(self.calls) == 1 else good
+
+    llm = SequencedLLM()
+    result = interpret_question("décompose par catégorie", llm)
+
+    assert isinstance(result, PeriodsRequest)
+    assert result.dimension == "category"
+    assert len(llm.calls) == 2
+    assert "Erreur de validation" in llm.calls[1]
+    assert "Dimension inconnue" in llm.calls[1]

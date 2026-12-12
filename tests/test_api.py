@@ -71,6 +71,8 @@ def test_capabilities_expose_the_selectable_catalogue(api) -> None:
     assert by_name["describe_schema"]["executable"] is True
     assert "source_id" in by_name["describe_schema"]["inputs"]
     assert by_name["revenue_comparison"]["kind"] == "analysis"
+    assert by_name["order_count"]["kind"] == "analysis"
+    assert by_name["order_count"]["executable"] is False
 
 
 def test_ask_refuses_an_unknown_capability(api, monkeypatch, make_llm) -> None:
@@ -209,6 +211,73 @@ def test_revenue_drivers_endpoint_reconciles(api, monkeypatch, olist_dsn) -> Non
         event.get("step") == "revenue_drivers" or "revenue_drivers" in str(event)
         for event in monitored["events"]
     )
+
+
+@pytest.mark.db
+def test_ask_can_select_order_count(
+    api, monkeypatch, make_llm, olist_dsn
+) -> None:
+    import psycopg
+
+    monkeypatch.setenv("DATABASE_URL", olist_dsn)
+    fake = make_llm(
+        payload={
+            "capability": "order_count",
+            "clarification_required": False,
+            "start_date": "2017-01-01",
+            "end_date": "2017-12-31",
+            "status_filter": None,
+            "reasoning": "décompte annuel",
+        }
+    )
+    monkeypatch.setattr(
+        "agent.core.llm.OpenAICompatibleLLM.from_env", classmethod(lambda cls: fake)
+    )
+
+    response = api.post(
+        "/api/ask", json={"question": "combien de commandes en 2017 ?"}
+    )
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["status"] == "done"
+    assert payload["capability"]["name"] == "order_count"
+    assert payload["evidence"]["indicator"] == "order_count"
+    assert payload["result"]["unite"] == "commandes"
+    assert payload["result"]["valeur_principale"].endswith("commandes")
+    assert payload["trace"]["tool"] == "get_order_count"
+
+    with psycopg.connect(olist_dsn) as connection:
+        expected = connection.execute(
+            "SELECT count(DISTINCT i.order_id) "
+            "FROM olist.orders o JOIN olist.order_items i USING (order_id) "
+            "WHERE o.purchase_ts >= '2017-01-01' "
+            "AND o.purchase_ts < '2018-01-01' "
+            "AND o.status NOT IN ('canceled', 'unavailable')"
+        ).fetchone()[0]
+    assert payload["result"]["valeurs_annexes"]["value"] == expected
+
+
+@pytest.mark.db
+def test_ask_asks_for_a_missing_period(api, monkeypatch, make_llm) -> None:
+    fake = make_llm(
+        payload={
+            "capability": "order_count",
+            "clarification_required": False,
+            "start_date": "2017-01-01",
+            "reasoning": "fin manquante",
+        }
+    )
+    monkeypatch.setattr(
+        "agent.core.llm.OpenAICompatibleLLM.from_env", classmethod(lambda cls: fake)
+    )
+
+    response = api.post("/api/ask", json={"question": "combien de commandes ?"})
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["status"] == "needs_input"
+    assert "end_date" in payload["question"]
 
 
 @pytest.mark.db

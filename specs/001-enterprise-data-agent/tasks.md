@@ -234,6 +234,7 @@ bornée aux sources autorisées (ADR-004, docs/knowledge/semantic-layer.md).
 - [x] T033 [US2] Rendre la décomposition sélectionnable : capacité `revenue_drivers` dans le catalogue fermé, champ `dimension` validé par le registre dans l'interprétation, routage `/api/ask` vers l'étape dédiée
 - [x] T034 [P] Specs de visualisation déclaratifs (ADR-012) : histogramme de comparaison et de contributions, validés côté serveur, exposés dans `charts` sans exécuter de code
 - [x] T035 [P] Mesurer latence, tokens et coût de bout en bout avec le vrai modèle : `tests/test_llm_evaluation.py` (marqueur `llm`, opt-in, jamais en CI)
+- [x] T036 Exposer les manques d'exposition de l'audit MGH : capacité `order_count`, clarification sur période manquante, `top` choisi par le modèle, un réessai de validation ; job CI frontend et protocole d'expérience bornée
 
 ### Note d’exécution — US2 et évaluation (2026-12-12)
 

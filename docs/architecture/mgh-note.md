@@ -155,7 +155,9 @@ Plan := [Étape]
   réponse finale doit citer chaque étape et sa preuve.
 
 **Comparaison** : routage fixe actuel contre planificateur borné, sur les
-10 questions-types, avec le même modèle, la même base et les mêmes seuils.
+10 questions-types, avec le même modèle, la même base et les mêmes seuils. Le
+protocole détaillé, les questions de composition et les critères d'arrêt sont
+dans [`docs/evaluation_planner_experiment.md`](../evaluation_planner_experiment.md).
 
 | Métrique | Seuil de décision |
 |---|---|

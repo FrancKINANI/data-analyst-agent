@@ -161,8 +161,8 @@ un schéma ou un format = ajouter un pack dans `src/agent/packs/`, sans toucher 
   métier n'est lue
 - `src/agent/core/capabilities.py` — **sélection de capacité** : le modèle choisit
   dans un catalogue fermé (`revenue_comparison`, `revenue_drivers`,
-  `describe_schema`, `list_data_sources`, `describe_data_source`,
-  `list_capabilities`), dans le même
+  `order_count`, `describe_schema`, `list_data_sources`,
+  `describe_data_source`, `list_capabilities`), dans le même
   JSON que l'interprétation — aucun appel supplémentaire. Un nom inconnu, un
   argument non déclaré ou une table hors allowlist sont refusés avant exécution
 - `src/agent/core/conversation/summary.py` + `POST /api/conversations/{id}/summary`
@@ -188,7 +188,7 @@ un schéma ou un format = ajouter un pack dans `src/agent/packs/`, sans toucher 
   estimé avec le vrai modèle
 
 **Tests et CI livrés (2026-12-11)** :
-- `tests/` — 289 tests (dont 3 opt-in avec le vrai modèle) : linter SQL, validation des périodes et des vocabulaires,
+- `tests/` — 302 tests (dont 3 opt-in avec le vrai modèle) : linter SQL, validation des périodes et des vocabulaires,
   interprétation avec un faux modèle, réécriture des questions de suivi, mémoire
   conversationnelle, comparaison, orchestration/reprise, spans, API ; intégration
   PostgreSQL (transaction READ ONLY, plafond, couverture)
