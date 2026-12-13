@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { ChatPanel, type ChatMessage, type PanelMode } from "./chat-panel";
 import type { AskDone, AskNeedsInput } from "@/lib/api";
+
+afterEach(cleanup);
 
 beforeAll(() => {
   Object.defineProperty(window, "matchMedia", {
@@ -153,7 +155,9 @@ describe("ChatPanel — états de la conversation", () => {
     const onMode = vi.fn();
     mount({ onMode });
 
-    fireEvent.click(screen.getAllByLabelText("Réduire la conversation")[0]);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Réduire la conversation" }),
+    );
     expect(onMode).toHaveBeenCalledWith("minimized");
   });
 

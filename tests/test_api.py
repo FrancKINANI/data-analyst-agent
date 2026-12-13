@@ -277,7 +277,9 @@ def test_ask_asks_for_a_missing_period(api, monkeypatch, make_llm) -> None:
     assert response.status_code == 200, response.text
     payload = response.json()
     assert payload["status"] == "needs_input"
-    assert "end_date" in payload["question"]
+    assert "période du décompte" in payload["question"]
+    assert "total historique" in payload["question"]
+    assert "période précise" in payload["question"]
 
 
 @pytest.mark.db
