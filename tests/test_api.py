@@ -412,3 +412,58 @@ def test_ask_end_to_end_with_a_fake_model(api, monkeypatch, make_llm, olist_dsn)
     llm_span = next(span for span in spans if span["name"] == "llm.complete_json")
     assert llm_span["status"] == "ok"
     assert llm_span["run_id"] == payload["run_id"]
+
+
+def test_drivers_route_passes_top_to_the_workflow(api, monkeypatch) -> None:
+    """Régression : `top` du corps HTTP doit atteindre `state.data["top"]`.
+
+    Sans base de données : l'étape est remplacée par un enregistreur, ce qui
+    prouve le passage des paramètres et non le calcul.
+    """
+    from agent.core.orchestration.step import StepOutcome
+
+    seen: dict = {}
+
+    class RecordingStep:
+        name = "revenue_drivers"
+
+        def run(self, state):
+            seen.update(state.data)
+            state.data["next"] = None
+            state.data["decomposition"] = {
+                "metric": "revenue",
+                "dimension": state.data.get("dimension"),
+                "dimension_version": 1,
+                "base": {"start": "2017-01-01", "end": "2017-03-31"},
+                "current": {"start": "2018-01-01", "end": "2018-03-31"},
+                "change": {"absolute": 0.0, "relative_percent": None},
+                "segments": [],
+                "others": None,
+                "reconciled": True,
+                "answer": "décomposition factice",
+                "traces": [],
+                "warnings": [],
+                "currency": "BRL",
+            }
+            return StepOutcome(state)
+
+    monkeypatch.setattr(
+        "agent.packs.olist.workflows.revenue_drivers.RevenueDriversStep",
+        lambda: RecordingStep(),
+    )
+
+    response = api.post(
+        "/api/revenue/drivers",
+        json={
+            "base_start": "2017-01-01",
+            "base_end": "2017-03-31",
+            "current_start": "2018-01-01",
+            "current_end": "2018-03-31",
+            "dimension": "category",
+            "top": 7,
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    assert seen["top"] == 7
+    assert seen["dimension"] == "category"
