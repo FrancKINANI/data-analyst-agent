@@ -263,6 +263,8 @@ sur PostgreSQL, puis le lint, les tests et le build de l’interface.
   [semantic layer](docs/knowledge/semantic-layer.md) — mesures, dimensions,
   formules et cycle de validation.
 - [Sécurité](docs/security.md) — limites, secrets, identité et contrôles SQL.
+- [Validation de bout en bout (2026-12-13)](docs/validation/e2e-2026-12-13.md) —
+  campagne réelle, défauts constatés et recommandation.
 - [Guide de l’interface](web/README.md) — pages, proxy API et commandes frontend.
 - [Spécification](specs/001-enterprise-data-agent/spec.md) et
   [plan](specs/001-enterprise-data-agent/plan.md) — exigences et évolution
