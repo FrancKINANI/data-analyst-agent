@@ -184,6 +184,7 @@ export type AskDone = {
     tool?: string;
     execution_time_ms?: number | null;
     row_count?: number | null;
+    truncated?: boolean | null;
     tools?: Trace[];
     steps?: StepTrace[];
   };
@@ -300,6 +301,36 @@ export type Stats = {
   durations_ms: { count: number; median: number | null; max: number | null };
 };
 
+export type Capability = {
+  name: string;
+  kind: "analysis" | "inspection" | "discovery";
+  description: string;
+  inputs: string[];
+  source_id: string | null;
+  measures: string[];
+  executable: boolean;
+};
+
+export type MeasureCoverage = {
+  measure: string;
+  definition: string;
+  sources: string[];
+  tools: string[];
+};
+
+export type CapabilitiesResponse = {
+  rows: MeasureCoverage[];
+  selectable: Capability[];
+  warnings: string[];
+};
+
+export type Health = {
+  status: string;
+  sources: number;
+  tools: number;
+  database_configured: boolean;
+};
+
 // ---------------------------------------------------------------------------
 // Endpoints
 // ---------------------------------------------------------------------------
@@ -338,6 +369,14 @@ export function getMetrics() {
     measures: Record<string, MetricDefinition>;
     dimensions: Record<string, Dimension>;
   }>("/api/metrics");
+}
+
+export function getCapabilities() {
+  return request<CapabilitiesResponse>("/api/capabilities");
+}
+
+export function getHealth() {
+  return request<Health>("/api/health");
 }
 
 export function getRuns(limit = 50) {

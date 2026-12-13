@@ -110,6 +110,21 @@ rendue visible.
 `empty` (aucune donnée), `error` (requête refusée, source indisponible),
 `truncated` (résultat partiel — doit être visible, pas silencieux).
 
+Rendu effectif au 2026-12-13 :
+
+| État | Espace d'analyse | Décomposition | Monitoring |
+|---|---|---|---|
+| `idle` | canvas vide, exemples, catalogue fermé | formulaire prérempli | liste des runs |
+| `loading` | libellé des phases + **secondes écoulées mesurées** | libellé d'attente | indicateur de chargement |
+| `empty` | réponse sans graphique ni requête métier | aucun segment : message explicite, pas de tableau vide | « aucun run » |
+| `error` | détail brut du serveur | idem | idem |
+| `truncated` | bandeau au-dessus du résultat | bandeau sous les graphiques | `tronqué` dans la trace SQL |
+
+L'indicateur d'état en barre supérieure lit `GET /api/health` : « API
+connectée », « API sans base » ou « API injoignable ». Aucun état n'est supposé.
+Le délai de réponse du modèle (~13 s) est rendu par un compteur, pas par une
+barre de progression inventée.
+
 ## Contrat d'API (esquisse)
 
 | Endpoint | Rôle |
@@ -125,8 +140,13 @@ rendue visible.
 
 Le catalogue exposé par `GET /api/capabilities` — noms, types, arguments
 acceptés, refus et procédure d'ajout — est documenté dans
-[`docs/capabilities.md`](capabilities.md). Le sélecteur de l'écran ne code aucune
-liste en dur : il lit `selectable`.
+[`docs/capabilities.md`](capabilities.md). L'écran ne code aucune liste de
+capacités en dur : l'état vide de l'espace d'analyse lit `selectable` et la
+matrice mesures × outils, et signale « aucun outil » pour une mesure sans
+implémentation. L'écran de décomposition lit les dimensions dans
+`GET /api/metrics` ; les deux dimensions Olist ne servent que de repli déclaré
+si le registre est indisponible, et le serveur refuse de toute façon une
+dimension inconnue.
 
 La réponse de `POST /api/ask` réutilise le format d'ADR-008 :
 `response`, `evidence`, `result`, `trace`, `limitations_globales`, auxquels
@@ -216,6 +236,8 @@ Un run en `failed` ou une durée anormale doit être visible sans cliquer.
   doit pas contourner cet assainissement.
 - **Erreurs lisibles** : `error` brut, jamais reformulé en message rassurant.
 - **États vides** : « aucun run » est une information, pas une page blanche.
+- **Horodatages** : `datetime('now')` de SQLite est en UTC sans fuseau ; la
+  liste affiche un temps relatif et garde la valeur exacte dans l'infobulle.
 
 ### Latence du modèle
 

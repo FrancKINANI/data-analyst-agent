@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { BarChart } from "@/components/bar-chart";
+import { CapabilityCoverage } from "@/components/coverage";
 import { EvidencePanel } from "@/components/evidence";
 import {
   Button,
@@ -11,9 +12,11 @@ import {
   Empty,
   ErrorBox,
   Pill,
+  TruncatedNotice,
   inputClass,
 } from "@/components/ui";
 import { ApiError, ask, type AskResponse } from "@/lib/api";
+import { hasTruncatedTrace } from "@/lib/view";
 
 type ChatMessage = {
   id: string;
@@ -40,12 +43,23 @@ export default function WorkspacePage() {
   const [selected, setSelected] = useState<string | null>(null);
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
   const threadId = useRef<string | null>(null);
   const bottom = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages.length, busy]);
+
+  useEffect(() => {
+    if (!busy) return;
+    const started = Date.now();
+    const timer = setInterval(
+      () => setElapsed(Math.round((Date.now() - started) / 1000)),
+      1000,
+    );
+    return () => clearInterval(timer);
+  }, [busy]);
 
   async function send(text: string) {
     const trimmed = text.trim();
@@ -58,6 +72,7 @@ export default function WorkspacePage() {
     };
     setMessages((current) => [...current, userMessage]);
     setQuestion("");
+    setElapsed(0);
     setBusy(true);
 
     try {
@@ -193,7 +208,8 @@ export default function WorkspacePage() {
                 <span className="h-1.5 w-1.5 rounded-full bg-sky-400/80 animate-pulse-soft animate-delay-150" />
                 <span className="h-1.5 w-1.5 rounded-full bg-sky-400/80 animate-pulse-soft animate-delay-300" />
               </span>
-              interprétation, SQL, analyse…
+              interprétation, SQL, analyse
+              {elapsed > 0 ? ` — ${elapsed} s` : "…"}
             </div>
           ) : null}
           <div ref={bottom} />
@@ -354,6 +370,7 @@ function CanvasEmpty({ onExample }: { onExample: (text: string) => void }) {
           </button>
         ))}
       </div>
+      <CapabilityCoverage />
     </Card>
   );
 }
@@ -367,6 +384,10 @@ function Artifact({ payload }: { payload: Extract<AskResponse, { status: "done" 
   const limitations = Object.entries(payload.limitations_globales ?? {}).filter(
     (entry): entry is [string, string] =>
       typeof entry[1] === "string" && entry[1].length > 0,
+  );
+  const truncated = hasTruncatedTrace(
+    payload.trace?.tools,
+    payload.trace?.truncated,
   );
 
   return (
@@ -408,6 +429,8 @@ function Artifact({ payload }: { payload: Extract<AskResponse, { status: "done" 
           </div>
         ) : null}
       </Card>
+
+      {truncated ? <TruncatedNotice /> : null}
 
       {charts.map((chart, index) => (
         <div

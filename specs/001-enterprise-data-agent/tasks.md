@@ -252,7 +252,26 @@ bornée aux sources autorisées (ADR-004, docs/knowledge/semantic-layer.md).
   de réconciliation est renvoyé avec les deux montants.
 - Évaluation : 7 cas KPI/US2, 2 cas de comportement dangereux, un oracle SQL
   indépendant. Les seuils (0,01 BRL, 5 s, 6 requêtes) font échouer la CI.
-- Suite complète : **289 tests backend** (dont 3 opt-in avec le vrai modèle) plus **6 tests frontend** (`npm test`) ; build et lint verts.
+- Suite complète au 2026-12-13 : **323 tests backend** avec
+  `OLIST_TEST_DSN` (3 opt-in ignorés sans clé de modèle) ; **292 tests**
+  sans base, 34 ignorés. **13 tests frontend** (`npm test`), lint et build
+  verts.
+
+### Note d'exécution — interface (J4, 2026-12-13)
+
+- L'état vide de l'espace d'analyse lit `GET /api/capabilities` : catalogue
+  `selectable` et matrice mesures × outils, avec « aucun outil » visible.
+- Un résultat tronqué est signalé en haut de la réponse et de la décomposition ;
+  le détail reste dans la preuve.
+- La barre supérieure lit `GET /api/health` au lieu d'afficher « API connectée »
+  en dur, et le monitoring affiche un temps relatif (UTC SQLite normalisé).
+- L'attente du modèle affiche les secondes réellement écoulées, sans progression
+  inventée.
+- Défaut corrigé en chemin : `POST /api/revenue/drivers` acceptait `top` mais ne
+  le transmettait pas au parcours, qui restait à 12 segments. Le sélecteur de
+  l'écran n'avait donc aucun effet. Un test DB vérifie `top=3` et `top=50`.
+- Non livré et assumé : reprise de la conversation après rechargement de page,
+  types de graphiques autres que `bar`, export.
 
 ## Dépendances et ordre d’exécution
 

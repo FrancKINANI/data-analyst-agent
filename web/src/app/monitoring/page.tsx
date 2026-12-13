@@ -22,6 +22,7 @@ import {
   type Span,
   type Stats,
 } from "@/lib/api";
+import { relativeTime } from "@/lib/view";
 
 type StatusTone = "ok" | "warn" | "bad" | "neutral";
 
@@ -215,7 +216,12 @@ export default function MonitoringPage() {
                       />
                       <span className="font-medium text-ink">{run.status}</span>
                       <span className="ml-auto font-mono text-[10px] text-muted">
-                        {run.updated_at ?? ""}
+                        <time
+                          dateTime={run.updated_at?.replace(" ", "T") ?? undefined}
+                          title={run.updated_at ?? undefined}
+                        >
+                          {relativeTime(run.updated_at)}
+                        </time>
                       </span>
                     </span>
                     <span className="truncate text-xs text-muted">

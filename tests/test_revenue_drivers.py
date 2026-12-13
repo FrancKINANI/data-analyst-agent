@@ -210,6 +210,28 @@ def test_real_state_decomposition_reconciles(olist_dsn: str) -> None:
     assert any(segment.label == "SP" for segment in result.decomposition.segments)
 
 
+@pytest.mark.db
+def test_api_honours_the_requested_top(api, monkeypatch, olist_dsn: str) -> None:
+    """`top` du corps HTTP doit atteindre la décomposition, pas rester à 12."""
+    monkeypatch.setenv("DATABASE_URL", olist_dsn)
+    body = {
+        "base_start": "2017-01-01",
+        "base_end": "2017-03-31",
+        "current_start": "2018-01-01",
+        "current_end": "2018-03-31",
+        "dimension": "category",
+    }
+
+    small = api.post("/api/revenue/drivers", json={**body, "top": 3})
+    large = api.post("/api/revenue/drivers", json={**body, "top": 50})
+
+    assert small.status_code == 200, small.text
+    assert large.status_code == 200, large.text
+    assert len(small.json()["segments"]) == 3
+    assert len(large.json()["segments"]) == 50
+    assert small.json()["reconciled"] is True
+
+
 def test_workflow_reconciles_and_states_no_causality(monkeypatch) -> None:
     from agent.packs.olist.analysis.period_comparison import summarise
 

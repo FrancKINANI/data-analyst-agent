@@ -346,6 +346,7 @@ def revenue_drivers(request: RevenueDriversRequest) -> dict[str, Any]:
                 "status_filter": request.status_filter,
             },
             "dimension": request.dimension,
+            "top": request.top,
         },
     )
     runner = _runner(

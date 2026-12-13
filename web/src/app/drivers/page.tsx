@@ -7,10 +7,12 @@ import { BarChart } from "@/components/bar-chart";
 import {
   Button,
   Card,
+  Empty,
   ErrorBox,
   Field,
   Pill,
   Spinner,
+  TruncatedNotice,
   inputClass,
 } from "@/components/ui";
 import {
@@ -21,6 +23,7 @@ import {
   type DriversResponse,
 } from "@/lib/api";
 import { formatNumber } from "@/lib/chart";
+import { hasTruncatedTrace } from "@/lib/view";
 
 type Form = {
   base_start: string;
@@ -292,84 +295,93 @@ function DriversView({ payload }: { payload: DriversResponse }) {
         <BarChart key={`${chart.title}-${index}`} spec={chart} />
       ))}
 
-      <Card className="overflow-x-auto">
-        <table className="w-full min-w-[42rem] border-collapse text-sm">
-          <caption className="pb-3 text-left text-xs text-muted">
-            Contributions triées par amplitude. Le seau inconnu fait partie du
-            total et n&apos;est jamais masqué.
-          </caption>
-          <thead>
-            <tr className="border-b border-edge text-left text-[11px] uppercase tracking-wide text-muted">
-              <th className="py-2 pr-3 font-medium">Segment</th>
-              <th className="py-2 pr-3 text-right font-medium">Référence</th>
-              <th className="py-2 pr-3 text-right font-medium">Comparée</th>
-              <th className="py-2 pr-3 text-right font-medium">Variation</th>
-              <th className="py-2 text-right font-medium">Part</th>
-            </tr>
-          </thead>
-          <tbody>
-            {payload.segments.map((segment) => (
-              <tr
-                key={segment.key ?? segment.label}
-                className="border-b border-edge/60"
-              >
-                <td className="py-2 pr-3 text-ink">
-                  {segment.label}
-                  {segment.unknown ? (
-                    <span className="ml-2">
-                      <Pill variant="warn">inconnu</Pill>
-                    </span>
-                  ) : null}
-                </td>
-                <td className="py-2 pr-3 text-right font-mono text-xs text-muted">
-                  {formatNumber(segment.base)}
-                </td>
-                <td className="py-2 pr-3 text-right font-mono text-xs text-muted">
-                  {formatNumber(segment.current)}
-                </td>
-                <td
-                  className={`py-2 pr-3 text-right font-mono text-xs ${
-                    segment.change > 0
-                      ? "text-emerald-300"
-                      : segment.change < 0
-                        ? "text-rose-300"
-                        : "text-muted"
-                  }`}
+      {hasTruncatedTrace(payload.traces) ? <TruncatedNotice /> : null}
+
+      {payload.segments.length === 0 && !others ? (
+        <Empty>
+          Aucun segment pour ces périodes : l&apos;écran n&apos;affiche pas de
+          tableau vide.
+        </Empty>
+      ) : (
+        <Card className="overflow-x-auto">
+          <table className="w-full min-w-[42rem] border-collapse text-sm">
+            <caption className="pb-3 text-left text-xs text-muted">
+              Contributions triées par amplitude. Le seau inconnu fait partie du
+              total et n&apos;est jamais masqué.
+            </caption>
+            <thead>
+              <tr className="border-b border-edge text-left text-[11px] uppercase tracking-wide text-muted">
+                <th className="py-2 pr-3 font-medium">Segment</th>
+                <th className="py-2 pr-3 text-right font-medium">Référence</th>
+                <th className="py-2 pr-3 text-right font-medium">Comparée</th>
+                <th className="py-2 pr-3 text-right font-medium">Variation</th>
+                <th className="py-2 text-right font-medium">Part</th>
+              </tr>
+            </thead>
+            <tbody>
+              {payload.segments.map((segment) => (
+                <tr
+                  key={segment.key ?? segment.label}
+                  className="border-b border-edge/60"
                 >
-                  {signed(segment.change, "")}
-                </td>
-                <td className="py-2 text-right font-mono text-xs text-muted">
-                  {share(segment.change_share)}
-                </td>
-              </tr>
-            ))}
-            {others ? (
-              <tr className="border-t-2 border-edge bg-canvas/40">
-                <td className="py-2 pr-3 text-muted">
-                  {others.label}
-                  {others.unknown ? (
-                    <span className="ml-2">
-                      <Pill variant="warn">inconnu</Pill>
-                    </span>
-                  ) : null}
-                </td>
-                <td className="py-2 pr-3 text-right font-mono text-xs text-muted">
-                  {formatNumber(others.base)}
-                </td>
-                <td className="py-2 pr-3 text-right font-mono text-xs text-muted">
-                  {formatNumber(others.current)}
-                </td>
-                <td className="py-2 pr-3 text-right font-mono text-xs text-muted">
-                  {signed(others.change, "")}
-                </td>
-                <td className="py-2 text-right font-mono text-xs text-muted">
-                  —
-                </td>
-              </tr>
-            ) : null}
-          </tbody>
-        </table>
-      </Card>
+                  <td className="py-2 pr-3 text-ink">
+                    {segment.label}
+                    {segment.unknown ? (
+                      <span className="ml-2">
+                        <Pill variant="warn">inconnu</Pill>
+                      </span>
+                    ) : null}
+                  </td>
+                  <td className="py-2 pr-3 text-right font-mono text-xs text-muted">
+                    {formatNumber(segment.base)}
+                  </td>
+                  <td className="py-2 pr-3 text-right font-mono text-xs text-muted">
+                    {formatNumber(segment.current)}
+                  </td>
+                  <td
+                    className={`py-2 pr-3 text-right font-mono text-xs ${
+                      segment.change > 0
+                        ? "text-emerald-300"
+                        : segment.change < 0
+                          ? "text-rose-300"
+                          : "text-muted"
+                    }`}
+                  >
+                    {signed(segment.change, "")}
+                  </td>
+                  <td className="py-2 text-right font-mono text-xs text-muted">
+                    {share(segment.change_share)}
+                  </td>
+                </tr>
+              ))}
+              {others ? (
+                <tr className="border-t-2 border-edge bg-canvas/40">
+                  <td className="py-2 pr-3 text-muted">
+                    {others.label}
+                    {others.unknown ? (
+                      <span className="ml-2">
+                        <Pill variant="warn">inconnu</Pill>
+                      </span>
+                    ) : null}
+                  </td>
+                  <td className="py-2 pr-3 text-right font-mono text-xs text-muted">
+                    {formatNumber(others.base)}
+                  </td>
+                  <td className="py-2 pr-3 text-right font-mono text-xs text-muted">
+                    {formatNumber(others.current)}
+                  </td>
+                  <td className="py-2 pr-3 text-right font-mono text-xs text-muted">
+                    {signed(others.change, "")}
+                  </td>
+                  <td className="py-2 text-right font-mono text-xs text-muted">
+                    —
+                  </td>
+                </tr>
+              ) : null}
+            </tbody>
+          </table>
+        </Card>
+      )}
 
       {payload.warnings.length > 0 ? (
         <Card>

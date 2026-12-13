@@ -17,7 +17,8 @@ __pycache__/
 .archify/
 docs/diagrams/*.html
 
-# Artefacts de monitoring local (runs, traces, conversations)
+# Artefacts de monitoring local (runs, traces, conversations, budget)
 data/runs.sqlite3
 data/spans.jsonl
 data/conversations.sqlite3
+data/budget.sqlite3

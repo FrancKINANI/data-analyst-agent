@@ -97,10 +97,13 @@ lui seul l’activation de nouvelles capacités.
 
 - **Critères initiaux :** assistant, tableau de bord, monitoring, états
   d’erreur/chargement/vide/tronqué, preuves visibles et aucun calcul client.
-- **Livré :** application Next.js avec vues d’analyse, décomposition,
-  monitoring, proxy API et composants de preuve/graphiques.
-- **Extensions restantes :** parcours assistant et états couvrant tout le
-  contrat, visualisations plus complètes et expérience d’erreur cohérente.
+- **Livré :** application Next.js avec vues d'analyse, décomposition,
+  monitoring, proxy API, composants de preuve/graphiques, états
+  idle/loading/empty/error/truncated, catalogue de capacités et état de santé
+  de l'API lus en direct.
+- **Extensions restantes :** reprise d'une conversation après rechargement,
+  visualisations au-delà du seul type `bar`, export, et parcours d'erreur
+  d'authentification explicite.
 - **Dépendances/blocages :** contrats API stables; les capacités affichées
   doivent avoir des résultats et preuves fiables.
 

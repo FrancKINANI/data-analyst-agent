@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
-import { API_DOCS_URL } from "@/lib/api";
+import { API_DOCS_URL, getHealth } from "@/lib/api";
 
 const NAV = [
   {
@@ -40,6 +40,58 @@ const TITLES: Record<string, string> = {
   "/drivers": "Décomposition",
   "/monitoring": "Monitoring",
 };
+
+type ApiState = "checking" | "ok" | "degraded" | "down";
+
+/** L'état affiché vient de `/api/health`, jamais d'une valeur supposée. */
+function ApiStatus() {
+  const [state, setState] = useState<ApiState>("checking");
+
+  useEffect(() => {
+    let cancelled = false;
+    getHealth()
+      .then((health) => {
+        if (!cancelled) {
+          setState(health.database_configured ? "ok" : "degraded");
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setState("down");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const tones: Record<ApiState, string> = {
+    checking: "border-white/10 bg-white/[0.03] text-muted",
+    ok: "border-emerald-400/20 bg-emerald-400/[0.06] text-emerald-300/90",
+    degraded: "border-amber-400/20 bg-amber-400/[0.06] text-amber-300/90",
+    down: "border-rose-400/20 bg-rose-400/[0.06] text-rose-300/90",
+  };
+  const labels: Record<ApiState, string> = {
+    checking: "API…",
+    ok: "API connectée",
+    degraded: "API sans base",
+    down: "API injoignable",
+  };
+  const dots: Record<ApiState, string> = {
+    checking: "bg-slate-500",
+    ok: "bg-emerald-400 animate-pulse",
+    degraded: "bg-amber-400",
+    down: "bg-rose-400",
+  };
+
+  return (
+    <span
+      className={`hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] sm:flex ${tones[state]}`}
+      title="État de l'API FastAPI, lu via le proxy Next.js"
+    >
+      <span className={`h-1.5 w-1.5 rounded-full ${dots[state]}`} />
+      {labels[state]}
+    </span>
+  );
+}
 
 export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -125,10 +177,7 @@ export function Shell({ children }: { children: ReactNode }) {
             </p>
           </div>
           <div className="ml-auto flex items-center gap-2">
-            <span className="hidden items-center gap-1.5 rounded-full border border-emerald-400/20 bg-emerald-400/[0.06] px-2.5 py-1 text-[11px] text-emerald-300/90 sm:flex">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
-              API connectée
-            </span>
+            <ApiStatus />
             <a
               href={API_DOCS_URL}
               target="_blank"

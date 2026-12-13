@@ -106,3 +106,17 @@ export function Empty({ children }: { children: ReactNode }) {
     </div>
   );
 }
+
+/** ADR-006 : un résultat partiel doit être visible, jamais silencieux. */
+export function TruncatedNotice() {
+  return (
+    <div
+      role="status"
+      className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200"
+    >
+      <span className="font-semibold">Résultat tronqué.</span> Une requête a
+      atteint le plafond de lignes : la réponse porte sur les lignes lues, pas
+      sur la totalité.
+    </div>
+  );
+}
