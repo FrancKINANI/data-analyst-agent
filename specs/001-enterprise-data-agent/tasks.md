@@ -36,7 +36,7 @@
 - [x] T011 [US1] Présenter les valeurs, la définition, les filtres et les limites dans src/agent/packs/olist/workflows/revenue_change.py
 - [x] T012 [US1] Exposer le parcours US1 par une API FastAPI dans src/api/main.py : `/api/health`, `/api/sources`, `/api/sources/{id}`, `/api/capabilities`, `/api/metrics`, `/api/revenue/compare`, `/api/ask` ; sans clé de modèle, `/api/ask` répond **503** (et non plus 501)
 - [x] T008b [US1] Résoudre les questions de suivi à partir de l'historique (réécriture autoportante) dans src/agent/packs/olist/workflows/resolve_followup.py, selon ADR-013 — livré avec T024–T026
-- [x] T008c [US1] Créer la mémoire de conversation (tours structurés, résumé de session, thread_id) dans src/agent/core/conversation/ — génération du résumé de session non branchée
+- [x] T008c [US1] Créer la mémoire de conversation (tours structurés, résumé de session, thread_id) dans src/agent/core/conversation/ — résumé **branché depuis T030**
 - [x] T012c [US1] Construire l'écran Monitoring du frontend (liste des runs, chronologie, SQL, indicateurs) selon docs/ui.md et ADR-014 — `web/src/app/monitoring`
 - [x] T012b [US1] Construire le frontend Next.js + React + TypeScript (Tailwind) consommant cette API, selon docs/ui.md — `web/`, écrans `/` et `/drivers`
 
@@ -101,7 +101,9 @@
   (2017-01-15 → 2017-03-31) : janvier exclu du comparable (613 300,67 vs 719 451,41).
 - Le parcours s’exécute comme `Step` d’orchestration : statut `done`, spans
   `step.revenue_comparison` et `run` écrites.
-- Reste T008b/T008c (questions de suivi, mémoire de conversation) : spécifiées par ADR-013, non implémentées.
+- T008b/T008c (questions de suivi, mémoire de conversation) étaient encore
+  ouverts à cette date ; ils sont **livrés depuis** (ADR-013, phase 6
+  ci-dessous). Cette note est conservée pour l’historique, pas comme état courant.
 
 ### Note d’exécution — API (2026-12-11)
 
@@ -160,7 +162,8 @@
   garde question originale et réécrite : l'utilisateur peut contester.
 - Coût mesuré : ~13 s pour l'interprétation, ~6 s de plus pour la réécriture.
   L'interface devra afficher une progression.
-- Résumé de session : stocké et exposé, génération non branchée (prochaine étape).
+- Résumé de session : stocké et exposé ; génération branchée plus tard (T030,
+  `POST /api/conversations/{id}/summary`).
 
 ## Phase 7 : semantic layer et introspection (incréments 1 et 3)
 

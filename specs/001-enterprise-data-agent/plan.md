@@ -10,7 +10,7 @@
 
 ## Résumé
 
-Construire progressivement un agent générique d’analyse de données, en validant d’abord sur Olist un parcours de comparaison de revenus dans PostgreSQL. L’agent devra produire des calculs reproductibles, expliciter leur définition et leurs limites, puis décomposer les variations par catégorie et État. Le périmètre s’appuie sur le pipeline de données existant et ne suppose pas de RAG ni de MCP au premier parcours. La cible d’architecture est le **multi-agent** (ADR-003), avec l’agent unique comme repli assumé si le temps disponible ne permet pas le découpage.
+Construire progressivement un agent générique d’analyse de données, en validant d’abord sur Olist un parcours de comparaison de revenus dans PostgreSQL. L’agent devra produire des calculs reproductibles, expliciter leur définition et leurs limites, puis décomposer les variations par catégorie et État. Le périmètre s’appuie sur le pipeline de données existant et ne suppose pas de RAG ni de MCP au premier parcours. L’architecture est une **orchestration modulaire** (ADR-003 révisé le 2026-12-12) : les responsabilités sont séparées et testables, mais le multi-agent n’est pas une cible obligatoire. Il devient une option si une mesure (routage, latence, coût, besoin de vérification indépendante) le justifie.
 
 ## Contexte technique
 
@@ -65,4 +65,4 @@ Construire progressivement un agent générique d’analyse de données, en vali
 
 ## Suivi de complexité
 
-Le premier parcours ne dépend ni de RAG ni de MCP, mais il est conçu pour les accueillir (ADR-002 §6) ; le multi-agent est la cible d’architecture (ADR-003) et s’obtient par ajout d’étapes, sans framework externe. L’orchestration est écrite explicitement (étapes typées, routage, reprise, budget de tentatives) plutôt qu’obtenue d’un framework (ADR-011). L’interface web (Next.js/React/TypeScript + FastAPI) ajoute un service frontend et une API : c’est un choix de produit assumé, pas une nécessité du premier parcours SQL, qui se valide d’abord en ligne de commande.
+Le premier parcours ne dépend ni de RAG ni de MCP, mais il est conçu pour les accueillir (ADR-002 §6) ; le multi-agent reste possible (ADR-003) et s’obtiendrait par ajout d’étapes, sans framework externe, si une mesure le justifie. L’orchestration est écrite explicitement (étapes typées, routage, reprise, budget de tentatives) plutôt qu’obtenue d’un framework (ADR-011). L’interface web (Next.js/React/TypeScript + FastAPI) ajoute un service frontend et une API : c’est un choix de produit assumé, pas une nécessité du premier parcours SQL, qui se valide d’abord en ligne de commande.
