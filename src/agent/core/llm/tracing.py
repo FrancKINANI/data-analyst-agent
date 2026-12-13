@@ -49,6 +49,8 @@ class TracedLLM:
         parent_id: str | None = None,
         budget: UsageBudget | None = None,
         principal_id: str | None = None,
+        request_id: str | None = None,
+        attempt: int | None = None,
     ) -> None:
         self._inner = inner
         self._recorder = recorder
@@ -56,6 +58,8 @@ class TracedLLM:
         self._parent_id = parent_id
         self._budget = budget
         self._principal_id = principal_id
+        self._request_id = request_id
+        self._attempt = attempt
 
     @property
     def model(self) -> str | None:
@@ -85,23 +89,24 @@ class TracedLLM:
             span.finish(
                 status="error",
                 error=f"{type(error).__name__}: {error}",
-                **usage,
+                **self._observability(usage),
             )
             self._recorder.record(span)
             raise error
 
         usage = self._usage_metrics()
+        attributes = self._observability(usage)
         try:
             self._charge_usage(usage)
         except Exception as error:
             span.finish(
                 status="error",
                 error=f"{type(error).__name__}: {error}",
-                **usage,
+                **attributes,
             )
             self._recorder.record(span)
             raise
-        span.finish(status="ok", **usage)
+        span.finish(status="ok", **attributes)
         self._recorder.record(span)
         return result
 
@@ -128,6 +133,26 @@ class TracedLLM:
             "total_tokens": prompt_tokens + completion_tokens,
             "usage_estimated": estimated,
         }
+
+    def _observability(self, usage: dict[str, Any]) -> dict[str, Any]:
+        """Corrélation, tentative et coût estimé — jamais présenté comme mesuré."""
+        attributes = dict(usage)
+        attributes["request_id"] = self._request_id
+        attributes["attempt"] = self._attempt
+        estimate = getattr(self._inner, "estimate_cost", None)
+        prompt_tokens = usage.get("prompt_tokens")
+        completion_tokens = usage.get("completion_tokens")
+        if (
+            callable(estimate)
+            and isinstance(prompt_tokens, int)
+            and isinstance(completion_tokens, int)
+        ):
+            attributes["cost_usd"] = estimate(prompt_tokens, completion_tokens)
+        else:
+            attributes["cost_usd"] = None
+        # Le coût vient de tarifs configurés : c'est une estimation, pas une facture.
+        attributes["cost_estimated"] = attributes["cost_usd"] is not None
+        return attributes
 
     def _charge_usage(self, usage: dict[str, Any]) -> None:
         if self._budget is not None and self._principal_id is not None:

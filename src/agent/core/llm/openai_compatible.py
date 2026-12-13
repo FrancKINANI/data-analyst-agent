@@ -14,7 +14,13 @@ import urllib.error
 import urllib.request
 from typing import Any
 
-from agent.core.llm.base import LLMConfig, LLMError
+from agent.core.llm.base import (
+    LLMAuthError,
+    LLMConfig,
+    LLMInvalidResponse,
+    LLMTimeout,
+    LLMUnavailable,
+)
 
 
 class OpenAICompatibleLLM:
@@ -34,6 +40,24 @@ class OpenAICompatibleLLM:
     def model(self) -> str:
         """Nom du modèle, pour la télémétrie (jamais la clé)."""
         return self._config.model
+
+    @property
+    def provider(self) -> str:
+        return type(self).__name__
+
+    def estimate_cost(
+        self, prompt_tokens: int, completion_tokens: int
+    ) -> float | None:
+        """Coût estimé, uniquement si les tarifs sont configurés."""
+        price_in = self._config.price_input_per_m
+        price_out = self._config.price_output_per_m
+        if price_in is None or price_out is None:
+            return None
+        return round(
+            prompt_tokens / 1_000_000 * price_in
+            + completion_tokens / 1_000_000 * price_out,
+            6,
+        )
 
     def complete_json(self, system: str, user: str) -> dict[str, Any]:
         self.last_usage = None
@@ -63,13 +87,21 @@ class OpenAICompatibleLLM:
                 raw = response.read().decode("utf-8")
         except urllib.error.HTTPError as error:
             # Le corps d'erreur d'un fournisseur peut contenir la clé : on ne le remonte pas.
-            raise LLMError(
-                f"Le fournisseur a refusé la requête (HTTP {error.code})."
-            ) from None
+            message = f"Le fournisseur a refusé la requête (HTTP {error.code})."
+            if error.code in (401, 403):
+                raise LLMAuthError(message) from None
+            if error.code == 429 or error.code >= 500:
+                raise LLMUnavailable(message) from None
+            # 400/404/422 : la requête elle-même est refusée, la rejouer ne sert à rien.
+            raise LLMInvalidResponse(message) from None
         except urllib.error.URLError as error:
-            raise LLMError(f"Fournisseur injoignable : {error.reason}") from None
+            if isinstance(error.reason, TimeoutError):
+                raise LLMTimeout(
+                    f"Le modèle n'a pas répondu en {self._config.timeout_s:.0f} s."
+                ) from None
+            raise LLMUnavailable(f"Fournisseur injoignable : {error.reason}") from None
         except TimeoutError:
-            raise LLMError(
+            raise LLMTimeout(
                 f"Le modèle n'a pas répondu en {self._config.timeout_s:.0f} s."
             ) from None
 
@@ -79,7 +111,9 @@ class OpenAICompatibleLLM:
             self.last_usage = usage if isinstance(usage, dict) else None
             content = envelope["choices"][0]["message"]["content"]
         except (ValueError, KeyError, IndexError, TypeError) as error:
-            raise LLMError("Réponse du modèle illisible (enveloppe inattendue).") from error
+            raise LLMInvalidResponse(
+                "Réponse du modèle illisible (enveloppe inattendue)."
+            ) from error
 
         return _parse_json_content(content)
 
@@ -89,7 +123,7 @@ def _parse_json_content(content: Any) -> dict[str, Any]:
     if isinstance(content, dict):
         return content
     if not isinstance(content, str):
-        raise LLMError("Le contenu du message n'est pas du texte.")
+        raise LLMInvalidResponse("Le contenu du message n'est pas du texte.")
 
     text = content.strip()
     if text.startswith("```"):
@@ -103,12 +137,18 @@ def _parse_json_content(content: Any) -> dict[str, Any]:
     except ValueError:
         start, end = text.find("{"), text.rfind("}")
         if start == -1 or end <= start:
-            raise LLMError("Le modèle n'a pas renvoyé de JSON exploitable.") from None
+            raise LLMInvalidResponse(
+                "Le modèle n'a pas renvoyé de JSON exploitable."
+            ) from None
         try:
             parsed = json.loads(text[start : end + 1])
         except ValueError:
-            raise LLMError("Le modèle n'a pas renvoyé de JSON exploitable.") from None
+            raise LLMInvalidResponse(
+                "Le modèle n'a pas renvoyé de JSON exploitable."
+            ) from None
 
     if not isinstance(parsed, dict):
-        raise LLMError("Le modèle a renvoyé un JSON qui n'est pas un objet.")
+        raise LLMInvalidResponse(
+            "Le modèle a renvoyé un JSON qui n'est pas un objet."
+        )
     return parsed

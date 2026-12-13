@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist, JetBrains_Mono } from "next/font/google";
 
 import { Shell } from "@/components/shell";
 import "./globals.css";
@@ -9,16 +9,20 @@ const geistSans = Geist({
   subsets: ["latin"],
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+// JetBrains Mono tient le rôle de Cascadia Code sur les machines qui ne
+// l'ont pas installé : même dessin technique, chiffres tabulaires.
+const jetbrainsMono = JetBrains_Mono({
+  variable: "--font-jetbrains-mono",
   subsets: ["latin"],
 });
 
 export const metadata: Metadata = {
-  title: "Enterprise Data Intelligence",
+  title: "Onda — analyse de données",
   description:
-    "Agent d'analyse de données : réponses traçables, preuves visibles, limites explicites.",
+    "Onda : un agent d'analyse qui décrit les données, propose des angles et répond avec ses preuves et ses limites. Assistant : Sabi.",
 };
+
+const THEME_SCRIPT = `(function(){try{var t=localStorage.getItem("onda-theme")||"system";var d=t==="dark"||(t==="system"&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.theme=d?"dark":"light";}catch(e){}})();`;
 
 export default function RootLayout({
   children,
@@ -26,8 +30,12 @@ export default function RootLayout({
   return (
     <html
       lang="fr"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      suppressHydrationWarning
+      className={`${geistSans.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body className="min-h-full bg-canvas text-ink">
         <Shell>{children}</Shell>
       </body>

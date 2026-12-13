@@ -55,6 +55,20 @@ register_capability(
 
 register_capability(
     Capability(
+        name="converse",
+        kind="conversation",
+        description=(
+            "Répond en langage naturel sur les données disponibles, ce qu'on peut "
+            "en faire, la méthode d'analyse et les décisions à éclairer. Ne calcule "
+            "aucun chiffre."
+        ),
+        inputs=(),
+        source_id=OLIST.id,
+    )
+)
+
+register_capability(
+    Capability(
         name="order_count",
         kind="analysis",
         description=(

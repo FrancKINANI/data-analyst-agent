@@ -1,4 +1,4 @@
-# Data Context & Relationships
+# Contexte et relations des données
 
 **Statut** : proposition d'architecture — à valider  
 **Objectif** : formaliser la compréhension des relations, grains, jointures, provenance et fraîcheur des données comme responsabilité explicite du Data Catalog et du Semantic Layer.

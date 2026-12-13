@@ -46,7 +46,11 @@ class Runner:
         """Fait avancer un run jusqu'à un état terminal ou une demande d'entrée."""
         run_span = None
         if self.telemetry is not None:
-            run_span = self.telemetry.start("run", question=state.question)
+            run_span = self.telemetry.start(
+                "run",
+                question=state.question,
+                request_id=state.data.get("request_id"),
+            )
 
         try:
             self._loop(state)

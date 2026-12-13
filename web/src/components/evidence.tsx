@@ -101,7 +101,7 @@ export function EvidencePanel({ payload }: { payload: AskDone }) {
             <h4 className="text-xs font-semibold uppercase tracking-wide text-muted">
               SQL exécuté
             </h4>
-            <pre className="mt-1.5 max-h-72 overflow-auto rounded-lg border border-edge bg-canvas p-3 font-mono text-[11px] leading-relaxed text-slate-300">
+            <pre className="mt-1.5 max-h-72 overflow-auto rounded-lg border border-edge bg-canvas p-3 font-mono text-[11px] leading-relaxed text-muted">
               {sql}
             </pre>
           </div>
@@ -124,7 +124,7 @@ export function EvidencePanel({ payload }: { payload: AskDone }) {
                   <TraceBadge trace={trace} />
                 </summary>
                 {trace.sql_generated ? (
-                  <pre className="mt-2 max-h-60 overflow-auto font-mono text-[11px] text-slate-300">
+                  <pre className="mt-2 max-h-60 overflow-auto font-mono text-[11px] text-muted">
                     {trace.sql_generated}
                   </pre>
                 ) : (

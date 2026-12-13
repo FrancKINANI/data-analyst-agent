@@ -16,11 +16,47 @@ from typing import Any, Protocol, runtime_checkable
 
 
 class LLMError(RuntimeError):
-    """Échec d'appel au modèle : réseau, quota, réponse inexploitable."""
+    """Échec d'appel au modèle : réseau, quota, réponse inexploitable.
+
+    `kind` alimente la traduction HTTP et le journal ; `retryable` décide si un
+    nouvel appel identique a un sens. Une réponse inexploitable n'est pas
+    transitoire : la réessayer ne ferait que multiplier le coût.
+    """
+
+    kind = "provider_error"
+    retryable = False
 
 
 class LLMNotConfigured(LLMError):
     """Aucune clé fournie : le service doit répondre explicitement, pas deviner."""
+
+    kind = "provider_not_configured"
+
+
+class LLMUnavailable(LLMError):
+    """Fournisseur injoignable, surcharge ou quota : panne transitoire."""
+
+    kind = "provider_unavailable"
+    retryable = True
+
+
+class LLMTimeout(LLMError):
+    """Le fournisseur n'a pas répondu dans le délai : panne transitoire."""
+
+    kind = "provider_timeout"
+    retryable = True
+
+
+class LLMAuthError(LLMError):
+    """Clé refusée ou droits insuffisants : rejouer ne change rien."""
+
+    kind = "provider_auth"
+
+
+class LLMInvalidResponse(LLMError):
+    """Réponse illisible, incomplète ou hors schéma."""
+
+    kind = "provider_invalid_response"
 
 
 @dataclass(frozen=True)
@@ -32,6 +68,10 @@ class LLMConfig:
     model: str = "nvidia/nemotron-3-ultra-550b-a55b"
     timeout_s: float = 30.0
     temperature: float = 0.0
+    # Tarifs facultatifs, par million de tokens. Sans tarif configuré, aucun
+    # coût n'est inventé : la télémétrie laisse `cost_usd` à null.
+    price_input_per_m: float | None = None
+    price_output_per_m: float | None = None
 
     @classmethod
     def from_env(cls) -> LLMConfig:
@@ -50,12 +90,24 @@ class LLMConfig:
                 "Aucune clé de modèle configurée. Exportez LLM_API_KEY "
                 "(ou NVIDIA_NIM_API_KEY) avant de lancer le service."
             )
+        def _price(name: str) -> float | None:
+            raw = os.environ.get(name, "").strip()
+            if not raw:
+                return None
+            try:
+                value = float(raw)
+            except ValueError:
+                return None
+            return value if value >= 0 else None
+
         return cls(
             api_key=key,
             base_url=os.environ.get("LLM_BASE_URL", cls.base_url).rstrip("/"),
             model=os.environ.get("LLM_MODEL", cls.model),
             timeout_s=float(os.environ.get("LLM_TIMEOUT_S", cls.timeout_s)),
             temperature=float(os.environ.get("LLM_TEMPERATURE", cls.temperature)),
+            price_input_per_m=_price("LLM_PRICE_INPUT_PER_M"),
+            price_output_per_m=_price("LLM_PRICE_OUTPUT_PER_M"),
         )
 
 

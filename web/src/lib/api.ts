@@ -174,6 +174,8 @@ export type AskDone = {
   rewritten_question?: string | null;
   capability?: { name: string; dimension?: string | null };
   response: string;
+  /** Questions proposées par l'assistant, à envoyer en un clic. */
+  suggestions?: string[];
   evidence: Evidence;
   result: {
     valeur_principale?: string | null;
@@ -251,6 +253,7 @@ export type Dimension = {
   version: number;
   status: string;
   grain: string;
+  domain?: string;
 };
 
 export type MetricDefinition = {
@@ -259,7 +262,30 @@ export type MetricDefinition = {
   version: number;
   status: string;
   definition: string;
+  unit?: string | null;
+  source?: string | null;
+  aliases?: string[];
 };
+
+/** Source déclarée au registre : le frontend ne suppose aucun pack. */
+export type SourceSummary = {
+  id: string;
+  kind: string;
+  label: string;
+  description: string;
+  measures: string[];
+  entities: string[];
+  grain?: string;
+  limitations?: string[];
+  metadata?: Record<string, string>;
+  available?: boolean | null;
+  tool_count?: number;
+  probe?: { reachable?: boolean; error?: string } | null;
+};
+
+export function getSources() {
+  return request<{ rows: SourceSummary[] }>("/api/sources");
+}
 
 export type RunSummary = {
   run_id: string;

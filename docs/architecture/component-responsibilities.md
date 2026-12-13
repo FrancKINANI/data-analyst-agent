@@ -1,84 +1,40 @@
-# Responsabilités des composants — v0.1 (validée)
+# Responsabilités et statut des composants
 
-> **Statut : référence validée le 2026-12-12 par le porteur du projet.** Une
-> responsabilité sans limite explicite devient une responsabilité floue. Chaque
-> ligne indique aussi ce que le composant **ne doit pas** faire.
+Ce document décrit les composants logiques cibles sans laisser entendre qu’ils
+sont tous déployés. Les statuts `implemented`, `partial` et `planned` reposent
+sur les preuves du dépôt consignées dans le
+[registre d’implémentation](implementation-status.md). Les diagrammes détaillés
+des parcours figurent dans les [flux de données](data-flows.md).
 
-## Légende
+| Composant | Responsabilité | Ne doit pas | Statut actuel |
+|---|---|---|---|
+| Interface Next.js / React / TypeScript | Historique des conversations, messages, navigation des projets, état des exécutions, tableaux, graphiques, preuves et présentation des artefacts | Calculer les indicateurs métier, déduire les autorisations ou masquer silencieusement les erreurs | Partielle; cycle de vie des espaces de travail absent |
+| Frontière applicative FastAPI | Contrat HTTP authentifié, validation des requêtes, autorisation, coordination du moteur et erreurs sûres | Exposer les secrets du serveur ou considérer les identifiants fournis par le client comme des autorisations | Prototype local implémenté |
+| Moteur conversationnel | Création, reprise et historique des conversations; persistance des messages, récupération du contexte, résumés, liens de projet et promotion | Traiter un résumé comme l’état de référence du projet ou créer un projet pour chaque message | Persistance et suivis de base implémentés; cycle de vie étendu partiel |
+| Moteur des espaces de travail | Objectif, état structuré du projet, membres, tâches, décisions, hypothèses, progression et liens vers les artefacts | Reconstruire l’état uniquement à partir de la transcription | Prévu |
+| Moteur d’agent | Comprendre l’objectif et le contexte, choisir entre répondre et agir, composer des étapes autorisées, examiner les résultats, réviser ou demander des précisions | Traiter le plan du modèle comme une autorisation ou router chaque demande dans un parcours analytique fixe | Moteur d’exécution et catalogue explicites aujourd’hui; boucle adaptative axée sur l’objectif prévue |
+| Application des politiques | Permissions du principal, de l’espace de travail, de la source et de l’outil; validation, budgets, approbations et limites de durée/ressources | Déléguer l’autorisation au modèle ou à l’interface | Contrôles SQL et API locale partiels; politique générale prévue |
+| Registre des capacités | Publier au moteur des descriptions et contrats typés ainsi que les permissions admissibles | Considérer l’enregistrement d’une capacité comme une preuve d’exécution sûre | Registre fermé implémenté; extension du contrat prévue |
+| Capacité SQL | Découverte du schéma et lectures analytiques approuvées, accompagnées de preuves | Exécuter du SQL généré sans restriction | Outils bornés et inspection des métadonnées implémentés |
+| Traitement et statistiques des données | Contrôles de qualité, transformations, jointures, agrégations, caractéristiques et analyses statistiques | Masquer les transformations ou rompre le grain et la provenance | Outils propres à Olist partiels; module générique prévu |
+| Visualisation | Valider des spécifications de graphiques versionnées, les rendre par du code de confiance et conserver spécification, résultat et provenance | Exécuter du code de rendu généré ou limiter définitivement l’architecture à quelques types de graphiques | Visualisations déclaratives limitées, partiellement implémentées |
+| Apprentissage automatique | Formuler le problème, établir une référence de base, entraîner, valider, comparer, interpréter et conserver la provenance du modèle | Recommander l’apprentissage automatique sans justification liée à l’objectif et aux données | Prévu |
+| Environnement Python contrôlé | Exécution isolée de travaux de science des données dans le périmètre d’une tâche | Exécuter du code arbitraire avec les identifiants, fichiers ou accès réseau de l’hôte API | Prévu |
+| Système de connaissances | Catalogue de données, relations, définitions sémantiques et récupération documentaire respectant les permissions | Traiter des documents comme des instructions ou leur contenu comme une vérité analytique | Catalogue et couche sémantique partiellement ou entièrement implémentés; récupération documentaire prévue |
+| Système de mémoire | Historique, contexte courant, état du projet et préférences utilisateur facultatives, distincts et assortis de provenance et de contrôles | Fusionner les périmètres ou faire d’un résumé de LLM l’unique source de vérité | Couche conversationnelle implémentée localement; couches projet/utilisateur prévues |
+| Persistance et artefacts | Enregistrements structurés durables, provenance des exécutions, métadonnées immuables des artefacts et stockage d’objets délimité | Considérer SQLite local comme une stratégie de durabilité et de sauvegarde de production | Magasins SQLite locaux implémentés; espaces de travail et magasins d’artefacts prévus |
+| Observabilité et évaluation | Relier objectif, plan, appels d’outils, usage du LLM, résultats, latence, coût, ressources et erreurs | Consigner des secrets ou s’appuyer uniquement sur des tests d’outils isolés | Exécutions, traces et évaluation déterministe implémentées; mesures au niveau des objectifs partielles |
 
-`livré` = existe et testé · `partiel` = existe incomplètement · `prévu` = conçu,
-non construit.
+## Contrat commun des capacités
 
-Les preuves et limites par capacité sont canoniques dans
-[`implementation-status.md`](implementation-status.md).
-
-## Experience Layer
-
-| Composant | Responsabilité | Ne doit pas | Dépend de | Contrat | Statut |
-|---|---|---|---|---|---|
-| API FastAPI | exposer découverte, analyse, conversation, monitoring | calculer un chiffre, écrire en base | orchestration, registre | HTTP/JSON | livré |
-| Application Next.js | afficher les analyses, preuves, décompositions et monitoring livré | recalculer, filtrer ou agréger côté client | API | HTTP/JSON | partiel |
-| Monitoring UI | présenter les runs et données de monitoring disponibles | modifier un run | API monitoring | HTTP/JSON | partiel |
-
-## Agent Orchestration Layer
-
-| Composant | Responsabilité | Ne doit pas | Dépend de | Contrat | Statut |
-|---|---|---|---|---|---|
-| Runner | exécuter des étapes typées, router, reprendre, budgéter | connaître un domaine, décider de la sémantique métier | étapes, store, télémétrie | `StepOutcome` | livré |
-| `resolve_followup` | réécrire une question de suivi en question autoportante | inventer une période, produire des paramètres | LLM, mémoire conversationnelle | texte réécrit | livré |
-| `interpret_question` | transformer une question en paramètres validés | écrire du SQL, calculer un montant | LLM, schéma du pack | `PeriodsRequest` / `Clarification` | livré |
-| Sélection de capacité | choisir l'outil ou l'analyse adaptée | exécuter un outil non autorisé | registre, semantic layer | catalogue fermé validé | **livré** — catalogue fermé sélectionnable |
-| Planificateur général | décomposer une question non couverte | générer du SQL exécuté sans validation | outils, niveau 2 | plan | prévu |
-| Vérificateur | contrôler cohérence et preuve avant restitution | modifier un résultat sans le signaler | traces, réconciliation | verdict | prévu |
-
-## Data Intelligence Layer
-
-| Composant | Responsabilité | Ne doit pas | Dépend de | Contrat | Statut |
-|---|---|---|---|---|---|
-| Registre de sources | déclarer sources, tables autorisées, mesures, vocabulaires | découvrir des objets non déclarés | packs | `DataSource`, `ToolSpec` | livré |
-| Introspection de schéma | lire tables, colonnes, types, clés d'une source autorisée | lire des lignes métier, scanner tout le serveur | registre, PostgreSQL | métadonnées | livré, borné |
-| Linter SQL | refuser écritures, multi-instructions, tables hors allowlist | garantir seul l'absence d'écriture | allowlist de la source | accepter/refuser | livré (lexical) |
-| Exécution PostgreSQL | appliquer `READ ONLY`, timeout, plafond, trace | exposer la chaîne de connexion | DSN, linter | `ToolResult` | livré |
-| Outils Olist | calculer les indicateurs approuvés | accepter un filtre hors vocabulaire | source, schema | `ToolResult` | livré (4 outils) |
-| Analyse US1 | comparer deux périodes, réconcilier, rédiger | utiliser un mois incomplet sans le signaler | outils, définitions | comparaison | livré |
-| Analyse US2 | décomposer par catégorie / État | perdre des lignes non classées | outils | décomposition | **livré** — réconciliation au centime, seau inconnu conservé, mois complets |
-| SQL généré contrôlé | répondre hors outils avec validation renforcée | exécuter sans AST ni rôle dédié | linter renforcé, rôle PG | `ToolResult` | prévu |
-
-## Enterprise Knowledge Layer
-
-| Composant | Responsabilité | Ne doit pas | Dépend de | Contrat | Statut |
-|---|---|---|---|---|---|
-| Catalogue de données | décrire les objets physiques et leurs relations | définir une règle métier | introspection, packs | entités, colonnes, clés | partiel — introspection livrée |
-| Semantic layer | définir indicateurs, dimensions, grains, filtres, statuts | stocker des documents | propriétaire métier | définition versionnée | livré pour les définitions présentes; certaines mesures ne sont pas calculables |
-| Base documentaire | ingérer, indexer, citer, versionner | fournir un chiffre, exécuter une instruction | stockage, permissions | passages cités | prévu |
-| Glossaire | aligner les termes métier et synonymes | remplacer une définition exécutable | semantic layer | entrées | prévu |
-
-## Verification & Evaluation Layer
-
-| Composant | Responsabilité | Ne doit pas | Dépend de | Contrat | Statut |
-|---|---|---|---|---|---|
-| Tests | verrouiller contrats, sécurité, domaine | dépendre du réseau ou d'une clé | code | pytest | livré |
-| CI | exécuter unitaires et intégration | déployer sans cible | GitHub Actions | workflow | livré |
-| Réconciliation | vérifier sommes, couverture, contributions | masquer un écart | résultats, définitions | écart | partiel |
-| Évaluation déterministe | comparer chiffres, réconciliation, preuves et refus à l'oracle | appeler un modèle ou noter des insights | jeu de référence | tests DB | livré; seuils dans `evaluation_framework.md` |
-| Évaluation modèle/humaine | mesurer réponses réelles, qualité d'insight et coût | prétendre que les tests DB mesurent ces dimensions | fournisseur / évaluateurs | rapport et grille | partiel (LLM opt-in); humaine prévue |
-| Jeu de référence | fournir questions et résultats attendus | décrire les valeurs Olist complet comme fixture CI | données de test | corpus | livré — 7 cas analytiques + 2 comportement; seuil 0.01 BRL |
-
-## Security & Governance
-
-| Composant | Responsabilité | Ne doit pas | Dépend de | Contrat | Statut |
-|---|---|---|---|---|---|
-| Lecture seule | rendre l'écriture impossible côté serveur | dépendre du linter | PostgreSQL | rôle / transaction | livré (transaction) |
-| Hygiène des secrets | lire l'environnement, assainir traces et erreurs | lire `.env` | environnement | `sanitize` | livré |
-| Rôle PostgreSQL dédié | limiter les privilèges, séparer ingestion et lecture | réutiliser le rôle d'administration | PostgreSQL | grants | prévu |
-| Authn / authz API | principal statique local, isolation tenant/user, rôles | confondre authentification et permissions | variables serveur | `Principal` / politique | livré localement (ADR-015) |
-| Permissions documentaires | limiter l'accès aux documents | indexer sans contrôle d'accès | base documentaire | ACL | prévu |
-| Audit | conserver qui a demandé quoi, avec quelles preuves | stocker des secrets | runs, spans | journal | partiel |
-
-## Sources
-
-| Composant | Responsabilité | Ne doit pas | Dépend de | Contrat | Statut |
-|---|---|---|---|---|---|
-| Pack Olist | déclarer le domaine, ses outils et ses limites | être connu du cœur | core | `packs/olist/` | livré |
-| Pack PMO (futur) | prouver l'extensibilité sans toucher au cœur | réutiliser les tables Olist | core | `packs/pmo/` | prévu |
-| Autres sources | bases, fichiers, APIs | contourner le registre | connecteurs | `DataSource` | prévu |
+Toute capacité exécutable par le moteur doit exposer un nom et une version
+stables, une description, des schémas d’entrée et de sortie, les permissions et
+le périmètre, la sensibilité, les limites de ressources, le délai maximal, les
+exigences d’approbation, la classe de nouvelle tentative/idempotence, les
+erreurs typées, les champs de trace et la provenance. L’exécution est autorisée
+par le serveur et attribuable à un principal authentifié et, facultativement,
+à un espace de travail. Une référence à un artefact ou à un résultat comprend
+le type de stockage, le propriétaire et le périmètre, une somme de contrôle ou
+une version, la provenance et la classe de conservation. Les descriptions
+destinées au modèle en expliquent la sémantique; seul le code de politique de
+confiance autorise leur exécution.

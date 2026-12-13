@@ -153,6 +153,8 @@ class FollowupResolutionStep:
                 run_id=state.run_id,
                 budget=self._usage_budget,
                 principal_id=self._principal_id,
+                request_id=state.data.get("request_id"),
+                attempt=state.attempts.get(self.name, 0) + 1,
             )
 
         try:

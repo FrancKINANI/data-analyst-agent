@@ -73,6 +73,10 @@ Règles :
 - `order_count` : une seule période suffit ; renseigne `start_date` et
   `end_date` (incluses), et laisse les quatre autres dates à null. Réponds au
   nombre de commandes distinctes, pas au revenu.
+- Si la question demande le total historique ("depuis le début", "au total",
+  "sur toutes les données"), renseigne la couverture complète :
+  {coverage_start} → {coverage_end}. Sinon, ne choisis jamais une période de
+  ton propre chef : laisse les dates à null et une clarification sera posée.
 - Les bornes sont incluses. Utilise le premier et le dernier jour du mois pour
   une comparaison mensuelle complète.
 - Toute date doit tomber entre {coverage_start} et {coverage_end}.
@@ -83,10 +87,16 @@ Règles :
   null. Ne devine jamais un nom de table.
 - `describe_data_source` : renseigne `source_id`. Les périodes valent null.
 - `list_data_sources` et `list_capabilities` : aucun argument, périodes null.
-- Si la question ne correspond à aucune capacité du catalogue, mets
-  `clarification_required` à true et pose une question précise, sans deviner.
-- Si la question ne permet pas de déterminer les deux périodes d'une comparaison,
-  mets `clarification_required` à true et pose une question précise.
+- `converse` : aucune période, aucun argument. Choisis-la quand la question porte
+  sur toi (« que sais-tu faire ? »), sur les données elles-mêmes (« décris ce
+  que tu as », « quelles tables ? » au sens large), sur ce qu'on peut analyser,
+  sur la méthode, un objectif ou une décision à éclairer. Choisis-la aussi pour
+  une salutation ou une demande hors catalogue plutôt que de demander une
+  clarification : une réponse utile vaut mieux qu'une question de plus.
+- Si la question est une analyse de revenu, de commandes ou une décomposition
+  mais qu'il manque les périodes nécessaires, mets `clarification_required` à
+  true et pose une question précise. Ne bascule pas sur `converse` pour une
+  analyse incomplète.
 """
 
 
@@ -140,6 +150,13 @@ class Clarification:
     """Le modèle ne peut pas déterminer la demande : on pose la question."""
 
     question: str
+
+
+@dataclass(frozen=True)
+class ConversationRequest:
+    """Question ouverte : le dialogue est produit par l'étape `converse`."""
+
+    reasoning: str = ""
 
 
 @dataclass(frozen=True)
@@ -209,7 +226,7 @@ def refusal_for_unavailable(question: str) -> Clarification | None:
 
 def interpret_question(
     question: str, llm: LLM
-) -> PeriodsRequest | CapabilityRequest | Clarification:
+) -> PeriodsRequest | CapabilityRequest | ConversationRequest | Clarification:
     """Transforme une question en paramètres validés.
 
     Raises:
@@ -250,7 +267,13 @@ def interpret_question(
 
 def parse_interpretation(
     payload: Mapping[str, Any],
-) -> PeriodsRequest | OrderCountRequest | CapabilityRequest | Clarification:
+) -> (
+    PeriodsRequest
+    | OrderCountRequest
+    | CapabilityRequest
+    | ConversationRequest
+    | Clarification
+):
     """Valide la sortie du modèle contre le domaine et le catalogue de capacités.
 
     Séparé de l'appel réseau pour être testable sans modèle.
@@ -272,6 +295,9 @@ def parse_interpretation(
         raise ToolInputError("Le champ capability doit être une chaîne.")
     capability = capabilities.get_capability(capability_name.strip())
 
+    if capability.kind == "conversation":
+        return ConversationRequest(reasoning=reasoning or "question ouverte")
+
     if capability.kind != "analysis":
         arguments = capabilities.validate_selection(
             capability.name,
@@ -292,10 +318,13 @@ def parse_interpretation(
             or not str(payload.get(key)).strip()
         ]
         if missing:
+            # FR-03 : distinguer explicitement le total historique d'un décompte
+            # sur une période, sans choisir une période arbitraire.
             return Clarification(
-                "Précisez la période du décompte : il manque "
-                + ", ".join(missing)
-                + "."
+                "Précisez la période du décompte. Deux choix possibles : le "
+                f"total historique sur toute la couverture ({schema.COVERAGE_START} "
+                f"→ {schema.COVERAGE_END}), ou une période précise (par exemple "
+                "2017-01-01 → 2017-12-31)."
             )
         start = _parse_date(payload["start_date"], "start_date")
         end = _parse_date(payload["end_date"], "end_date")
@@ -437,6 +466,8 @@ class QuestionInterpreterStep:
                 run_id=state.run_id,
                 budget=self._usage_budget,
                 principal_id=self._principal_id,
+                request_id=state.data.get("request_id"),
+                attempt=state.attempts.get(self.name, 0) + 1,
             )
 
         # Une question de suivi a été réécrite en amont (ADR-013) ; la question
@@ -446,14 +477,39 @@ class QuestionInterpreterStep:
         try:
             result = interpret_question(question, llm)
         except LLMError as error:
-            # Génération ou transport : réessayer a du sens (ADR-007).
-            return StepOutcome(state, Outcome.RETRY, message=str(error))
+            # Seule une panne transitoire justifie un nouvel appel (ADR-007) ;
+            # une réponse inexploitable ou une clé refusée ne s'améliore pas en
+            # réessayant. La cause est conservée pour la traduction HTTP.
+            state.data["failure"] = {
+                "kind": error.kind,
+                "step": self.name,
+                "retryable": error.retryable,
+                "message": str(error),
+            }
+            return StepOutcome(
+                state,
+                Outcome.RETRY if error.retryable else Outcome.FAILED,
+                message=str(error),
+            )
         except ToolInputError as error:
             # Validation : réessayer à l'identique ne servirait à rien.
             return StepOutcome(state, Outcome.FAILED, message=str(error))
 
         if isinstance(result, Clarification):
             return StepOutcome(state, Outcome.NEEDS_INPUT, message=result.question)
+
+        if isinstance(result, ConversationRequest):
+            # Question ouverte : le routeur enverra vers l'étape de dialogue.
+            state.data["capability"] = {"name": "converse", "dimension": None}
+            state.data["interpretation"] = {
+                "capability": "converse",
+                "reasoning": result.reasoning,
+            }
+            state.data["next"] = "converse"
+            return StepOutcome(
+                state,
+                attributes={"capability": "converse"},
+            )
 
         if isinstance(result, CapabilityRequest):
             # Capacité non analytique : le routeur enverra vers l'étape qui

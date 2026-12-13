@@ -1,7 +1,14 @@
-# Modèle de sécurité de la couche outils
+# Modèle de sécurité — socle outils et cible workspace
 
 **Périmètre** : `src/agent/core/` (exécution, linter, bornes) et `src/agent/packs/`
-(autorisations déclarées par domaine). Mis à jour : 2026-12-11.
+(autorisations déclarées par domaine), plus les frontières futures du produit.
+État du socle vérifié le 2026-12-11; les exigences cibles sont documentées le
+2026-12-13.
+
+Le détail des frontières utilisateur/workspace, des classes de risque, des
+approbations et des menaces à valider est dans
+[trust-boundaries.md](architecture/trust-boundaries.md). Les exigences ci-dessous
+distinguent explicitement les protections présentes des capacités futures.
 
 ## Principe
 
@@ -124,6 +131,14 @@ Il existe **deux questions d'autorisation différentes** qu'il ne faut pas confo
 4. **Sécurité lignes/colonnes** : politiques PostgreSQL (RLS) ou filtres sémantiques
 5. **Isolation conversations/données** : déjà fait par `(tenant_id, user_id, thread_id)`
 
+Le tableau ci-dessus est une orientation, pas une décision d'implémentation
+ratifiée ni une preuve de livraison. Les frontières cible incluent aussi les
+workspaces, exécutions, outils, documents, mémoire et artefacts. Leur contrôle
+doit être vérifié avant toute récupération ou exécution; le modèle ne décide
+jamais de ses propres permissions. Les détails et statuts sont tenus dans
+[les frontières de confiance](architecture/trust-boundaries.md) et le
+[registre d'implémentation](architecture/implementation-status.md).
+
 Cette distinction doit apparaître dans `trust-boundaries.md` et guider l'implémentation OIDC/fédération.
 
 ## Limites d'usage LLM
@@ -172,3 +187,8 @@ rôle que `DATABASE_URL` doit utiliser en déploiement ; l'ingestion garde le si
 | Injection via prompt (LLM) | Partiellement traité — le modèle ne reçoit que la question et un prompt fixe, ne déclenche aucun outil librement et ne peut pas écrire de SQL. Aucun document externe n'est encore ingéré ; les documents seront traités comme des données non fiables (ADR-013, `docs/knowledge/`) |
 | Injection via document récupéré (RAG futur) | Non traité — règle posée : un passage récupéré n'est jamais une instruction |
 | Coût d'une requête lourde | Partiellement traité (`statement_timeout`) ; pas de `EXPLAIN` préalable |
+
+Workspaces, permissions de partage, ACL documentaires, contrôle d'artefacts et
+sandbox Python restent non livrés. Aucune des règles cibles de ce document ne
+doit être interprétée comme autorisant leur activation avant implémentation,
+tests d'isolation et vérification des politiques applicables.

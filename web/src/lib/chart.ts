@@ -18,14 +18,10 @@ export type BarRow = {
 };
 
 const TONES: Record<Emphasis, string> = {
-  increase:
-    "bg-gradient-to-r from-emerald-500 to-teal-300 shadow-[0_0_16px_-4px_rgba(52,211,153,0.55)]",
-  decrease:
-    "bg-gradient-to-r from-rose-500 to-pink-300 shadow-[0_0_16px_-4px_rgba(251,113,133,0.55)]",
-  neutral:
-    "bg-gradient-to-r from-sky-500 to-cyan-300 shadow-[0_0_16px_-4px_rgba(56,189,248,0.55)]",
-  unknown:
-    "bg-gradient-to-r from-amber-500 to-yellow-300 shadow-[0_0_16px_-4px_rgba(251,191,36,0.5)]",
+  increase: "bg-gradient-to-r from-ok to-ok/55",
+  decrease: "bg-gradient-to-r from-bad to-bad/55",
+  neutral: "bg-gradient-to-r from-accent to-accent/55",
+  unknown: "bg-gradient-to-r from-warn to-warn/55",
 };
 
 export function tone(emphasis: Emphasis): string {

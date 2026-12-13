@@ -1,8 +1,15 @@
-# Tâches : Enterprise Data Intelligence Agent
+# Tâches : agent d’intelligence des données d’entreprise
 
 **Entrée** : documents de conception de specs/001-enterprise-data-agent/  
 **Prérequis** : spec.md, plan.md, research.md, data-model.md  
 **Tests** : harnais pytest livré le 2026-12-11 (T017–T020) ; les critères de validation manuelle restent dans quickstart.md.
+
+**Périmètre** : cette liste trace le premier incrément Olist et ses extensions
+livrées jusqu'au 2026-12-13; elle ne représente pas l’ensemble des travaux de
+la vision de l’espace conversationnel de science des données. Les exigences produit FR-011 à FR-017
+restent futures et sont séquencées dans
+[`docs/architecture/architecture-roadmap.md`](../../docs/architecture/architecture-roadmap.md).
+Ne pas déduire leur livraison de tâches cochées dans les phases historiques.
 
 ## Phase 1 : préparation commune
 
@@ -37,8 +44,8 @@
 - [x] T012 [US1] Exposer le parcours US1 par une API FastAPI dans src/api/main.py : `/api/health`, `/api/sources`, `/api/sources/{id}`, `/api/capabilities`, `/api/metrics`, `/api/revenue/compare`, `/api/ask` ; sans clé de modèle, `/api/ask` répond **503** (et non plus 501)
 - [x] T008b [US1] Résoudre les questions de suivi à partir de l'historique (réécriture autoportante) dans src/agent/packs/olist/workflows/resolve_followup.py, selon ADR-013 — livré avec T024–T026
 - [x] T008c [US1] Créer la mémoire de conversation (tours structurés, résumé de session, thread_id) dans src/agent/core/conversation/ — résumé **branché depuis T030**
-- [x] T012c [US1] Construire l'écran Monitoring du frontend (liste des runs, chronologie, SQL, indicateurs) selon docs/ui.md et ADR-014 — `web/src/app/monitoring`
-- [x] T012b [US1] Construire le frontend Next.js + React + TypeScript (Tailwind) consommant cette API, selon docs/ui.md — `web/`, écrans `/` et `/drivers`
+- [x] T012c [US1] Construire l'écran de supervision de l’interface (liste des exécutions, chronologie, SQL, indicateurs) selon docs/ui.md et ADR-014 — `web/src/app/monitoring`
+- [x] T012b [US1] Construire l’interface Next.js + React + TypeScript (Tailwind) consommant cette API, selon docs/ui.md — `web/`, écrans `/` et `/drivers`
 
 ## Phase 4 : US2 — Décomposer les facteurs (P2)
 
@@ -144,7 +151,7 @@
   réutilisé, `EXTRACT(x FROM y)` lu comme une table. Elles n’affectent pas le SQL
   actuel mais bloqueraient du SQL généré par un modèle.
 - Défaut corrigé grâce aux tests : un run terminé ou échoué conservait
-  `pending_question`, donc le monitoring affichait une clarification déjà résolue.
+  `pending_question`, donc la supervision affichait une clarification déjà résolue.
 - CI : unitaires Python 3.12 et 3.13 sans base, puis intégration PostgreSQL 16
   chargée avec `src/pipeline/sql/schema.sql` et `tests/fixtures/seed_olist.sql`.
 - Déploiement non branché : aucune cible n’existe encore, rien n’est simulé.
@@ -237,7 +244,7 @@ bornée aux sources autorisées (ADR-004, docs/knowledge/semantic-layer.md).
 - [x] T033 [US2] Rendre la décomposition sélectionnable : capacité `revenue_drivers` dans le catalogue fermé, champ `dimension` validé par le registre dans l'interprétation, routage `/api/ask` vers l'étape dédiée
 - [x] T034 [P] Specs de visualisation déclaratifs (ADR-012) : histogramme de comparaison et de contributions, validés côté serveur, exposés dans `charts` sans exécuter de code
 - [x] T035 [P] Mesurer latence, tokens et coût de bout en bout avec le vrai modèle : `tests/test_llm_evaluation.py` (marqueur `llm`, opt-in, jamais en CI)
-- [x] T036 Exposer les manques d'exposition de l'audit MGH : capacité `order_count`, clarification sur période manquante, `top` choisi par le modèle, un réessai de validation ; job CI frontend et protocole d'expérience bornée
+- [x] T036 Exposer les manques d'exposition de l'audit MGH : capacité `order_count`, clarification sur période manquante, `top` choisi par le modèle, un réessai de validation; tâche d’intégration continue de l’interface et protocole d’expérience bornée
 
 ### Note d’exécution — US2 et évaluation (2026-12-12)
 
@@ -267,7 +274,7 @@ bornée aux sources autorisées (ADR-004, docs/knowledge/semantic-layer.md).
 - Un résultat tronqué est signalé en haut de la réponse et de la décomposition ;
   le détail reste dans la preuve.
 - La barre supérieure lit `GET /api/health` au lieu d'afficher « API connectée »
-  en dur, et le monitoring affiche un temps relatif (UTC SQLite normalisé).
+  en dur, et la supervision affiche un temps relatif (UTC SQLite normalisé).
 - L'attente du modèle affiche les secondes réellement écoulées, sans progression
   inventée.
 - Défaut corrigé en chemin : `POST /api/revenue/drivers` acceptait `top` mais ne

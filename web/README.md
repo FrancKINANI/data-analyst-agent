@@ -1,4 +1,4 @@
-# Interface — Enterprise Data Intelligence
+# Interface — Agent d’intelligence des données d’entreprise
 
 Next.js + React + TypeScript + Tailwind CSS. L'interface **ne calcule aucun
 chiffre** : elle affiche les réponses de l'API FastAPI, leurs preuves, leurs
@@ -28,11 +28,11 @@ Ne préfixez jamais ces variables par `NEXT_PUBLIC_`.
 
 ## Écrans
 
-| Route | Rôle | Endpoints |
+| Route | Rôle | Points d’accès |
 |---|---|---|
 | `/` | Espace d'analyse : conversation à droite, sortie de l'agent (réponse, graphiques, preuve) au centre | `POST /api/ask` |
 | `/drivers` | Décomposition réconciliée par catégorie ou État | `POST /api/revenue/drivers`, `GET /api/metrics` |
-| `/monitoring` | Runs, chronologie, spans, SQL exécuté, statistiques | `GET /api/runs`, `/api/spans`, `/api/stats` |
+| `/monitoring` | Exécutions, chronologie, traces, SQL exécuté et statistiques | `GET /api/runs`, `/api/spans`, `/api/stats` |
 
 - **Preuve** : panneau repliable avec définition, grain, tables, filtres, SQL et
   badge `lignes · ms`. Une réponse sans preuve n'est pas masquée : la section
@@ -41,7 +41,7 @@ Ne préfixez jamais ces variables par `NEXT_PUBLIC_`.
   seau inconnu est distingué, jamais supprimé.
 - **États** : chargement, erreur brute du serveur, réponse vide, demande de
   clarification (`needs_input`).
-- **Monitoring** : rafraîchissement manuel (ADR-014), pas de flux temps réel.
+- **Supervision** : rafraîchissement manuel (ADR-014), sans flux en temps réel.
   Les tokens et le coût ne sont pas affichés dans l'interface. Les spans
   accessibles aux admins exposent les tokens ; le coût USD reste hors ligne.
 
@@ -55,7 +55,7 @@ npm run build
 
 ## Hors périmètre
 
-Partage, export CSV/PNG, éditeur de tableau de bord,
-bibliothèque de graphiques tierce. Le catalogue de specs est volontairement
+Partage, export CSV/PNG, éditeur de tableau de bord et bibliothèque de
+graphiques tierce. Le catalogue de spécifications est volontairement
 minimal (ADR-012) : un besoin non couvert s'affiche en texte, pas en graphique
 improvisé.

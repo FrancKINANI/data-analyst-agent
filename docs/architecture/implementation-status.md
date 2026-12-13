@@ -1,13 +1,15 @@
 # Référence de statut d’implémentation
 
-**Référence canonique des statuts au 2026-12-12.** Les documents d’architecture,
+**Référence canonique des statuts au 2026-12-13.** Les documents d’architecture,
 le README et la roadmap résument ce fichier. `implemented` signifie que le
 parcours est réalisé et qu’un test correspondant existe. `partial` indique une
 capacité utilisable dont une partie importante du périmètre manque. `planned`
 désigne une capacité non livrée. La présence d’un module seule ne suffit pas.
 
 Les tests sont des preuves présentes dans le dépôt, pas une affirmation qu’ils
-ont tous été relancés pendant cette revue documentaire.
+ont tous été relancés pendant cette revue documentaire. Le dépôt comportait déjà
+des modifications non validées pendant l'audit du 2026-12-13; celles-ci sont
+distinguées des preuves E2E et ne sont pas réputées validées en intégration.
 
 | Capacité | Statut | Code pertinent | Preuves de test | Limites connues | Vérifié le |
 |---|---|---|---|---|---|
@@ -29,6 +31,13 @@ ont tous été relancés pendant cette revue documentaire.
 | Évaluation avec modèle réel | partial | `tests/test_llm_evaluation.py` | tests `llm` opt-in | 3 cas ; clé fournisseur et DSN requis ; latence/tokens mesurés ; coût seulement si tarifs fournis ; non exécuté en CI | 2026-12-12 |
 | Interface Next.js et visualisations | partial | `web/src/app/`, `web/src/components/`, `src/agent/core/visualizations.py` | `web/src/app/api/[...path]/route.test.ts`, `web/src/lib/chart.test.ts`, `web/src/lib/view.test.ts`, workflow CI lint/test/build | états idle/loading/empty/error/truncated rendus ; catalogue fermé et état API lus en direct ; pas de reprise de conversation après rechargement, un seul type de graphique, aucun export ; calculs côté serveur | 2026-12-13 |
 | Authentification API locale et isolation | implemented | `src/api/security.py`, `src/api/main.py`, `src/agent/core/conversation/store.py` | `tests/test_api_security.py`, `tests/test_conversations_api.py` | jeton statique/local, pas d’OIDC ni d’autorisation métier/documentaire complète | 2026-12-12 |
+| Dialogue général ancré dans le registre | partial (worktree du 2026-12-13, validation intégrée en attente) | `src/agent/packs/olist/workflows/converse.py`, API et interpréteur modifiés | `tests/test_converse.py` présent; E2E ne l'a pas évalué | contexte Olist borné; pas d'historique général complet confirmé, d'objectif workspace ou de continuité de projet | 2026-12-13 |
+| Historique conversationnel durable et résumé | implemented (prototype local) | `src/agent/core/conversation/`, SQLite | `tests/test_conversation_store.py`, `tests/test_summary.py`, routes API | résumé dérivé; suivi relatif instable en D1; lifecycle UI et rétention incomplets | 2026-12-13 |
+| Workspaces et état de projet structuré | planned | Aucun domaine Workspace / membership | Aucun | objectifs, tâches, décisions, hypothèses, reprise, promotion et liens d'artefacts non implémentés | 2026-12-13 |
+| Python et exécution data science isolée | planned | Aucun runtime de jobs Python | Aucun | pas de sandbox ni d'isolation de processus; ne pas exécuter du code arbitraire dans l'API | 2026-12-13 |
+| Visualisations extensibles et artefacts persistés | partial | `src/agent/core/visualizations.py`, composants web | tests de graphiques et UI | visualisation déclarative limitée; interface à un type; aucun artefact ou lineage workspace durable | 2026-12-13 |
+| Cycle de vie ML et modèles | planned | Aucun | Aucun | formulation, baseline, entraînement, validation, expériences et stockage non implémentés | 2026-12-13 |
+| Knowledge Base avec récupération et ACL | planned | documents de conception `docs/knowledge/`; aucun pipeline applicatif | Aucun test de retrieval | ingestion, index, permissions préalables, citations et évaluation non implémentés | 2026-12-13 |
 | Enterprise readiness, multi-source et déploiement | planned | — | aucun test de déploiement/second domaine | rôle PostgreSQL dédié, OIDC, ACL documentaires, second pack, sauvegarde/TLS/audit opérationnel restent à construire | 2026-12-12 |
 
 ## Frontières importantes
@@ -44,6 +53,19 @@ ont tous été relancés pendant cette revue documentaire.
 - Le framework déterministe est distinct des essais opt-in du vrai modèle et de
   la revue humaine. Il ne mesure pas encore la qualité des insights par des
   experts.
+- Le workspace et l'exécution data science décrits par l'architecture cible ne
+  sont pas opérationnels. Une capacité `converse` présente dans le worktree ne
+  prouve ni historique général complet, ni continuité de projet, ni exécution
+  Python analytique.
+
+## Défauts E2E reportés le 2026-12-13
+
+Voir le [rapport complet](../validation/e2e-2026-12-13.md). D1: résolution
+instable des décalages relatifs; D2: panne fournisseur présentée en 422; D3:
+absence de période par défaut ou de choix guidé pour un décompte général; D4:
+budget vite atteint et usage parfois estimé; D5: états de réponse, erreur et
+monitoring complet non vérifiés visuellement. Aucun de ces points n'est marqué
+résolu par cette évolution documentaire.
 
 ## Incohérences relevées
 

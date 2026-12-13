@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 
+import { ThemeToggle } from "@/components/theme-toggle";
 import { API_DOCS_URL, getHealth } from "@/lib/api";
 
 const NAV = [
@@ -29,18 +30,6 @@ const NAV = [
   },
 ] as const;
 
-const TABS = [
-  { href: "/", label: "Vue d'ensemble" },
-  { href: "/drivers", label: "Décomposition" },
-  { href: "/monitoring", label: "Monitoring" },
-] as const;
-
-const TITLES: Record<string, string> = {
-  "/": "Espace d'analyse",
-  "/drivers": "Décomposition",
-  "/monitoring": "Monitoring",
-};
-
 type ApiState = "checking" | "ok" | "degraded" | "down";
 
 /** L'état affiché vient de `/api/health`, jamais d'une valeur supposée. */
@@ -63,11 +52,11 @@ function ApiStatus() {
     };
   }, []);
 
-  const tones: Record<ApiState, string> = {
-    checking: "border-white/10 bg-white/[0.03] text-muted",
-    ok: "border-emerald-400/20 bg-emerald-400/[0.06] text-emerald-300/90",
-    degraded: "border-amber-400/20 bg-amber-400/[0.06] text-amber-300/90",
-    down: "border-rose-400/20 bg-rose-400/[0.06] text-rose-300/90",
+  const dots: Record<ApiState, string> = {
+    checking: "bg-muted",
+    ok: "bg-ok",
+    degraded: "bg-warn",
+    down: "bg-bad",
   };
   const labels: Record<ApiState, string> = {
     checking: "API…",
@@ -75,40 +64,45 @@ function ApiStatus() {
     degraded: "API sans base",
     down: "API injoignable",
   };
-  const dots: Record<ApiState, string> = {
-    checking: "bg-slate-500",
-    ok: "bg-emerald-400 animate-pulse",
-    degraded: "bg-amber-400",
-    down: "bg-rose-400",
-  };
 
   return (
     <span
-      className={`hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] sm:flex ${tones[state]}`}
-      title="État de l'API FastAPI, lu via le proxy Next.js"
+      className="flex h-9 w-9 items-center justify-center rounded-xl border border-ink/[0.08] bg-ink/[0.03]"
+      title={`${labels[state]} — lue via le proxy Next.js`}
     >
-      <span className={`h-1.5 w-1.5 rounded-full ${dots[state]}`} />
-      {labels[state]}
+      <span className={`h-2 w-2 rounded-full ${dots[state]}`} />
+      <span className="sr-only">{labels[state]}</span>
     </span>
   );
 }
 
 export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const title = TITLES[pathname] ?? TITLES["/"];
 
   return (
-    <div className="flex min-h-screen">
+    <div className="flex h-screen overflow-hidden">
       <nav
         aria-label="Navigation principale"
-        className="sticky top-0 z-30 flex h-screen w-16 shrink-0 flex-col items-center gap-2 border-r border-white/[0.06] bg-gradient-to-b from-surface to-canvas py-4"
+        className="flex w-[4.25rem] shrink-0 flex-col items-center gap-2 border-r border-ink/[0.08] bg-surface/80 py-4"
       >
-        <span
-          className="mb-3 flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-sky-400 to-violet-500 font-mono text-sm font-bold text-slate-950 shadow-[0_0_24px_-6px_rgba(56,189,248,0.9)]"
-          title="Enterprise Data Intelligence"
+        <Link
+          href="/"
+          className="mb-4 flex h-9 w-9 items-center justify-center rounded-xl bg-ink text-canvas transition-transform hover:scale-105"
+          title="Onda · analyse de données"
+          aria-label="Onda, accueil"
         >
-          ED
-        </span>
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.9"
+            strokeLinecap="round"
+            className="h-[18px] w-[18px]"
+            aria-hidden="true"
+          >
+            <path d="M3 14c2.2 0 3-5 5.2-5s3 9 5.2 9 3-9 5.2-9c.7 0 1.3.4 1.9 1.1" />
+          </svg>
+        </Link>
         {NAV.map((item) => {
           const active = pathname === item.href;
           return (
@@ -117,12 +111,15 @@ export function Shell({ children }: { children: ReactNode }) {
               href={item.href}
               title={`${item.label} — ${item.hint}`}
               aria-current={active ? "page" : undefined}
-              className={`relative flex h-10 w-10 items-center justify-center rounded-xl border transition-all duration-200 ${
+              className={`relative flex h-10 w-10 items-center justify-center rounded-xl transition-colors duration-200 ${
                 active
-                  ? "border-sky-400/30 bg-sky-400/10 text-sky-300 shadow-[0_0_22px_-8px_rgba(56,189,248,0.8)]"
-                  : "border-transparent text-muted hover:bg-white/[0.04] hover:text-ink"
+                  ? "bg-ink/[0.08] text-ink"
+                  : "text-muted hover:bg-ink/[0.05] hover:text-ink"
               }`}
             >
+              {active ? (
+                <span className="absolute left-[-0.65rem] h-5 w-[2px] rounded-full bg-ink" />
+              ) : null}
               <svg
                 viewBox="0 0 24 24"
                 fill="none"
@@ -130,7 +127,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 strokeWidth="1.7"
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                className="h-5 w-5"
+                className="h-[18px] w-[18px]"
                 aria-hidden="true"
               >
                 {item.icon}
@@ -139,80 +136,27 @@ export function Shell({ children }: { children: ReactNode }) {
             </Link>
           );
         })}
-        <a
-          href={API_DOCS_URL}
-          target="_blank"
-          rel="noreferrer"
-          title="Documentation de l'API"
-          className="mt-auto flex h-10 w-10 items-center justify-center rounded-lg border border-edge font-mono text-[10px] text-muted hover:text-ink"
-        >
-          API
-        </a>
+
+        <div className="mt-auto flex flex-col items-center gap-2">
+          <ThemeToggle />
+          <ApiStatus />
+          <a
+            href={API_DOCS_URL}
+            target="_blank"
+            rel="noreferrer"
+            title="Documentation de l'API"
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-ink/[0.08] font-mono text-[10px] text-muted transition-colors hover:text-ink"
+          >
+            API
+          </a>
+        </div>
       </nav>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center gap-3 border-b border-white/[0.06] bg-canvas/70 px-5 backdrop-blur-xl">
-          <Link
-            href="/"
-            aria-label="Retour à l'espace d'analyse"
-            className="flex h-8 w-8 items-center justify-center rounded-md text-muted hover:bg-white/5 hover:text-ink"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.7"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="h-4 w-4"
-              aria-hidden="true"
-            >
-              <path d="M15 18l-6-6 6-6" />
-            </svg>
-          </Link>
-          <div className="min-w-0">
-            <h1 className="truncate text-base font-semibold text-ink">{title}</h1>
-            <p className="text-[11px] text-muted">
-              Olist · revenu produit · données 2016 → 2018
-            </p>
-          </div>
-          <div className="ml-auto flex items-center gap-2">
-            <ApiStatus />
-            <a
-              href={API_DOCS_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="rounded-xl border border-white/10 bg-white/[0.02] px-3 py-1.5 text-xs text-muted transition-colors hover:border-white/20 hover:text-ink"
-            >
-              Documentation
-            </a>
-          </div>
-        </header>
-
-        <div className="flex h-12 shrink-0 items-center border-b border-white/[0.06] px-5">
-          <div className="flex items-center gap-1 rounded-xl border border-white/[0.06] bg-surface/60 p-1">
-            {TABS.map((tab) => {
-              const active = pathname === tab.href;
-              return (
-                <Link
-                  key={tab.href}
-                  href={tab.href}
-                  aria-current={active ? "page" : undefined}
-                  className={`rounded-lg px-3 py-1.5 text-[11px] font-medium tracking-wide transition-all ${
-                    active
-                      ? "bg-white/[0.07] text-ink shadow-[0_1px_0_0_rgba(255,255,255,0.05)_inset]"
-                      : "text-muted hover:bg-white/[0.03] hover:text-ink"
-                  }`}
-                >
-                  {tab.label}
-                </Link>
-              );
-            })}
-          </div>
+      <main className="min-w-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex min-h-full w-full max-w-[1800px] flex-col p-3 sm:p-4">
+          {children}
         </div>
-
-        <main className="min-w-0 flex-1 px-5 py-5">{children}</main>
-      </div>
+      </main>
     </div>
   );
 }

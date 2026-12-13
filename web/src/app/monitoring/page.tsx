@@ -7,6 +7,7 @@ import {
   Card,
   Empty,
   ErrorBox,
+  PageHeading,
   Pill,
   Spinner,
 } from "@/components/ui";
@@ -15,10 +16,12 @@ import {
   getRun,
   getRunResult,
   getRuns,
+  getSources,
   getSpans,
   getStats,
   type RunDetail,
   type RunSummary,
+  type SourceSummary,
   type Span,
   type Stats,
 } from "@/lib/api";
@@ -42,12 +45,37 @@ function statusTone(status?: string): StatusTone {
 
 function dot(status?: string) {
   const tones: Record<StatusTone, string> = {
-    ok: "bg-emerald-400",
-    warn: "bg-amber-400",
-    bad: "bg-rose-400",
-    neutral: "bg-slate-500",
+    ok: "bg-ok",
+    warn: "bg-warn",
+    bad: "bg-bad",
+    neutral: "bg-muted",
   };
   return tones[statusTone(status)];
+}
+
+function FilterChip({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`rounded-full border px-2 py-0.5 text-[10px] transition-colors ${
+        active
+          ? "border-ink/20 bg-ink/[0.07] text-ink"
+          : "border-ink/10 text-muted hover:text-ink"
+      }`}
+    >
+      {children}
+    </button>
+  );
 }
 
 function collectTraces(value: unknown, acc: Record<string, unknown>[] = []) {
@@ -77,6 +105,8 @@ export default function MonitoringPage() {
   const [detail, setDetail] = useState<RunDetail | null>(null);
   const [spans, setSpans] = useState<Span[]>([]);
   const [result, setResult] = useState<Record<string, unknown> | null>(null);
+  const [sources, setSources] = useState<SourceSummary[]>([]);
+  const [statusFilter, setStatusFilter] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -105,12 +135,14 @@ export default function MonitoringPage() {
     setLoading(true);
     setError(null);
     try {
-      const [runsPayload, statsPayload] = await Promise.all([
+      const [runsPayload, statsPayload, sourcesPayload] = await Promise.all([
         getRuns(),
         getStats(),
+        getSources(),
       ]);
       setRuns(runsPayload.runs);
       setStats(statsPayload);
+      setSources(sourcesPayload.rows);
 
       const fromUrl =
         typeof window !== "undefined"
@@ -148,9 +180,75 @@ export default function MonitoringPage() {
     .sort((a, b) => (a.started_at ?? "").localeCompare(b.started_at ?? ""));
   const runSpan = runSpans.find((span) => span.name === "run");
   const traces = collectTraces(result);
+  const statuses = Array.from(new Set(runs.map((run) => run.status)));
+  const visibleRuns = statusFilter
+    ? runs.filter((run) => run.status === statusFilter)
+    : runs;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
+      <PageHeading
+        title="Monitoring"
+        hint="Toutes les sources · runs, étapes, spans et SQL réellement exécuté"
+      />
+
+      <Card className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-[10.5px] font-medium uppercase tracking-wide text-muted">
+            Sources du registre
+          </h2>
+          <span className="text-[10.5px] text-muted">
+            {sources.length} déclarée{sources.length > 1 ? "s" : ""}
+          </span>
+        </div>
+        {sources.length === 0 ? (
+          <p className="text-xs text-muted">
+            Aucune source enregistrée : aucun run ne peut exister.
+          </p>
+        ) : (
+          <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+            {sources.map((source) => (
+              <li
+                key={source.id}
+                className="rounded-lg border border-ink/[0.08] bg-canvas/40 px-3 py-2"
+              >
+                <div className="flex items-start gap-2">
+                  <span
+                    className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${source.available === false ? "bg-bad" : "bg-ok"}`}
+                  />
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-medium text-ink">
+                      {source.label}
+                    </p>
+                    <p className="mt-0.5 font-mono text-[10px] text-muted">
+                      {source.id} · {source.kind} · {source.entities.length} tables
+                    </p>
+                    <p className="mt-0.5 text-[10px] text-muted">
+                      {source.metadata?.coverage_start &&
+                      source.metadata?.coverage_end
+                        ? `couverture ${source.metadata.coverage_start} → ${source.metadata.coverage_end}`
+                        : "couverture non déclarée"}
+                    </p>
+                    {source.measures.length > 0 ? (
+                      <p className="mt-1 flex flex-wrap gap-1">
+                        {source.measures.slice(0, 4).map((measure) => (
+                          <span
+                            key={measure}
+                            className="rounded border border-ink/10 px-1 font-mono text-[9.5px] text-muted"
+                          >
+                            {measure}
+                          </span>
+                        ))}
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2">
           {stats ? (
@@ -185,29 +283,51 @@ export default function MonitoringPage() {
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
         <Card className="max-h-[70vh] overflow-auto p-0">
-          <h2 className="sticky top-0 border-b border-edge bg-surface px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted">
-            Runs récents
-          </h2>
+          <div className="sticky top-0 border-b border-ink/[0.08] bg-surface px-3 py-2.5">
+            <h2 className="text-[10.5px] font-semibold uppercase tracking-wide text-muted">
+              Runs récents
+            </h2>
+            {statuses.length > 0 ? (
+              <div className="mt-2 flex flex-wrap gap-1">
+                <FilterChip
+                  active={statusFilter === null}
+                  onClick={() => setStatusFilter(null)}
+                >
+                  tous · {runs.length}
+                </FilterChip>
+                {statuses.map((status) => (
+                  <FilterChip
+                    key={status}
+                    active={statusFilter === status}
+                    onClick={() => setStatusFilter(status)}
+                  >
+                    {status} · {runs.filter((run) => run.status === status).length}
+                  </FilterChip>
+                ))}
+              </div>
+            ) : null}
+          </div>
           {loading && runs.length === 0 ? (
             <div className="p-4">
               <Spinner label="Chargement des runs…" />
             </div>
-          ) : runs.length === 0 ? (
+          ) : visibleRuns.length === 0 ? (
             <div className="p-4">
               <Empty>
-                Aucun run enregistré. Posez une question ou lancez une
-                décomposition : elle apparaîtra ici.
+                Aucun run {statusFilter ? `au statut « ${statusFilter} »` : "enregistré"}.
+                Posez une question ou lancez une décomposition : elle apparaîtra
+                ici.
               </Empty>
             </div>
           ) : (
             <ul>
-              {runs.map((run) => (
+              {visibleRuns.map((run) => (
                 <li key={run.run_id}>
                   <button
                     type="button"
                     onClick={() => void select(run.run_id)}
-                    className={`flex w-full flex-col gap-1 border-b border-edge/60 px-4 py-3 text-left transition-colors hover:bg-white/5 ${
-                      selected === run.run_id ? "bg-sky-500/10" : ""
+                    className={`flex w-full flex-col gap-1 border-b border-edge/60 px-4 py-3 text-left transition-colors hover:bg-ink/5 ${
+                      selected === run.run_id ? "bg-accent/10" : ""
                     }`}
                   >
                     <span className="flex items-center gap-2 text-xs">
@@ -268,12 +388,12 @@ export default function MonitoringPage() {
                 </div>
 
                 {detail.error ? (
-                  <p className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-200">
+                  <p className="rounded-lg border border-bad/40 bg-bad/10 p-3 text-xs text-bad">
                     {detail.error}
                   </p>
                 ) : null}
                 {detail.pending_question ? (
-                  <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200">
+                  <p className="rounded-lg border border-warn/40 bg-warn/10 p-3 text-xs text-warn">
                     En attente : {detail.pending_question}
                   </p>
                 ) : null}
@@ -321,7 +441,7 @@ export default function MonitoringPage() {
                           <summary className="cursor-pointer text-[11px] text-muted">
                             attributs
                           </summary>
-                          <pre className="mt-1 overflow-auto font-mono text-[10px] text-slate-400">
+                          <pre className="mt-1 overflow-auto font-mono text-[10px] text-muted">
                             {JSON.stringify(span.attributes, null, 2)}
                           </pre>
                         </details>
@@ -369,7 +489,7 @@ export default function MonitoringPage() {
                             .join(" · ")}
                         </span>
                       </summary>
-                      <pre className="mt-2 max-h-64 overflow-auto font-mono text-[11px] leading-relaxed text-slate-300">
+                      <pre className="mt-2 max-h-64 overflow-auto font-mono text-[11px] leading-relaxed text-muted">
                         {typeof trace.sql_generated === "string"
                           ? trace.sql_generated
                           : "Aucune requête métier."}
@@ -384,7 +504,7 @@ export default function MonitoringPage() {
                   <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-muted">
                     Résultat complet du run
                   </summary>
-                  <pre className="mt-2 max-h-80 overflow-auto rounded-lg bg-canvas p-3 font-mono text-[10px] text-slate-400">
+                  <pre className="mt-2 max-h-80 overflow-auto rounded-lg bg-canvas p-3 font-mono text-[10px] text-muted">
                     {JSON.stringify(result, null, 2)}
                   </pre>
                 </details>

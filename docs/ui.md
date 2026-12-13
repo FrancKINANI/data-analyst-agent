@@ -1,4 +1,4 @@
-# Interface cible — Enterprise Data Intelligence System
+# Interface cible — Onda
 
 **Statut** : décidé le 2026-12-11 par le porteur du projet.
 **Remplace** : l'hypothèse Streamlit de `plan.md`.
@@ -8,7 +8,7 @@
 | Couche | Technologie | Rôle |
 |---|---|---|
 | Frontend | **Next.js + React + TypeScript** | Interface utilisateur |
-| Design system | **Tailwind CSS**, primitives locales au style shadcn/ui | Composants et thème (dark par défaut) |
+| Design system | **Tailwind CSS**, primitives locales au style shadcn/ui | Composants et jetons de thème (clair / sombre / système) |
 | Backend | **FastAPI** | API HTTP, expose l'agent et ses outils |
 | Données | **PostgreSQL** | Entrepôt analytique (premier temps : Olist) |
 
@@ -46,24 +46,27 @@ L'agent se comporte comme **un vrai data analyst**, pas comme un terminal SQL :
 Référence visuelle : tableau de bord sombre « Q4 Sales Analysis » fourni par le
 porteur du projet.
 
-### 1. Rail de navigation (gauche, ~64 px)
+### 1. Rail de navigation (gauche, ~68 px)
 
-Icônes verticales : tableau de bord, édition, recherche, chat, grille, base de
-données, avatar. Un seul item actif à la fois, surligné.
+Icônes verticales : espace d'analyse, décomposition, monitoring. Un seul item
+actif à la fois, surligné par un trait vertical. En bas du rail : sélecteur de
+thème (système → clair → sombre) et état de l'API, lu via `/api/health`.
 
-### 2. Barre supérieure
+### 2. Chrome de page
 
-- Bouton retour + **titre du document** (« Q4 Sales Analysis ») ;
-- horodatage de dernière sauvegarde (« 1m ago ») + bouton de rafraîchissement ;
-- **AI Chat**, annuler / rétablir ;
-- actions : **Save**, **Edit**, **View**, **Published**, **Move**, **Scheduled**, **Share**.
+Pas de barre supérieure ni de barre d'onglets : elles dupliquaient la navigation
+du rail. Chaque page porte un titre court et une ligne de contexte ; le contenu
+commence immédiatement.
 
-### 3. Barre d'onglets
+### 3. Nommage
 
-`Overview` (sélecteur), `All Charts`, `All Inputs`, `KPI & Metrics`,
-`Text & Content`, `Page Test`, `+ New Page`.
+- **Onda** : nom de l'application (« l'onde » du signal dans les données).
+- **Sabi** : nom de l'assistant (le sabiá, l'oiseau qui chante — un compagnon
+de dialogue, pas un terminal SQL).
 
-Chaque onglet est une page du tableau de bord ; les mêmes cartes s'y répartissent.
+Le nom et les couleurs ne sont jamais codés en dur dans un composant : le thème
+passe par les jetons CSS (`--canvas`, `--surface`, `--ink`, `--accent`…) et
+l'application par `layout.tsx`.
 
 ### 4. Rangée de filtres (cartes)
 
@@ -96,13 +99,17 @@ de type, plein écran.
 Le badge de preuve (`rows · ms`) est obligatoire : c'est la trace d'ADR-006
 rendue visible.
 
-### 7. Panneau AI Assistant (droite, ~300 px)
+### 7. Panneau Sabi (conversation détachable)
 
-- en-tête « AI Assistant » repliable ;
-- fil de conversation : message utilisateur, indicateur d'étapes
-  (« 3 steps completed »), réponse structurée ;
-- la réponse suit toujours : **constat → preuve → recommandation** ;
-- zone de saisie fixée en bas, avec pièce jointe, mention et envoi.
+- panneau ancré à droite par défaut (~392 px), **détachable** : onglet ou double
+  clic sur l'en-tête, déplacement par glisser, redimensionnement par le coin,
+  agrandissement, réduction en pastille ; sous 1024 px, feuille plein écran ;
+- en-tête : identité de l'assistant, nombre d'échanges, nouvelle conversation ;
+- fil de conversation : texte enrichi léger (puces, gras, code inline), questions
+  suggérées cliquables, et un bouton « voir au centre » **uniquement** quand la
+  réponse porte un schéma, un graphique ou une preuve SQL ;
+- le centre reste vide pour une réponse en texte : pas de carte inutile ;
+- zone de saisie fixée en bas (Entrée envoie, Maj+Entrée ajoute une ligne).
 
 ### 8. États d'interface à prévoir
 

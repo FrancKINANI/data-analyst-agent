@@ -1,4 +1,4 @@
-# Revue des ADR — v0.2 (validée)
+# Revue des ADR — v0.2 (historique) et décisions ultérieures
 
 > **Statut : revue validée le 2026-12-12 par le porteur du projet.** Les
 > révisions d'ADR-003, 004, 005 et 013 sont ratifiées. L'écart ADR-008 est
@@ -31,11 +31,13 @@ autres documents. Une décision est jugée :
 | 007 | Erreurs et tentatives | solide | — |
 | 008 | Format des réponses | **écart corrigé** | API alignée sur le contrat |
 | 009 | Cœur générique et packs | solide | décision la plus structurante du dépôt |
-| 010 | Interface Next.js / FastAPI | solide | frontend partiel, routes API livrées |
+| 010 | Interface Next.js / FastAPI | solide | interface frontale partielle, routes API livrées |
 | 011 | Orchestration et observabilité maison | solide | — |
 | 012 | Rendu déclaratif | solide | spécifications graphiques simples livrées; couverture partielle |
 | 013 | Conversation augmentée | **révision ratifiée** | mémoire, données, documents séparés |
-| 014 | Monitoring maison | solide | `parent_id` non propagé (limite connue) |
+| 014 | Supervision maison | solide | `parent_id` non propagé (limite connue) |
+| 016 | Espace conversationnel de science des données | accepté comme direction cible 2026-12-13 | étend le périmètre produit; aucun espace de travail n’est présenté comme livré |
+| 017 | Exécution contrôlée de travaux de science des données | accepté comme frontière cible 2026-12-13 | bac à sable, artefacts et apprentissage automatique restent planifiés |
 
 ## 3. Révisions ratifiées
 
@@ -88,7 +90,7 @@ instruction, et jamais une source de chiffre.
 
 Le porteur du projet a tranché : **le format d'ADR-008 est nécessaire** à la
 traçabilité (FR-006), au badge de preuve de l'interface et au critère
-« groundedness » du framework d'évaluation. L'option retenue est donc d'aligner
+« ancrage dans les preuves » du cadre d'évaluation. L'option retenue est donc d'aligner
 l'API, pas de réduire le contrat.
 
 Changements appliqués à `POST /api/ask` :
@@ -106,19 +108,42 @@ composants web. Il reste partiel : un champ `visualization` peut légitimement
 rester `null` lorsqu'un parcours ne fournit pas de graphique. Voir le statut
 canonique pour les limites et preuves.
 
-## 6. Ce qui reste à décider
+## 6. Décisions encore ouvertes — état au 2026-12-13
 
-Aucune ratification bloquante. Les décisions restantes sont des choix
-d'implémentation, à traiter au moment de l'incrément concerné :
+La revue v0.2 ci-dessus est un relevé historique, pas la liste actuelle des
+jalons. Les décisions ci-dessous restent des choix d'implémentation; aucune ne
+doit être transformée en engagement ou capacité livrée sans ADR ou validation
+appropriée.
 
-| Sujet | Décision attendue | Jalon |
+| Sujet | Décision attendue | Quand la trancher |
 |---|---|---|
-| Gouvernance du semantic layer | processus métier de validation et propriété durable | incrément 3 (registre JSON et validation technique livrés) |
-| Activation du SQL généré | les six conditions d'ADR-005 | J1 |
-| Index documentaire | lexical d'abord, embeddings après mesure | J2 |
-| Découpage en agents | seuils d'ADR-003 | J3 |
-| Frontend | après les capacités 1, 3 et 4 | J4 |
-| Second domaine | pack PMO sans toucher au cœur | J5 |
+| Persistance de production et migrations | moteur, stratégie de migration, sauvegarde, chiffrement et reprise | avant l’espace de travail en production |
+| Rétention, export et suppression | durées, propagation aux index/artefacts, contrôles utilisateur, obligations légales | avant stockage durable multi-utilisateur |
+| Identité et partage | fournisseur OIDC, rôles des espaces de travail, modèle multi-tenant et délégations | avant toute collaboration ou exposition externe |
+| Exécution Python | technologie du processus de travail et du bac à sable, dépendances, quotas, isolation réseau et fichiers | avant la phase de science des données |
+| Stockage d'artefacts | backend, quotas, versions, ACL et effacement | avant la persistance de gros résultats |
+| Corpus documentaire et récupération | sources, ACL, critères de fraîcheur, banc d’essai lexical et seuils | lorsqu'un cas d'usage documentaire est identifié |
+| Contrat de visualisation | registre de schémas, compatibilité du moteur de rendu et de l’API, types d'artefacts | avant l'extension au-delà des graphes actuels |
+| Seuils d'évaluation de parcours | jeu représentatif et critères de lancement par risque | avant activation de chaque nouvelle capacité |
+| SQL généré / orchestration apprise | exigences d'ADR-005 et expérience mesurée; aucun relâchement implicite | seulement si un besoin et des preuves le justifient |
 
-Tant qu'une décision n'est pas prise, le document concerné le dit explicitement.
-L'agent ne transforme pas une proposition en décision approuvée.
+Le [rapport d'audit](repository-audit-2026-12-13.md) consigne les questions et
+risques associés. La [roadmap](architecture-roadmap.md) ordonne les décisions
+par dépendance.
+
+## 7. Décisions ultérieures — 2026-12-13
+
+La revue v0.2 ci-dessus conserve son historique de ratification au 2026-12-12.
+ADR-016 fait évoluer la vision produit: conversation générale et espace de travail sont
+deux expériences de premier rang, la conversation peut être promue explicitement,
+et l'agent est un moteur de raisonnement contrôlé, pas uniquement un routeur fermé.
+ADR-017 distingue l'exécution Python analytique isolée du rendu déclaratif
+ADR-012. Ces décisions ne marquent aucune capacité comme implémentée.
+
+Les principes techniques antérieurs restent applicables lorsqu'ils ne sont pas
+supersédés: PostgreSQL Olist en lecture seule, couche sémantique versionnée,
+architecture modulaire, isolation des principaux (ADR-015), supervision et
+preuves. ADR-001 est historique sur le périmètre global, ADR-013 décrit le
+prototype de mémoire, et `plan.md` / `tasks.md` restent des documents du premier
+incrément. Le statut actuel et la cible sont canoniquement séparés dans
+`implementation-status.md` et `architecture-roadmap.md`.

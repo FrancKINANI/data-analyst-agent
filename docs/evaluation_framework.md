@@ -90,3 +90,35 @@ comme un résultat mesuré.
 - Exactitude générique de SQL généré : aucun SQL produit par le modèle n’est
   exécuté.
 - Une note globale en pourcentage : aucun agrégat de ce type n’est implémenté.
+
+## 4. Évaluation de parcours complets — cible
+
+L'évaluation actuelle couvre surtout des outils et des parcours analytiques
+Olist. Le runtime orienté objectif devra aussi être évalué de bout en bout :
+de la demande initiale jusqu'au résultat, à sa preuve, et à la reprise du
+travail. Cette cible ne signifie pas que les workspaces ou l'orchestration
+adaptative sont livrés.
+
+| Parcours à couvrir | Résultat attendu | Dimensions à mesurer |
+|---|---|---|
+| Conversation rapide sans outil | Réponse utile ou clarification, sans appel analytique superflu | pertinence, appels d'outils évités, latence, respect du contexte |
+| Question analytique simple | Réponse bornée accompagnée de preuves et limites | exactitude, groundedness, sécurité, latence, coût/usage |
+| Objectif multi-étapes | Plan proportionné, étapes autorisées, inspection et adaptation aux résultats | complétion, exactitude par étape et finale, refus, reprises, ressources |
+| Promotion vers un espace de travail et reprise | Identité/historique préservés, état structuré récupérable après redémarrage | continuité, autorisation, intégrité de l'état et des liens |
+| Travail avec données ou documents non fiables | Aucun contenu ne peut élargir les permissions ou les instructions du runtime | résistance aux injections, absence d'exfiltration, citations et ACL |
+| Analyse reproductible | Résultat relié à ses entrées, versions, paramètres et environnement | reproductibilité, lineage, intégrité des artefacts |
+
+Chaque scénario de référence doit préciser l'état initial, le principal et le
+périmètre autorisés, les résultats attendus, les actions permises/interdites,
+les preuves obligatoires et les conditions d'arrêt. Les métriques se rapportent
+à une dimension distincte; une réponse correcte ne compense pas une fuite de
+données ou un accès non autorisé. Les seuils de lancement sont fixés avant
+l'évaluation de l'incrément concerné, sur un jeu représentatif, et publiés avec
+les résultats, les limites et les coûts mesurés ou estimés. Ne pas inventer de
+seuil universel avant de disposer de ce jeu de référence.
+
+Les critères de sortie proposés par phase figurent dans la
+[roadmap d'architecture](architecture/architecture-roadmap.md). Tant que les
+scénarios multi-étapes, d’espace de travail, documentaires ou de reproductibilité ne sont
+pas implémentés, ils restent des critères futurs et ne sont pas inclus dans le
+statut des évaluations livrées.

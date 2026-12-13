@@ -37,17 +37,17 @@ class DailyUsageBudget:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.daily_call_limit = (
-            _read_limit("BUDGET_DAILY_CALLS", 100)
+            _read_limit("BUDGET_DAILY_CALLS", 600)
             if daily_call_limit is None
             else daily_call_limit
         )
         self.daily_token_limit = (
-            _read_limit("BUDGET_DAILY_TOKENS", 250_000)
+            _read_limit("BUDGET_DAILY_TOKENS", 3_000_000)
             if daily_token_limit is None
             else daily_token_limit
         )
         self.worst_case_tokens = (
-            _read_limit("BUDGET_WORST_CASE_TOKENS", 8_192)
+            _read_limit("BUDGET_WORST_CASE_TOKENS", 16_384)
             if worst_case_tokens is None
             else worst_case_tokens
         )
@@ -65,16 +65,28 @@ class DailyUsageBudget:
                     usage_date TEXT NOT NULL,
                     calls INTEGER NOT NULL DEFAULT 0,
                     tokens INTEGER NOT NULL DEFAULT 0,
+                    estimated_tokens INTEGER NOT NULL DEFAULT 0,
                     PRIMARY KEY (principal_id, usage_date)
                 )
                 """
             )
+            columns = {
+                row[1]
+                for row in connection.execute("PRAGMA table_info(daily_usage)")
+            }
+            if "estimated_tokens" not in columns:
+                # Base existante : la distinction réel/estimé arrive sans migration
+                # destructive. Les tokens déjà comptés restent « non estimés ».
+                connection.execute(
+                    "ALTER TABLE daily_usage "
+                    "ADD COLUMN estimated_tokens INTEGER NOT NULL DEFAULT 0"
+                )
 
     def reserve_call(self, principal_id: str) -> None:
         """Réserve un appel avant de contacter le LLM."""
         with self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
-            calls, tokens = self._usage(connection, principal_id)
+            calls, tokens, _ = self._usage(connection, principal_id)
             if calls >= self.daily_call_limit:
                 raise BudgetExceeded("Daily LLM call budget exceeded.")
             if tokens >= self.daily_token_limit:
@@ -103,12 +115,18 @@ class DailyUsageBudget:
             self._usage(connection, principal_id)
             connection.execute(
                 """
-                UPDATE daily_usage SET tokens = tokens + ?
+                UPDATE daily_usage
+                SET tokens = tokens + ?, estimated_tokens = estimated_tokens + ?
                 WHERE principal_id = ? AND usage_date = ?
                 """,
-                (token_count, principal_id, self._today()),
+                (
+                    token_count,
+                    token_count if usage_estimated else 0,
+                    principal_id,
+                    self._today(),
+                ),
             )
-            _, total_tokens = self._usage(connection, principal_id)
+            _, total_tokens, _ = self._usage(connection, principal_id)
             exceeded = total_tokens > self.daily_token_limit
         if exceeded:
             estimate = " estimated" if usage_estimated else ""
@@ -116,9 +134,30 @@ class DailyUsageBudget:
                 f"Daily LLM token budget exceeded after{estimate} usage."
             )
 
+    def snapshot(self, principal_id: str) -> dict[str, object]:
+        """Usage du jour, en distinguant tokens rapportés et tokens estimés."""
+        with self._connect() as connection:
+            calls, tokens, estimated = self._usage(connection, principal_id)
+        return {
+            "date": self._today(),
+            "principal_id": principal_id,
+            "calls": calls,
+            "tokens_total": tokens,
+            "tokens_estimated": estimated,
+            "tokens_reported": max(tokens - estimated, 0),
+            "limits": {
+                "calls": self.daily_call_limit,
+                "tokens": self.daily_token_limit,
+            },
+            "remaining": {
+                "calls": max(self.daily_call_limit - calls, 0),
+                "tokens": max(self.daily_token_limit - tokens, 0),
+            },
+        }
+
     def _usage(
         self, connection: sqlite3.Connection, principal_id: str
-    ) -> tuple[int, int]:
+    ) -> tuple[int, int, int]:
         today = self._today()
         connection.execute(
             """
@@ -129,14 +168,14 @@ class DailyUsageBudget:
         )
         row = connection.execute(
             """
-            SELECT calls, tokens FROM daily_usage
+            SELECT calls, tokens, estimated_tokens FROM daily_usage
             WHERE principal_id = ? AND usage_date = ?
             """,
             (principal_id, today),
         ).fetchone()
         if row is None:
             raise RuntimeError("Unable to read daily LLM usage.")
-        return int(row[0]), int(row[1])
+        return int(row[0]), int(row[1]), int(row[2])
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:

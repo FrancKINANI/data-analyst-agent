@@ -8,7 +8,9 @@ Trois types :
   - `analysis` : parcours analytique existant (ex. `revenue_comparison`) ; les
     paramètres métier restent validés par l'interprétation, pas par ce module ;
   - `inspection` : introspection de schéma bornée (`describe_schema`) ;
-  - `discovery` : ce que le registre contient déjà (sources, outils, capacités).
+  - `discovery` : ce que le registre contient déjà (sources, outils, capacités) ;
+  - `conversation` : réponse en langage naturel ancrée dans le registre, sans
+    calcul (dialogue, description des données, conseil d'analyse).
 
 Le modèle choisit un **nom** et quelques arguments ; il ne peut pas inventer une
 capacité, passer un argument non déclaré (par exemple un DSN) ni contourner les
@@ -40,7 +42,7 @@ __all__ = [
     "CapabilityStep",
 ]
 
-KINDS = ("analysis", "inspection", "discovery")
+KINDS = ("analysis", "inspection", "discovery", "conversation")
 
 
 @dataclass(frozen=True)
@@ -215,10 +217,9 @@ def validate_selection(
             hors du périmètre autorisé.
     """
     capability = get_capability(name)
-    if capability.kind == "analysis":
+    if capability.kind in {"analysis", "conversation"}:
         raise ToolInputError(
-            f"La capacité {name!r} est analytique : ses paramètres sont validés par "
-            "l'interprétation, pas par la sélection."
+            f"La capacité {name!r} passe par un parcours dédié, pas par la sélection."
         )
 
     arguments: dict[str, Any] = {}

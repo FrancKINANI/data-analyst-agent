@@ -226,3 +226,102 @@ def test_followup_question_is_rewritten_and_stored(api, monkeypatch, olist_dsn) 
     )
     assert second_turn["periods"]["base"] == ["2017-10-01", "2017-12-31"]
     assert second_turn["run_id"] == payload["run_id"]
+
+
+@pytest.mark.db
+def test_relative_followup_is_deterministic_and_needs_no_model(
+    api, monkeypatch, olist_dsn
+) -> None:
+    """FR-01/FR-04 : « prev quarter » décale les deux périodes, sans LLM."""
+    import agent.core.llm as llm_module
+
+    monkeypatch.setenv("DATABASE_URL", olist_dsn)
+    first = {
+        "clarification_required": False,
+        "base_start": "2017-04-01",
+        "base_end": "2017-06-30",
+        "current_start": "2018-04-01",
+        "current_end": "2018-06-30",
+        "status_filter": None,
+        "reasoning": "deux deuxièmes trimestres",
+    }
+    fake = ScriptedLLM([first, first])
+    monkeypatch.setattr(
+        llm_module.OpenAICompatibleLLM, "from_env", classmethod(lambda cls: fake)
+    )
+
+    initial = api.post(
+        "/api/ask",
+        json={
+            "question": "compare le revenu du T2 2017 et du T2 2018",
+            "thread_id": "rel",
+        },
+    )
+    assert initial.status_code == 200, initial.text
+    assert initial.json()["status"] == "done"
+
+    follow = api.post(
+        "/api/ask",
+        json={"question": "What about the previous quarter?", "thread_id": "rel"},
+    )
+
+    assert follow.status_code == 200, follow.text
+    body = follow.json()
+    assert body["status"] == "done"
+    assert body["interpretation"]["deterministic"] is True
+    assert body["result"]["valeurs_annexes"]["base"]["start"] == "2017-01-01"
+    assert body["result"]["valeurs_annexes"]["base"]["end"] == "2017-03-31"
+    assert body["result"]["valeurs_annexes"]["current"]["start"] == "2018-01-01"
+    assert body["result"]["valeurs_annexes"]["current"]["end"] == "2018-03-31"
+    assert len(fake.calls) == 1, "le décalage relatif ne doit appeler aucun modèle"
+
+    turns = api.get("/api/conversations/rel").json()["turns"]
+    assert [turn["result"]["capability"] for turn in turns] == [
+        "revenue_comparison",
+        "revenue_comparison",
+    ]
+
+
+@pytest.mark.db
+def test_relative_followup_preserves_decomposition_axis(
+    api, monkeypatch, olist_dsn
+) -> None:
+    """FR-04 : une question de suivi garde l'axe et les filtres précédents."""
+    import agent.core.llm as llm_module
+
+    monkeypatch.setenv("DATABASE_URL", olist_dsn)
+    payload = {
+        "clarification_required": False,
+        "capability": "revenue_drivers",
+        "dimension": "category",
+        "base_start": "2017-04-01",
+        "base_end": "2017-06-30",
+        "current_start": "2018-04-01",
+        "current_end": "2018-06-30",
+        "reasoning": "décomposition par catégorie",
+    }
+    fake = ScriptedLLM([payload, payload])
+    monkeypatch.setattr(
+        llm_module.OpenAICompatibleLLM, "from_env", classmethod(lambda cls: fake)
+    )
+
+    first = api.post(
+        "/api/ask",
+        json={
+            "question": "quelles catégories expliquent la variation du T2 ?",
+            "thread_id": "axis",
+        },
+    )
+    assert first.status_code == 200, first.text
+
+    follow = api.post(
+        "/api/ask",
+        json={"question": "et le trimestre précédent ?", "thread_id": "axis"},
+    )
+
+    assert follow.status_code == 200, follow.text
+    body = follow.json()
+    assert body["capability"]["name"] == "revenue_drivers"
+    assert body["capability"]["dimension"] == "category"
+    assert body["result"]["valeurs_annexes"]["base"]["start"] == "2017-01-01"
+    assert len(fake.calls) == 1

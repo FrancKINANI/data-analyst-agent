@@ -1,4 +1,4 @@
-# Plan d’implémentation : Enterprise Data Intelligence Agent
+# Plan d’implémentation : agent d’intelligence des données d’entreprise
 
 > **Document initial (2026-12-09), conservé pour l'historique.** Les décisions
 > postérieures (ADR-010, ADR-011, ADR-013, ADR-014) et la vision cible sont dans
@@ -6,7 +6,7 @@
 > framework de test » ci-dessous décrivent l'état d'origine, plus l'état actuel.
 
 **Branche Spec Kit** : 001-enterprise-data-agent | **Date** : 2026-12-09 | **Spécification** : spec.md  
-**Entrée** : specs/001-enterprise-data-agent/spec.md
+**Document source** : specs/001-enterprise-data-agent/spec.md
 
 ## Résumé
 
@@ -65,4 +65,4 @@ Construire progressivement un agent générique d’analyse de données, en vali
 
 ## Suivi de complexité
 
-Le premier parcours ne dépend ni de RAG ni de MCP, mais il est conçu pour les accueillir (ADR-002 §6) ; le multi-agent reste possible (ADR-003) et s’obtiendrait par ajout d’étapes, sans framework externe, si une mesure le justifie. L’orchestration est écrite explicitement (étapes typées, routage, reprise, budget de tentatives) plutôt qu’obtenue d’un framework (ADR-011). L’interface web (Next.js/React/TypeScript + FastAPI) ajoute un service frontend et une API : c’est un choix de produit assumé, pas une nécessité du premier parcours SQL, qui se valide d’abord en ligne de commande.
+Le premier parcours ne dépend ni du RAG ni du MCP, mais il est conçu pour les accueillir (ADR-002 §6); l’orchestration multi-agent reste possible (ADR-003) et s’obtiendrait par l’ajout d’étapes, sans cadre logiciel externe, si des mesures le justifient. L’orchestration est écrite explicitement (étapes typées, routage, reprise, budget de tentatives) plutôt que fournie par un cadre logiciel (ADR-011). L’interface Web (Next.js/React/TypeScript + FastAPI) ajoute un service d’interface frontale et une API : c’est un choix de produit assumé, et non une nécessité du premier parcours SQL, qui se valide d’abord en ligne de commande.

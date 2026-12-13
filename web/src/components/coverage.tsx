@@ -13,6 +13,7 @@ const KIND_LABEL: Record<string, string> = {
   analysis: "analyse",
   inspection: "introspection",
   discovery: "découverte",
+  conversation: "dialogue",
 };
 
 /**
@@ -46,13 +47,13 @@ export function CapabilityCoverage() {
   }, []);
 
   return (
-    <details className="w-full max-w-xl rounded-xl border border-edge bg-canvas/40 px-3 py-2 text-left">
-      <summary className="cursor-pointer text-[11px] font-medium text-muted">
+    <details className="w-full max-w-xl rounded-lg border border-ink/[0.09] bg-ink/[0.02] px-3 py-2 text-left">
+      <summary className="cursor-pointer text-[10.5px] font-medium text-muted transition-colors hover:text-ink">
         Ce que l&apos;agent sait faire — catalogue fermé
       </summary>
 
       {error ? (
-        <p className="mt-2 text-[11px] text-rose-200">{error}</p>
+        <p className="mt-2 text-[11px] text-bad">{error}</p>
       ) : !data ? (
         <p className="mt-2 text-[11px] text-muted">
           Chargement du catalogue…
@@ -100,7 +101,7 @@ export function CapabilityCoverage() {
           </div>
 
           {data.warnings.length > 0 ? (
-            <ul className="list-disc space-y-1 pl-4 text-[11px] text-amber-200">
+            <ul className="list-disc space-y-1 pl-4 text-[11px] text-warn">
               {data.warnings.map((warning, index) => (
                 <li key={`${warning}-${index}`}>{warning}</li>
               ))}

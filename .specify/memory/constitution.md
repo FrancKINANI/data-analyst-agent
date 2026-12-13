@@ -1,97 +1,111 @@
-<!-- Ratifiée le 2026-12-12 par le porteur du projet. -->
-# Enterprise Data Intelligence System — Constitution
+<!-- Ratifiée le 2026-12-12; vision étendue par mandat produit le 2026-12-13. -->
+# Onda — Constitution du projet
 
-**Version** : 0.2.0 | **Statut** : ratifiée | **Date** : 2026-12-12
+**Version :** 0.3.0 | **Statut :** fondations ratifiées; principes produit
+mis à jour le 2026-12-13 | **Version précédente :** 0.2.0 (historique conservé
+ci-dessous)
 
-> Ce document remplace le brouillon 0.1.0. Il engage le projet depuis sa
-> ratification explicite par le porteur du projet.
+## Principes fondateurs
 
-## Principes fondamentaux
+1. **La conversation est l’interface principale.** Les utilisateurs expriment
+   leurs objectifs et leurs questions en langage naturel; ils n’ont pas à
+   connaître les noms des capacités ou des outils.
+2. **L’agent raisonne et s’adapte.** Il comprend le contexte, demande des
+   précisions, propose une approche, agit au moyen de capacités, examine les
+   résultats et révise son approche. Il ne se limite pas à router une intention
+   vers un outil fixe. Une conversation simple ne doit pas déclencher un
+   processus analytique inutile.
+3. **La conversation générale et les espaces de travail persistants sont des
+   expériences de premier rang.** Les échanges ponctuels restent des
+   conversations. Les objectifs substantiels peuvent devenir des espaces de
+   travail, où les questions rapides restent également possibles.
+4. **L’état du projet survit aux sessions.** Les objectifs, décisions,
+   hypothèses, tâches, constats et liens de provenance des artefacts, stockés
+   sous forme structurée et traçable, font autorité; les résumés générés ne
+   servent qu’à la récupération et ne sont jamais l’unique source de vérité.
+5. **Les résultats analytiques sont étayés par des preuves et reproductibles.**
+   Les définitions, sources de données, transformations, exécutions, limites et
+   artefacts restent liés à chaque affirmation importante.
+6. **Les outils sont modulaires, découvrables et contrôlés.** Chaque capacité
+   possède un contrat typé, un périmètre d’autorisation, des limites, une
+   gestion des erreurs, de l’observabilité et de la provenance. Le modèle ne
+   peut pas s’autoriser lui-même.
+7. **L’exécution de travaux de science des données est isolée.** Aucun code
+   Python ou SQL non restreint, produit par le modèle, ne s’exécute dans le
+   processus applicatif. Toute exécution exige une identité explicite, des
+   entrées délimitées, des limites de ressources et des sorties auditables.
+8. **L’apprentissage automatique doit être justifié.** Commencer par un
+   problème clair et une référence de base; n’utiliser l’apprentissage
+   automatique que si sa valeur attendue et son mode d’évaluation sont adaptés.
+9. **La sécurité, la confidentialité et l’autorisation sont des exigences
+   architecturales.** Appliquer le moindre privilège aux utilisateurs, espaces
+   de travail, sources, documents, outils et artefacts; traiter les contenus
+   externes et récupérés comme non fiables.
+10. **Préserver les fondations utiles et faire évoluer le produit par étapes.**
+    Conserver la pile existante et le monolithe modulaire sauf si des preuves
+    justifient un changement. Ne pas introduire des microservices, une
+    infrastructure vectorielle ou plusieurs agents par effet de mode.
+11. **Évaluer les objectifs complets et les capacités individuelles.** Mesurer
+    l’exactitude, l’ancrage dans les preuves, la sécurité, la fiabilité, la
+    reproductibilité, l’utilité, la latence et le coût. Une capacité n’est pas
+    terminée parce qu’un module existe.
+12. **Être transparent sur le statut et l’incertitude.** Ne jamais présenter
+    comme opérationnelles des capacités planifiées. L’agent explique ses
+    hypothèses et ses limites.
 
-### 1. Vision système complète, livraison incrémentale
-Le système cible complet est conçu avant d'être construit : couches,
-responsabilités, frontières de confiance et dépendances. La construction procède
-ensuite par incréments petits et vérifiables indépendamment. Concevoir n'est pas
-figer : les décisions restent révisables par ADR, mais aucune capacité n'est
-ajoutée sans être située dans la cible.
+## Contraintes technologiques et métier
 
-### 2. Séparation des responsabilités
-Le cœur reste indépendant des domaines métier, des sources de données et de la
-présentation. Une connaissance métier vit dans un pack ; une règle de sécurité
-vit dans le cœur ; une décision d'affichage vit dans l'interface.
+- Conserver Python/FastAPI, Next.js/React/TypeScript et PostgreSQL, sauf si un
+  audit de l’implémentation établit une raison concrète de changer.
+- Olist reste le premier pack métier; les définitions métier demeurent
+  versionnées dans le registre sémantique et ne sont pas modifiées
+  silencieusement par l’agent.
+- Le cœur générique n’inscrit en dur ni noms de tables métier, ni formules
+  d’indicateurs, ni vocabulaires.
+- Les outils SQL existants, en lecture seule et limités par une liste
+  d’autorisation, restent la base analytique sûre. Le Text-to-SQL contrôlé est
+  une capacité distincte soumise aux conditions d’ADR-005.
+- Les tâches Python de science des données exigent une frontière d’exécution
+  dédiée et isolée; elles ne doivent hériter ni des identifiants de l’hôte API,
+  ni d’un accès sans restriction au système de fichiers ou au réseau.
+- Les visualisations sont déclarées, validées et rendues par du code de
+  confiance. L’architecture prend en charge des spécifications de graphiques
+  enregistrées plutôt qu’une courte liste figée de graphiques intégrés.
+- L’orchestration multi-agent n’est pas une exigence. Ne l’envisager que si des
+  mesures au niveau des objectifs démontrent un avantage.
 
-### 3. Intelligence adossée à des preuves
-Toute conclusion analytique est traçable jusqu'aux données, aux définitions
-d'indicateurs, aux transformations et aux sources. Une réponse sans preuve n'est
-pas une réponse.
+## Processus de développement
 
-### 4. Sémantique métier explicite
-Indicateurs, règles métier, unités, grains et filtres sont définis et versionnés.
-Un indicateur n'est opérationnel que si sa définition est validée **et** que les
-données nécessaires existent.
-
-### 5. Sécurité dès la conception
-L'accès suit le moindre privilège. L'accès aux données, la récupération
-documentaire et l'exécution d'outils appliquent des autorisations explicites.
-Plusieurs barrières indépendantes protègent chaque frontière.
-
-### 6. Responsabilité humaine
-Les agents de codage peuvent implémenter et proposer des décisions. Les décisions
-d'architecture restent révisables et approuvées par le porteur du projet. Une
-proposition n'est jamais présentée comme une décision approuvée.
-
-### 7. Évaluation avant extension
-Une nouvelle capacité arrive avec des critères d'acceptation, des tests et des
-exigences de qualité mesurables. Ce qui n'est pas évalué n'est pas considéré
-comme livré.
-
-### 8. Simplicité plutôt que complexité artificielle
-Le multi-agent, le RAG et les frameworks externes n'entrent que lorsqu'un besoin
-mesurable les justifie. Le nombre d'agents n'est pas un indicateur de maturité.
-
-## Principes de développement
-
-- Développement guidé par la spécification.
-- Implémentation assistée par IA.
-- Revue d'architecture humaine.
-- Vérification incrémentale, tests avant fonctionnalité.
-- Documentation qui évolue avec l'implémentation, y compris sur ce qui n'est
-  pas fait.
-
-## Contraintes du projet
-
-- Source initiale : les neuf CSV Olist de `data/raw/olist` ; les fichiers bruts
-  restent immuables.
-- Base analytique : PostgreSQL, séparation `staging` / modèle typé Olist.
-- Python pour l'agent et l'API (FastAPI) ; interface Next.js + React +
-  TypeScript, Tailwind CSS + shadcn/ui (ADR-010).
-- L'orchestration et l'observabilité sont maison, sans LangGraph ni LangSmith
-  (ADR-011).
-- Le montant produit et le fret restent des mesures distinctes, selon
-  `docs/metrics/revenue.md`.
-- Le cœur ne contient aucun nom de table, de mesure ou de vocabulaire métier.
-
-## Flux de développement
-
-1. Spécifier le parcours, les métriques et les critères d'acceptation.
-2. Vérifier le schéma et les données, anomalies connues comprises.
-3. Concevoir la tranche minimale avec accès SQL en lecture seule.
-4. Écrire les tests, puis implémenter.
-5. Vérifier sur les données réelles quand la tranche touche la base.
-6. Documenter les décisions, les limites et l'écart entre prévu et livré.
+1. Auditer l’implémentation et la documentation existantes avant de modifier le
+   périmètre.
+2. Décrire les parcours utilisateur, les frontières de données et
+   d’autorisation, ainsi que des critères mesurables.
+3. Préserver les composants fonctionnels et consigner les décisions
+   architecturales dans des ADR.
+4. Construire de petits incréments dont le statut (actuel ou planifié) et la
+   provenance sont explicites.
+5. Valider chaque incrément par des tests et des objectifs de bout en bout
+   représentatifs.
+6. Mettre à jour le statut, les diagrammes, les limites et la feuille de route
+   en fonction des changements de l’implémentation.
 
 ## Gouvernance
 
-Toute modification de principe est proposée dans une mise à jour documentée. Les
-changements de définition métier sont signalés dans les spécifications. Une revue
-de conformité vérifie la traçabilité des réponses, la lecture seule, l'honnêteté
-de l'état et la simplicité du périmètre. Le porteur du projet ratifie la
-constitution et les décisions structurantes ; l'agent les propose et les met en
-œuvre.
+La vision produit et les principes ci-dessus guident l’implémentation. Les ADR
+consignent les choix importants, les solutions de rechange et leurs
+conséquences; le raisonnement historique est conservé et les décisions sont
+explicitement remplacées lorsqu’il y a lieu. Les définitions d’indicateurs
+métier doivent avoir un propriétaire explicite et être versionnées. Les
+opérations sensibles ou externes exigent une autorisation explicite et, lorsque
+la politique l’impose, l’approbation de l’utilisateur. La mémoire utilisateur
+doit être limitée à une finalité et contrôlable. L’agent peut proposer des
+actions et des décisions; c’est la politique d’autorisation, et non la sortie
+du modèle, qui détermine ce qui peut être exécuté.
 
-## Journal des versions
+## Historique des versions
 
-| Version | Date | Changement |
+| Version | Date | Change |
 |---|---|---|
-| 0.1.0 | 2026-12-09 | Premier brouillon, ratification en attente |
-| 0.2.0 | 2026-12-11 | Vision système complète, responsabilité humaine, honnêteté de l'état, évaluation avant extension ; multi-agent requalifié en option ; clause « aucun code avant validation » remplacée par les tests avant fonctionnalité. **Ratifiée le 2026-12-12.** |
+| 0.1.0 | 2026-12-09 | Première version. |
+| 0.2.0 | 2026-12-11 / ratifiée le 2026-12-12 | Architecture modulaire, preuves, définitions sémantiques, sécurité, évaluation par incréments et revue architecturale humaine. |
+| 0.3.0 | 2026-12-13 | Élargissement de la vision produit à un espace conversationnel, à un état de projet durable, à un cycle de science des données contrôlé, à un moteur d’agent adaptatif et à l’évaluation des objectifs complets. La pile existante et les fondations de sécurité sont conservées. |

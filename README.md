@@ -1,15 +1,27 @@
-# Enterprise Data Intelligence Agent
+# Onda — Espace conversationnel de science des données
 
-Un agent d’analyse de données qui transforme des questions métier en résultats
-**calculés sur une source autorisée, définis par un référentiel sémantique et
-accompagnés de preuves vérifiables**.
+**Onda** est un espace conversationnel de travail avec les données ; **Sabi** est
+l'assistant qui collabore avec l'utilisateur. Les utilisateurs décrivent une
+question ou un objectif en langage naturel. L'agent clarifie, propose une
+approche, utilise des capacités autorisées, examine les résultats et explique
+les preuves et limites. Les analyses sont **calculées sur des sources
+autorisées, définies par un référentiel sémantique et accompagnées de preuves
+vérifiables**.
 
-Le projet est actuellement un prototype fonctionnel centré sur les données
-e-commerce brésiliennes **Olist**. Il comprend une API FastAPI, une interface
-Next.js, un pipeline PostgreSQL et un catalogue fermé de capacités analytiques.
-L’objectif n’est pas de laisser un modèle inventer des requêtes ou des
-indicateurs : l’agent sélectionne des parcours explicites, et le serveur exécute
-les calculs.
+Le produit cible deux expériences persistantes : des conversations générales
+sans projet obligatoire et des espaces de travail consacrés à des objectifs
+durables. Une conversation peut être explicitement promue en espace de travail;
+un espace de travail accueille aussi des questions ponctuelles sans créer de
+tâches superflues.
+
+Le dépôt contient un prototype fonctionnel centré sur le premier pack de données
+**Olist** : API FastAPI, interface Next.js, pipeline PostgreSQL, orchestration
+par étapes et capacités analytiques fermées. Ce socle borné est l'état actuel,
+pas la limite de l'intelligence visée. Les espaces de travail, l'exécution
+Python isolée, le cycle d’apprentissage automatique, l’ingestion documentaire
+et les visualisations étendues restent planifiés. Voir la
+[vision produit](docs/product-vision.md) et le
+[statut d'implémentation](docs/architecture/implementation-status.md).
 
 ## Pourquoi ce projet ?
 
@@ -24,8 +36,10 @@ L’agent vise donc à fournir plus qu’un chiffre :
   filtres, le SQL exécuté, les limites et les résultats de réconciliation.
 - **Une sécurité en profondeur** : accès aux tables autorisées, requêtes en
   lecture seule, durée et nombre de lignes plafonnés.
-- **Une mémoire de conversation isolée** : l’API conserve les échanges sans les
-  confondre avec des définitions métier ou des documents de référence.
+- **Une mémoire séparée par finalité** : l'historique garde les échanges, le
+  contexte sélectionne les éléments utiles, et le projet conserve objectifs,
+  décisions et tâches dans des données structurées. Les espaces de travail sont la cible
+  et ne sont pas encore implémentés.
 
 Par exemple, le **montant produit** est défini comme la somme de
 `order_items.price`, attribuée au mois de `orders.purchase_ts`, hors commandes
@@ -40,9 +54,9 @@ ajouté silencieusement au revenu.
 | **Analyses** | Comparaison de revenus entre deux périodes, décomposition par catégorie ou État du client, décompte des commandes et découverte bornée du schéma. |
 | **Agent** | Interprétation de questions, sélection dans un catalogue de capacités fermé, orchestration par étapes et suivi conversationnel. |
 | **Référentiel métier** | Mesures et dimensions Olist versionnées ; définitions, filtres, unités et grains consultables par l’API. |
-| **API** | Endpoints de découverte, d’analyse, de conversation et de monitoring avec documentation OpenAPI. |
-| **Interface web** | Espace d’analyse, vue de décomposition et écran de monitoring. L’interface restitue les preuves de l’API et ne calcule pas les indicateurs. |
-| **Qualité** | Tests unitaires et d’intégration PostgreSQL, harnais d’évaluation avec oracle SQL et CI pour Python et le frontend. |
+| **API** | Points d’accès de découverte, d’analyse, de conversation et de supervision, documentés avec OpenAPI. |
+| **Interface web** | Espace d’analyse, vue de décomposition et écran de supervision. L’interface restitue les preuves de l’API et ne calcule pas les indicateurs. |
+| **Qualité** | Tests unitaires et d’intégration PostgreSQL, banc d’évaluation avec oracle SQL et intégration continue pour Python et l’interface frontale. |
 
 Les résultats de décomposition conservent les segments inconnus et sont conçus
 pour se réconcilier avec le total. La comparaison de périodes valide les dates,
@@ -86,8 +100,15 @@ Interface Next.js ── proxy serveur ──► API FastAPI
                     mesures/dimensions      Olist, lecture seule
                                │
                                ▼
-                    preuves, résultat, limites
+                    résultat, provenance, artefacts, limites
 ```
+
+Cette vue résume l’implémentation actuelle. La cible ajoute un moteur
+conversationnel, un moteur des espaces de travail, une mémoire à plusieurs
+niveaux, une politique d’exécution et un environnement isolé de science des
+données. Ces composants logiques restent dans une application modulaire jusqu’à
+ce qu’une exigence mesurée justifie un déploiement séparé. Les détails figurent
+dans [l’architecture système](docs/architecture/system-architecture.md).
 
 - `src/agent/core/` contient le cœur générique : orchestration, registre des
   sources, interprétation, couche sémantique, outils SQL, mémoire et télémétrie.
@@ -219,7 +240,7 @@ Sans `API_ACCESS_TOKEN`, l’API n’accepte que les requêtes locales. Si un je
 est configuré, le même secret doit être disponible pour l’API et le proxy
 Next.js. Gardez les services liés à la boucle locale pour le développement et
 ne publiez pas l’API derrière un proxy sans configurer et vérifier
-l’authentification. Les routes de monitoring nécessitent le rôle `admin`.
+l’authentification. Les routes de supervision nécessitent le rôle `admin`.
 
 La lecture seule, le linter SQL, les délais et les plafonds de lignes constituent
 des barrières complémentaires ; ils ne rendent pas sûr l’usage de SQL arbitraire
@@ -235,7 +256,7 @@ PYTHONPATH=src python -m pytest -m "not db"
 OLIST_TEST_DSN=postgresql://postgres:postgres@127.0.0.1:5432/olist \
 PYTHONPATH=src python -m pytest -m db
 
-# Vérifications du frontend
+# Vérifications de l’interface frontale
 cd web
 npm test
 npm run lint
@@ -248,7 +269,12 @@ sur PostgreSQL, puis le lint, les tests et le build de l’interface.
 ## Documentation
 
 - [Architecture système](docs/architecture/system-architecture.md) — couches,
-  responsabilités et statut réel des composants.
+  responsabilités, cible et limites actuelles.
+- [Vision produit](docs/product-vision.md) — interactions générales, espaces de
+  travail, parcours utilisateur et principes de l’espace conversationnel de
+  science des données.
+- [Audit du dépôt (2026-12-13)](docs/architecture/repository-audit-2026-12-13.md) —
+  état documentaire/code, conflits et constats E2E.
 - [Statut d’implémentation](docs/architecture/implementation-status.md) —
   référence canonique, code, tests, limites et date de vérification.
 - [Data Context & Relationships](docs/architecture/data-context-and-relationships.md) —
@@ -265,7 +291,8 @@ sur PostgreSQL, puis le lint, les tests et le build de l’interface.
 - [Sécurité](docs/security.md) — limites, secrets, identité et contrôles SQL.
 - [Validation de bout en bout (2026-12-13)](docs/validation/e2e-2026-12-13.md) —
   campagne réelle, défauts constatés et recommandation.
-- [Guide de l’interface](web/README.md) — pages, proxy API et commandes frontend.
+- [Guide de l’interface](web/README.md) — pages, relais API et commandes de
+  l’interface frontale.
 - [Spécification](specs/001-enterprise-data-agent/spec.md) et
   [plan](specs/001-enterprise-data-agent/plan.md) — exigences et évolution
   planifiée.

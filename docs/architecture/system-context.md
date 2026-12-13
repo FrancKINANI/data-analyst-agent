@@ -1,95 +1,69 @@
-# Contexte du système — v0.1 (validée)
+# Contexte du système — espace conversationnel de science des données Onda
 
-> **Statut : référence validée le 2026-12-12 par le porteur du projet.** Ce
-> document délimite le système : qui l'utilise, quels systèmes externes il touche,
-> ce qui est dedans et dehors.
+**Architecture de contexte cible.** Seuls les composants marqués comme
+implémentés dans le [registre de statut](implementation-status.md) sont
+opérationnels. Le périmètre produit est décrit dans la
+[vision produit](../product-vision.md).
 
-## 1. Acteurs
+## Acteurs et systèmes externes
 
-| Acteur | Rôle | Interaction |
-|---|---|---|
-| Analyste | pose des questions, conteste une réponse, enchaîne les analyses | interface web / API |
-| Décideur | lit un rapport, vérifie la preuve et les limites | interface, export |
-| Porteur du projet | valide les définitions métier et les décisions d'architecture | revue documentaire |
-| Opérateur | configure la base, les secrets, les accès | variables d'environnement, déploiement |
-| Agent de codage (dev-time) | implémente et propose, ne décide pas | dépôt, CI |
+| Acteur ou système | Interaction et frontière |
+|---|---|
+| Acteur ou système | Interaction et frontière |
+|---|---|
+| Analyste ou praticien des données | Ouvre des conversations générales ou travaille dans un espace de travail; définit les questions, objectifs et approbations. |
+| Collaborateurs de l’espace de travail | Accèdent au contexte et aux artefacts du projet uniquement en vertu d’une adhésion explicite et des règles de l’espace. Le partage est visé, mais la collaboration en production n’est pas implémentée. |
+| Réviseur ou décideur | Consulte les constats, preuves, rapports et limites selon les autorisations de l’espace de travail. |
+| Opérateur ou administrateur | Configure l’identité, les identifiants des sources, l’accès au fournisseur, les politiques d’exécution, la conservation et l’observabilité. |
+| Fournisseur de LLM | Reçoit des invites et un contexte réduits au minimum; renvoie du texte proposé, des plans ou des sorties structurées. C’est un sous-traitant externe non fiable, et non une autorité sur les données ou les politiques. |
+| Sources de données de l’entreprise | PostgreSQL est la source actuelle d’Olist. Les futures bases de données, fichiers et API constituent des sources distinctes avec des permissions et une provenance déclarées. |
+| Référentiels documentaires de l’entreprise | Politiques, procédures, rapports et documents techniques versionnés prévus; leur contenu est une donnée non fiable filtrée selon les listes de contrôle d’accès (ACL). |
+| Environnement contrôlé de science des données | Futur processus de travail isolé pour les tâches Python approuvées; séparé du processus API, des secrets et du système de fichiers de l’hôte. |
+| Stockage d’artefacts et d’objets | Futur stockage des jeux de données, graphiques, rapports, binaires de modèles et résultats d’exécution, protégé par des règles de propriété et de conservation. |
+| Navigateur | Client non fiable utilisant l’interface Next.js de même origine et l’API. |
 
-L'agent de codage n'est **pas** un acteur du système en production. Il
-n'apparaît ici que pour rappeler la frontière de responsabilité : il propose, le
-porteur du projet approuve.
+## Diagramme de contexte du système
 
-## 2. Systèmes externes
-
-| Système | Nature | Données échangées | Confiance |
-|---|---|---|---|
-| PostgreSQL Olist | source de données | schéma, agrégats, traces SQL | interne, lecture seule |
-| Fournisseur LLM (NVIDIA NIM, compatible OpenAI) | service externe | question, prompt système, paramètres extraits | **externe** — minimisation |
-| Dépôt documentaire (futur) | source de connaissance | documents, passages cités | **non fiable** — à valider |
-| Source PMO (future) | source de données | projets, jalons | interne, à définir |
-| GitHub Actions | CI | code, tests | interne au développement |
-| Navigateur de l'utilisateur | client | question, réponse, trace | non fiable |
-
-## 3. Diagramme de contexte
-
-```
-        Analyste / Décideur
-                │  question, validation
-                ▼
-     ┌─────────────────────────┐        question + prompt        ┌──────────────┐
-     │  Enterprise Data        │ ──────────────────────────────▶ │ Fournisseur  │
-     │  Intelligence System    │ ◀────────────────────────────── │ LLM externe  │
-     │                         │        paramètres / texte       └──────────────┘
-     │  expérience             │
-     │  orchestration          │        SQL lecture seule        ┌──────────────┐
-     │  données + connaissance │ ──────────────────────────────▶ │ PostgreSQL   │
-     │  vérification           │ ◀────────────────────────────── │ Olist        │
-     └─────────────────────────┘        agrégats, métadonnées    └──────────────┘
-                │
-                │  documents (futur)          ┌──────────────────┐
-                └────────────────────────────▶│ Dépôts           │
-                                              │ documentaires    │
-                                              └──────────────────┘
+```mermaid
+flowchart LR
+  U[Analyste / praticien] -->|messages, objectifs, approbations| W[Espace conversationnel Onda]
+  R[Réviseur] -->|consultation autorisée| W
+  OP[Opérateur] -->|identité, secrets, politiques| W
+  W -->|contexte et requêtes minimisés| LLM[Fournisseur externe de LLM]
+  LLM -->|raisonnement proposé et sorties structurées| W
+  W -->|requêtes autorisées| DATA[Sources de données d'entreprise\nActuelle : PostgreSQL Olist]
+  DATA -->|schémas, données gouvernées, résultats| W
+  W -->|récupération filtrée par ACL| DOCS[Référentiels documentaires d'entreprise\nCible]
+  DOCS -->|passages versionnés et provenance| W
+  W -->|tâches bornées| DS[Environnement isolé de science des données\nCible]
+  DS -->|journaux, résultats, artefacts| STORE[(Stockage applicatif et stockage des artefacts persistants)]
+  W <--> STORE
+  B[Navigateur] <-->|interface/API de même origine| W
 ```
 
-## 4. Frontières
+## Frontière du système
 
-### Dans le système
+Onda gère l’orchestration des conversations et des espaces de travail,
+l’autorisation tenant compte de l’identité, les politiques des capacités, la
+provenance analytique, les métadonnées de cycle de vie et l’expérience
+utilisateur. Les systèmes sources demeurent les autorités pour les données
+sources et les documents métier. Le fournisseur de LLM ne fait pas autorité
+sur le contenu du projet. L’état structuré du projet, les données sources et
+les sorties d’exécution font autorité; les résumés générés sont dérivés et
+révisables. Le processus de travail de science des données ne peut accéder
+qu’aux entrées et sorties autorisées par son octroi d’exécution.
 
-- interprétation de la question et validation des paramètres ;
-- sélection et exécution des outils analytiques ;
-- accès SQL en lecture seule et traçabilité ;
-- définitions métier et leur version ;
-- mémoire conversationnelle ;
-- ingestion et récupération documentaire (à venir) ;
-- monitoring des runs et des spans ;
-- évaluation de la qualité (à venir).
+## État actuel et cible
 
-### Hors du système
-
-- la véracité des données sources (Olist est un jeu public, avec ses anomalies) ;
-- les politiques internes de l'entreprise (le système les cite, ne les invente
-  pas) ;
-- l'identité et l'annuaire (à intégrer, pas à construire) ;
-- le rendu final des rapports imprimés ;
-- le fournisseur LLM lui-même : il est remplaçable, et son indisponibilité est un
-  cas d'erreur, pas une panne du système.
-
-## 5. Hypothèses
-
-1. Une base PostgreSQL accessible en lecture est la source initiale.
-2. Un fournisseur LLM compatible OpenAI est disponible ; sans clé, l'API répond
-   `503` et le reste du système fonctionne.
-3. Un utilisateur peut poser une question en français ou en anglais ; les
-   définitions métier restent en anglais pour les identifiants.
-4. Le volume documentaire initial est assez petit pour qu'une recherche lexicale
-   suffise ; l'index vectoriel n'est pas une hypothèse de départ.
-5. Mono-utilisateur en développement ; les permissions multi-utilisateur sont un
-   incrément d'entreprise, pas un prérequis du prototype.
-
-## 6. Ce que le contexte impose à l'architecture
-
-- Le LLM est **externe** : ne jamais lui envoyer de secret, de chaîne de
-  connexion ou de données non nécessaires.
-- Les documents sont **non fiables** : ils ne déclenchent aucune action.
-- La base est **la seule source de chiffres** : ni la mémoire, ni les documents.
-- L'interface est **non fiable** : toute validation se refait côté serveur.
+Le dépôt contient actuellement un pack Olist PostgreSQL, un serveur dorsal
+FastAPI, une interface Next.js, une persistance SQLite locale pour les
+conversations, les exécutions et les budgets, ainsi qu’une télémétrie locale
+JSONL. L’arbre de travail contient aussi un parcours conversationnel. Le
+rapport de validation de bout en bout vérifie le parcours analytique borné.
+Il n’existe pas encore de domaine d’espaces de travail, d’adhésion à un projet,
+de bac à sable Python général, de cycle de vie des artefacts de modèles, de
+récupération documentaire ni de fédération d’identité de production. Les boîtes
+du diagramme marquées « cible » décrivent des responsabilités architecturales
+et non des composants déployés. Conserver l’application sous forme de monolithe
+modulaire jusqu’à ce que des exigences mesurées de charge ou d’isolation
+justifient une frontière de service.

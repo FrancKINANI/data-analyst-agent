@@ -8,7 +8,11 @@ from __future__ import annotations
 
 import pytest
 
-from agent.core.llm.base import LLMError
+from agent.core.llm.base import (
+    LLMError,
+    LLMInvalidResponse,
+    LLMUnavailable,
+)
 from agent.core.orchestration.state import RunState
 from agent.core.orchestration.step import Outcome
 from agent.core.types import ToolInputError
@@ -248,10 +252,18 @@ def test_step_without_model_fails_explicitly() -> None:
     assert "Aucun modèle" in (outcome.message or "")
 
 
-def test_step_retries_on_transport_error(make_llm) -> None:
-    llm = make_llm(error=LLMError("timeout"))
+def test_step_retries_on_transient_transport_error(make_llm) -> None:
+    llm = make_llm(error=LLMUnavailable("timeout"))
     outcome = QuestionInterpreterStep(llm=llm).run(RunState(question="compare 2017"))
     assert outcome.outcome is Outcome.RETRY
+    assert outcome.state.data["failure"]["kind"] == "provider_unavailable"
+
+
+def test_step_does_not_retry_an_illformed_response(make_llm) -> None:
+    llm = make_llm(error=LLMInvalidResponse("pas de JSON"))
+    outcome = QuestionInterpreterStep(llm=llm).run(RunState(question="compare 2017"))
+    assert outcome.outcome is Outcome.FAILED
+    assert outcome.state.data["failure"]["kind"] == "provider_invalid_response"
 
 
 def test_step_fails_without_retry_on_invalid_parameters(make_llm) -> None:
@@ -369,12 +381,14 @@ def test_order_count_reads_a_single_period() -> None:
     assert result.to_request()["status_filter"] is None
 
 
-def test_order_count_missing_period_asks_for_it() -> None:
+def test_order_count_missing_period_offers_history_or_period() -> None:
     result = parse_interpretation(payload(capability="order_count"))
 
     assert isinstance(result, Clarification)
-    assert "start_date" in result.question
-    assert "end_date" in result.question
+    assert "total historique" in result.question
+    assert schema.COVERAGE_START.isoformat() in result.question
+    assert schema.COVERAGE_END.isoformat() in result.question
+    assert "période précise" in result.question
 
 
 def test_drivers_top_is_validated_and_kept() -> None:

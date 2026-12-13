@@ -58,7 +58,7 @@ export function BarChart({
               {row.label}
             </span>
             <div className="relative h-7 overflow-hidden rounded-md bg-[linear-gradient(90deg,rgba(255,255,255,0.05)_1px,transparent_1px)] bg-canvas/60 bg-[length:10%_100%]">
-              <span className="absolute inset-y-0 left-1/2 w-px bg-white/15" />
+              <span className="absolute inset-y-0 left-1/2 w-px bg-ink/15" />
               <span
                 className={`chart-bar absolute inset-y-2 rounded-full ${tone(row.emphasis)} ${
                   row.positive ? "" : "chart-bar-negative"
@@ -80,7 +80,7 @@ export function BarChart({
         ))}
       </div>
 
-      <footer className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-3 text-[10px] text-muted">
+      <footer className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-ink/[0.08] pt-3 text-[10px] text-muted">
         <span>
           axe des abscisses : {spec.x.label} · axe des ordonnées : {spec.y.label}
           {spec.y.unit ? ` (${spec.y.unit})` : ""}

@@ -102,8 +102,13 @@ def test_valid_selection_returns_only_declared_arguments() -> None:
 
 
 def test_analysis_capability_is_not_validated_here() -> None:
-    with pytest.raises(ToolInputError, match="analytique"):
+    with pytest.raises(ToolInputError, match="parcours dédié"):
         capabilities.validate_selection("revenue_comparison", source_id="olist_postgres")
+
+
+def test_conversation_capability_is_not_executed_here() -> None:
+    with pytest.raises(ToolInputError, match="parcours dédié"):
+        capabilities.validate_selection("converse")
 
 
 def test_extra_arguments_are_not_accepted() -> None:

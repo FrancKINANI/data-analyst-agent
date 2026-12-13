@@ -15,12 +15,15 @@ Documentation interactive : http://127.0.0.1:8000/api/docs
 
 from __future__ import annotations
 
+import json
+import logging
 import os
 from contextlib import asynccontextmanager
 from datetime import date
 from typing import Any, Literal
+from uuid import uuid4
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
 from pydantic import BaseModel, Field
@@ -47,6 +50,18 @@ SPANS_FILE = os.environ.get("SPANS_FILE", "data/spans.jsonl")
 CONVERSATIONS_DB = os.environ.get("CONVERSATIONS_DB", "data/conversations.sqlite3")
 BUDGET_DB = os.environ.get("BUDGET_DB", "data/budget.sqlite3")
 MAX_QUESTION_LENGTH = 4000
+
+logger = logging.getLogger("onda.api")
+
+# Cause d'échec → code HTTP. Une panne fournisseur n'est pas une question invalide.
+FAILURE_STATUS: dict[str, int] = {
+    "provider_timeout": 504,
+    "provider_unavailable": 503,
+    "provider_auth": 502,
+    "provider_invalid_response": 502,
+    "provider_not_configured": 503,
+    "validation": 422,
+}
 
 for _path in (RUNS_DB, SPANS_FILE, CONVERSATIONS_DB):
     os.makedirs(os.path.dirname(_path) or ".", exist_ok=True)
@@ -379,6 +394,7 @@ def revenue_drivers(request: RevenueDriversRequest) -> dict[str, Any]:
 @app.post("/api/ask", tags=["analyse"])
 def ask(
     request: AskRequest,
+    response: Response,
     principal: Principal = Depends(get_principal),
 ) -> dict[str, Any]:
     """Question en langage naturel → comparaison de revenu (US1).
@@ -394,9 +410,14 @@ def ask(
     from agent.core.orchestration import Runner, RunState
     from agent.packs.olist.workflows.interpret_question import QuestionInterpreterStep
     from agent.packs.olist.workflows.resolve_followup import FollowupResolutionStep
+    from agent.packs.olist.workflows.converse import DialogueStep
     from agent.packs.olist.workflows.order_count import OrderCountStep
     from agent.packs.olist.workflows.revenue_change import RevenueComparisonStep
     from agent.packs.olist.workflows.revenue_drivers import RevenueDriversStep
+    from agent.packs.olist.workflows.temporal import TemporalFollowupStep
+
+    request_id = uuid4().hex[:12]
+    response.headers["X-Request-ID"] = request_id
 
     history: list[dict[str, Any]] = []
     summary = None
@@ -438,20 +459,31 @@ def ask(
                 usage_budget=usage_budget,
                 principal_id=principal.audit_id,
             ),
+            "resolve_temporal_followup": TemporalFollowupStep(),
             "capability": CapabilityStep(),
+            "converse": DialogueStep(
+                llm=llm,
+                telemetry=span_recorder,
+                usage_budget=usage_budget,
+                principal_id=principal.audit_id,
+            ),
             "revenue_comparison": RevenueComparisonStep(),
             "revenue_drivers": RevenueDriversStep(),
             "order_count": OrderCountStep(),
         },
         lambda state: state.data.get(
-            "next", "resolve_followup" if history else "interpret_question"
+            "next", "resolve_temporal_followup" if history else "interpret_question"
         ),
     )
     try:
         state = runner.run(
             RunState(
                 question=request.question,
-                data={"history": history, "conversation_summary": summary},
+                data={
+                    "history": history,
+                    "conversation_summary": summary,
+                    "request_id": request_id,
+                },
             )
         )
     except BudgetExceeded as error:
@@ -466,10 +498,40 @@ def ask(
             "interpretation": state.data.get("interpretation"),
         }
     if state.status.value != "done":
-        raise HTTPException(
-            status_code=422,
-            detail=state.error or "La question n'a pas pu être traitée.",
+        failure = state.data.get("failure") or {}
+        kind = failure.get("kind") if isinstance(failure, dict) else None
+        status_code = FAILURE_STATUS.get(str(kind), 422)
+        # Journal structuré : identifiants et cause, jamais le prompt ni la clé.
+        logger.warning(
+            json.dumps(
+                {
+                    "event": "ask_failed",
+                    "request_id": request_id,
+                    "run_id": state.run_id,
+                    "status": status_code,
+                    "kind": kind,
+                    "step": failure.get("step") if isinstance(failure, dict) else None,
+                }
+            )
         )
+        raise HTTPException(
+            status_code=status_code,
+            detail=state.error or "La question n'a pas pu être traitée.",
+            headers={"X-Request-ID": request_id},
+        )
+
+    if state.data.get("dialogue"):
+        if request.thread_id:
+            conversation_store.append_turn(
+                request.thread_id,
+                request.question,
+                rewritten_question=state.data.get("rewritten_question"),
+                result={"capability": "converse"},
+                run_id=state.run_id,
+                user_id=principal.user_id,
+                tenant_id=principal.tenant_id,
+            )
+        return sanitize(_dialogue_payload(state, request))
 
     if state.data.get("capability_result"):
         if request.thread_id:
@@ -495,6 +557,7 @@ def ask(
                 rewritten_question=state.data.get("rewritten_question"),
                 periods=state.data.get("periods"),
                 result={
+                    "capability": "revenue_drivers",
                     "metric": decomposition.get("metric"),
                     "dimension": decomposition.get("dimension"),
                     "change": decomposition.get("change"),
@@ -515,6 +578,7 @@ def ask(
                 rewritten_question=state.data.get("rewritten_question"),
                 periods={"order_count": order_count.get("period")},
                 result={
+                    "capability": "order_count",
                     "metric": order_count.get("metric"),
                     "value": order_count.get("value"),
                 },
@@ -533,6 +597,7 @@ def ask(
             rewritten_question=state.data.get("rewritten_question"),
             periods=state.data.get("periods"),
             result={
+                "capability": "revenue_comparison",
                 "metric": comparison.get("metric"),
                 "currency": comparison.get("currency"),
                 "change": comparison.get("change"),
@@ -721,6 +786,16 @@ def list_spans(limit: int = Query(default=200, ge=1, le=500)) -> dict[str, Any]:
         except ValueError:
             continue
     return {"spans": sanitize(spans), "count": len(spans)}
+
+
+@app.get("/api/usage", tags=["monitoring"], dependencies=[Depends(require_admin)])
+def llm_usage(principal: Principal = Depends(get_principal)) -> dict[str, Any]:
+    """Usage LLM du jour : réel rapporté, estimé, plafonds et restant.
+
+    Les tokens estimés (fournisseur sans usage) sont comptés à part : un plafond
+    de sécurité n'est pas une consommation mesurée.
+    """
+    return usage_budget.snapshot(principal.audit_id)
 
 
 @app.get("/api/stats", tags=["monitoring"], dependencies=[Depends(require_admin)])
@@ -960,6 +1035,51 @@ def _drivers_payload(
         "interpretation": state.data.get("interpretation"),
         "charts": _charts(chart),
         "visualization": chart,
+    }
+
+
+def _dialogue_payload(state: RunState, request: AskRequest) -> dict[str, Any]:
+    """Réponse conversationnelle : aucun chiffre, aucune preuve SQL."""
+    dialogue = state.data.get("dialogue") or {}
+    return {
+        "status": "done",
+        "run_id": state.run_id,
+        "thread_id": request.thread_id,
+        "question": state.question,
+        "rewritten_question": state.data.get("rewritten_question"),
+        "capability": {"name": "converse", "dimension": None},
+        "response": dialogue.get("reply"),
+        "suggestions": list(dialogue.get("suggestions") or ()),
+        "evidence": {
+            "capability": "converse",
+            "context": "registre des sources, définitions et limites",
+            "sql_query": None,
+            "limitations": [],
+        },
+        "result": {"valeur_principale": None, "unite": None, "valeurs_annexes": {}},
+        "trace": {
+            "tool": None,
+            "tools": [],
+            "steps": [
+                event
+                for event in state.event_log
+                if event.get("type") == "step_started"
+            ],
+        },
+        "limitations_globales": {
+            "hors_couverture": (
+                f"Les données Olist couvrent {schema.COVERAGE_START} → "
+                f"{schema.COVERAGE_END}."
+            ),
+            "donnees_manquantes": "Aucune ligne métier n'a été lue pour ce tour.",
+            "hypotheses": (
+                "Réponse construite à partir du registre des sources et des "
+                "définitions versionnées, sans calcul."
+            ),
+        },
+        "interpretation": state.data.get("interpretation"),
+        "charts": [],
+        "visualization": None,
     }
 
 

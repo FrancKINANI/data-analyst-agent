@@ -1,8 +1,8 @@
-# Spécification : Enterprise Data Intelligence Agent
+# Spécification historique du socle analytique — Onda
 
 **Branche Spec Kit** : 001-enterprise-data-agent  
 **Créée** : 2026-12-09  
-**Statut** : Brouillon — définition du revenu approuvée le 2026-12-09 (`docs/metrics/revenue.md`)  
+**Statut** : Spécification du premier incrément; la vision produit est étendue par ADR-016 et `docs/product-vision.md`.
 **Entrée** : Agent générique d’intelligence des données, première source Olist dans PostgreSQL, premier cas d’usage : expliquer une variation de revenus.
 
 ## Parcours utilisateur
@@ -82,3 +82,71 @@ Après la comparaison, l’analyste demande où la variation s’est produite. L
 - L’interface est décidée (2026-12-11) : Next.js + React + TypeScript, Tailwind CSS + shadcn/ui, API FastAPI, PostgreSQL (`docs/ui.md`). Streamlit est écarté.
 - L’orchestration et l’observabilité sont maison : étapes typées, routage explicite, reprise, budget de tentatives, traces locales au format OpenTelemetry — sans LangGraph ni LangSmith (`ADR-011`).
 - Le corpus ne contient pas les coûts, marges, remboursements ou objectifs; l’agent ne peut pas conclure à une rentabilité ni attribuer causalement une variation.
+
+## Exigences produit ajoutées — cible, non livrée
+
+Les exigences suivantes étendent le produit au-delà du parcours Olist original.
+Elles sont des critères futurs; elles ne changent pas les affirmations d'état
+présentes dans `docs/architecture/implementation-status.md`.
+
+- **FR-011 — Conversation générale** : l'utilisateur peut échanger sans créer
+  de workspace; les messages et leur statut sont persistés, isolés par
+  propriétaire et reprenables après redémarrage/session.
+- **FR-012 — Espace de travail durable** : l'utilisateur peut créer un espace
+  de travail lié à un objectif et retrouver son état structuré, ses tâches,
+  décisions et hypothèses,
+  exécutions et artefacts après plusieurs sessions.
+- **FR-013 — Promotion** : l'utilisateur peut promouvoir une conversation avec
+  confirmation; l'identité et l'historique originaux sont conservés et liés au
+  workspace avec un objectif et un contexte de départ explicites.
+- **FR-014 — Questions rapides dans un workspace** : le contexte du workspace
+  est disponible sans créer une tâche ou expérience si la réponse ne produit
+  aucun travail durable.
+- **FR-015 — Agent orienté objectif** : le runtime peut clarifier, proposer,
+  composer et réviser plusieurs capacités selon les observations; chaque appel
+  est validé indépendamment par la politique d'autorisation et les limites.
+- **FR-016 — Cycle data science** : les modules futurs couvrent qualité,
+  traitement, statistiques, visualisation extensible, ML justifié et rapports,
+  avec lineage et résultats reproductibles.
+- **FR-017 — Mémoire distincte** : historique, contexte courant, mémoire projet
+  et mémoire générale optionnelle sont séparés, gouvernés et traçables; les
+  résumés ne remplacent jamais l'état projet structuré.
+
+Les critères d'acceptation et dépendances incrémentales sont dans
+[`architecture-roadmap.md`](../../docs/architecture/architecture-roadmap.md).
+
+## Exigences non fonctionnelles — cible, non livrée
+
+Ces exigences s'appliquent progressivement aux capacités concernées. Elles ne
+constituent pas une preuve de conformité actuelle; les statuts et preuves
+restent dans `docs/architecture/implementation-status.md`.
+
+- **NFR-001 — Durabilité** : les conversations, états de workspace, exécutions
+  et références d'artefacts nécessaires à la reprise survivent aux
+  redémarrages et sont accessibles dans les sessions ultérieures.
+- **NFR-002 — Isolation et autorisation** : chaque lecture, écriture,
+  récupération mémoire, exécution et accès à un artefact vérifie côté serveur
+  le principal, le tenant et, le cas échéant, l'appartenance au workspace.
+  Connaître un identifiant ne confère aucun accès.
+- **NFR-003 — Exécution contrôlée** : SQL, outils et futurs travaux Python
+  appliquent des permissions, délais, budgets et limites de ressources adaptés.
+  Le runtime Python est isolé du processus API, de ses secrets et du système de
+  fichiers hôte.
+- **NFR-004 — Traçabilité et reproductibilité** : tout résultat analytique
+  important conserve des références vers ses définitions, entrées, filtres,
+  transformations, exécutions et limites. Les résultats reproductibles
+  enregistrent aussi l'environnement et les paramètres pertinents.
+- **NFR-005 — Fiabilité et erreurs** : les erreurs de validation, d'autorisation,
+  de dépendance et de limite sont distinguées, visibles et traçables; une
+  défaillance ne doit pas être présentée comme un résultat réussi.
+- **NFR-006 — Évaluation** : chaque incrément définit des cas de référence et
+  des critères mesurables portant sur la justesse, la sécurité, la complétude
+  du parcours et les régressions avant activation.
+- **NFR-007 — Évolutivité sans complexité prématurée** : les responsabilités
+  restent modulaires dans l'application existante; tout nouveau service,
+  stockage ou moteur est justifié par une exigence mesurée et une décision
+  documentée.
+
+Les critères de sortie par phase précisent comment vérifier ces exigences dans
+la [roadmap](../../docs/architecture/architecture-roadmap.md) et le
+[framework d'évaluation](../../docs/evaluation_framework.md).

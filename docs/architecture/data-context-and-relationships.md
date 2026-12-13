@@ -1,4 +1,4 @@
-# Data Context & Relationships
+# Contexte et relations des données
 
 Ce document définit le contexte nécessaire pour raisonner sur les données. Il
 complète le registre sémantique : le schéma physique décrit ce qui existe, les

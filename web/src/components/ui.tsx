@@ -1,12 +1,32 @@
 import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from "react";
 
+export function PageHeading({
+  title,
+  hint,
+  actions,
+}: {
+  title: string;
+  hint?: string;
+  actions?: ReactNode;
+}) {
+  return (
+    <div className="mb-4 flex flex-wrap items-end justify-between gap-3 px-1">
+      <div>
+        <h1 className="text-[15px] font-medium text-ink">{title}</h1>
+        {hint ? <p className="text-[11px] text-muted">{hint}</p> : null}
+      </div>
+      {actions ? <div className="flex items-center gap-2">{actions}</div> : null}
+    </div>
+  );
+}
+
 export function Card({
   className = "",
   ...props
 }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={`relative rounded-2xl border border-white/[0.06] bg-gradient-to-b from-white/[0.035] to-transparent bg-surface/90 p-5 shadow-[0_1px_0_0_rgba(255,255,255,0.04)_inset,0_18px_40px_-24px_rgba(0,0,0,0.9)] backdrop-blur-sm ${className}`}
+      className={`relative rounded-xl border border-ink/[0.09] bg-surface/80 p-4 shadow-[var(--shadow-card)] ${className}`}
       {...props}
     />
   );
@@ -20,16 +40,15 @@ export function Pill({
   variant?: "neutral" | "ok" | "warn" | "bad" | "accent";
 }) {
   const tones = {
-    neutral: "border-white/10 bg-white/[0.03] text-muted",
-    ok: "border-emerald-400/30 bg-emerald-400/10 text-emerald-300 shadow-[0_0_18px_-8px_rgba(52,211,153,0.7)]",
-    warn: "border-amber-400/30 bg-amber-400/10 text-amber-300",
-    bad: "border-rose-400/30 bg-rose-400/10 text-rose-300",
-    accent:
-      "border-sky-400/30 bg-sky-400/10 text-sky-300 shadow-[0_0_18px_-8px_rgba(56,189,248,0.7)]",
+    neutral: "border-ink/10 bg-ink/[0.04] text-muted",
+    ok: "border-ok/25 bg-ok/[0.08] text-ok",
+    warn: "border-warn/25 bg-warn/[0.08] text-warn",
+    bad: "border-bad/25 bg-bad/[0.08] text-bad",
+    accent: "border-accent/25 bg-accent/[0.08] text-accent",
   } as const;
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium tracking-wide ${tones[variant]}`}
+      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] font-medium tracking-wide ${tones[variant]}`}
     >
       {children}
     </span>
@@ -45,13 +64,13 @@ export function Button({
 }) {
   const tones = {
     primary:
-      "bg-gradient-to-b from-sky-400 to-sky-600 text-slate-950 shadow-[0_1px_0_0_rgba(255,255,255,0.35)_inset,0_8px_24px_-10px_rgba(14,165,233,0.8)] hover:from-sky-300 hover:to-sky-500 disabled:from-slate-700 disabled:to-slate-800 disabled:text-slate-400 disabled:shadow-none",
+      "bg-ink text-canvas hover:opacity-90 disabled:bg-ink/10 disabled:text-muted",
     ghost:
-      "border border-white/10 bg-white/[0.02] text-ink hover:border-white/20 hover:bg-white/[0.06] disabled:opacity-50",
+      "border border-ink/10 bg-ink/[0.03] text-ink hover:border-ink/20 hover:bg-ink/[0.07] disabled:opacity-50",
   } as const;
   return (
     <button
-      className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-all duration-200 active:translate-y-px disabled:cursor-not-allowed ${tones[variant]} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-[12.5px] font-medium transition-all duration-200 active:translate-y-px disabled:cursor-not-allowed ${tones[variant]} ${className}`}
       {...props}
     />
   );
@@ -76,12 +95,12 @@ export function Field({
 }
 
 export const inputClass =
-  "w-full rounded-xl border border-white/10 bg-canvas/80 px-3 py-2 text-sm text-ink outline-none transition-all placeholder:text-muted/60 focus:border-sky-400/60 focus:bg-canvas focus:shadow-[0_0_0_3px_rgba(56,189,248,0.12)]";
+  "w-full rounded-lg border border-ink/10 bg-canvas/80 px-3 py-2 text-sm text-ink outline-none transition-colors placeholder:text-muted/60 focus:border-ink/25 focus:bg-canvas";
 
 export function Spinner({ label }: { label: string }) {
   return (
     <div className="flex items-center gap-3 text-sm text-muted" role="status">
-      <span className="h-4 w-4 animate-spin rounded-full border-2 border-edge border-t-sky-400" />
+      <span className="h-4 w-4 animate-spin rounded-full border-2 border-edge border-t-ink" />
       {label}
     </div>
   );
@@ -90,7 +109,7 @@ export function Spinner({ label }: { label: string }) {
 export function ErrorBox({ message }: { message: string }) {
   return (
     <div
-      className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-200"
+      className="rounded-lg border border-bad/40 bg-bad/10 p-4 text-sm text-bad"
       role="alert"
     >
       <p className="font-semibold">La demande n&apos;a pas abouti</p>
@@ -112,7 +131,7 @@ export function TruncatedNotice() {
   return (
     <div
       role="status"
-      className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200"
+      className="rounded-lg border border-warn/40 bg-warn/10 p-3 text-xs text-warn"
     >
       <span className="font-semibold">Résultat tronqué.</span> Une requête a
       atteint le plafond de lignes : la réponse porte sur les lignes lues, pas

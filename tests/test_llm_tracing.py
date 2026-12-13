@@ -11,7 +11,7 @@ import json
 
 import pytest
 
-from agent.core.llm.base import LLMError
+from agent.core.llm.base import LLMError, LLMUnavailable
 from agent.core.llm.tracing import SPAN_NAME, TracedLLM
 from agent.core.orchestration.state import RunState
 from agent.core.orchestration.step import Outcome
@@ -134,7 +134,7 @@ def test_interpreter_step_traces_a_refused_model_call(tmp_path, make_llm) -> Non
     path = tmp_path / "spans.jsonl"
     recorder = SpanRecorder(path)
     step = QuestionInterpreterStep(
-        llm=make_llm(error=LLMError("timeout")), telemetry=recorder
+        llm=make_llm(error=LLMUnavailable("timeout")), telemetry=recorder
     )
 
     outcome = step.run(RunState(question="compare"))

@@ -1,7 +1,9 @@
 # Frontières de confiance et architecture d'autorisation
 
 **Statut** : architecture cible — guide pour l'implémentation OIDC/fédération  
-**Références** : `docs/security.md` (modèle actuel), `docs/architecture/system-architecture.md` §8
+**Références** : [modèle de sécurité](../security.md),
+[architecture système](system-architecture.md),
+[statut d'implémentation](implementation-status.md)
 
 ---
 
@@ -15,6 +17,11 @@
 | **2. L'utilisateur a-t-il le droit de consulter ces données ?** | **Métier** — Utilisateur ↔ Résultat | `Principal` + rôles (ADR-015) | **Partiel (local-dev seulement)** |
 
 Ces deux frontières sont **orthogonales** et doivent le rester.
+
+Le produit cible ajoute aussi des frontières utilisateur ↔ conversation,
+utilisateur ↔ workspace/artefact, runtime ↔ worker isolé et récupérateur ↔
+document. Elles n'élargissent pas par défaut les droits du compte technique sur
+les données.
 
 ---
 
@@ -218,3 +225,55 @@ document_permissions:
 - `src/agent/core/registry.py` — `DataSource.allowed_tables`
 - `src/agent/core/guard.py` — Validation contre `allowed_tables`
 - `src/pipeline/sql/readonly_role.sql` — Rôle PostgreSQL `olist_reader`
+
+---
+
+## 9. Frontières cibles des espaces de travail, de la mémoire, des documents et des artefacts
+
+Ces contrôles sont des exigences applicables aux capacités prévues; ils ne
+signifient pas que celles-ci sont déjà opérationnelles.
+
+| Frontière | Contrôles requis |
+|---|---|
+| Principal → conversation | Résoudre le principal côté serveur; associer chaque conversation/message au tenant et au propriétaire; ne pas traiter les identifiants comme des autorisations; filtrer les listes, lectures, écritures et suppressions selon la propriété. |
+| Principal → espace de travail | Vérifier l’adhésion et le rôle à chaque opération; propriété privée par défaut; autorisation explicite du partage; auditer les changements d’adhésion; empêcher l’énumération des identifiants. |
+| Espace de travail → exécution/artefact | L’exécution hérite du périmètre du principal et de l’espace; l’accès à l’artefact ne dépasse pas les permissions de l’espace et de la source d’entrée; les liens signés expirent et sont limités à un périmètre précis. |
+| Moteur → capacité | Traiter les plans du modèle comme non fiables; revalider la capacité, les arguments typés, la source, les limites, le budget, l’idempotence et l’approbation à chaque appel. |
+| API → processus de travail Python | Identité temporaire dédiée; aucun secret de l’API; montages d’entrée/sortie délimités; réseau refusé par défaut; plafonds de processeur/mémoire/processus/disque/durée/concurrence/sortie; arrêt et nettoyage du processus. |
+| Récupération → documents | Authentifier et filtrer selon les ACL avant le classement et l’assemblage du contexte; conserver les métadonnées de version et de section; traiter le texte récupéré comme une donnée non fiable, jamais comme une politique ou une instruction d’outil. |
+| Mémoire utilisateur | Distinguer ce périmètre facultatif de l’état du projet; permettre consultation/modification/suppression; limiter la finalité, tracer la provenance et la conservation; ne pas déduire silencieusement des préférences sensibles. |
+| Source → instantané/artefact | Éviter les copies sauf nécessité; consigner dans les instantanés la source, le périmètre, la version/empreinte, le propriétaire, la conservation et la propagation de la suppression. |
+
+## 10. Classes de risque et approbation
+
+Les opérations réversibles à faible risque comprennent les analyses bornées en
+lecture seule, les statistiques locales, les transformations effectuées dans
+une tâche temporaire et les ébauches de visualisation. Elles peuvent s’exécuter
+automatiquement uniquement si le principal est autorisé et si l’octroi
+d’exécution respecte les limites configurées. L’accès à des données sensibles,
+les exports volumineux, l’accès au réseau externe, le partage ou la publication,
+les modifications destructives, le déploiement d’un modèle et la suppression
+durable exigent une approbation explicite ou restent indisponibles.
+L’approbation porte sur une opération, un périmètre, des entrées, une
+destination et une durée de validité précis.
+
+## 11. Menaces à valider avant d’activer les capacités cibles
+
+- Les injections d’invite dans les messages, documents, cellules de jeux de
+  données, commentaires de code et sorties d’outils ne doivent ni modifier les
+  politiques ni élargir les permissions.
+- L’exfiltration de données par les sorties, journaux, graphiques, modèles ou
+  appels réseau est limitée par la minimisation, le périmètre des sorties, la
+  politique réseau, la rédaction des données et des étapes de revue.
+- L’épuisement des ressources est borné pour les appels LLM, le SQL, les
+  tâches, les artefacts, la concurrence et les quotas de conservation.
+- Les tests inter-utilisateurs et inter-espaces couvrent la recherche, les
+  résumés, les caches, les URL d’artefacts, les index dérivés et les
+  sauvegardes, et pas seulement les lectures dans la base principale.
+- Les erreurs et traces évitent les secrets, les lignes sensibles et les
+  invites complètes, sauf si une politique de débogage explicite et contrôlée
+  par des permissions l’autorise.
+
+L’identité OIDC/fédérée, l’autorisation des espaces de travail en production,
+les ACL documentaires, le stockage d’artefacts et le bac à sable Python
+demeurent des dépendances d’implémentation.

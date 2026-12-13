@@ -1,132 +1,177 @@
-# Roadmap d’architecture
+# Feuille de route de l’architecture et de l’implémentation
 
-Cette roadmap sépare les critères initiaux, les capacités effectivement livrées
-et le reste du périmètre visé. Les statuts canoniques figurent dans
-[implementation-status.md](implementation-status.md). Une tranche livrée ne
-signifie pas que toute la capacité cible est terminée. Aucun jalon n’autorise à
-lui seul l’activation de nouvelles capacités.
+Cette feuille de route séquence la cible décrite dans la
+[vision produit](../product-vision.md). Elle ne signifie pas que les phases
+ultérieures sont implémentées. Les preuves de statut figurent dans le
+[registre d’implémentation](implementation-status.md) et l’[audit du dépôt](repository-audit-2026-12-13.md).
 
-## Incréments
+## Phase 0 — Socle existant et fiabilité
 
-### 0 — Fondation — critères de fondation livrés; extensions restantes
+**Objectif :** préserver le socle analytique Olist borné et corriger les
+problèmes de fiabilité et de preuves observés avant d’accroître la liberté
+d’action de l’agent.
 
-- **Critères initiaux :** pipeline Olist/PostgreSQL, cœur et API, orchestration,
-  tests/CI et garde-fous; critères remplis par les migrations, outils, tests et
-  workflow CI présents.
-- **Livré :** ingestion/transformation Olist, API, outils analytiques initiaux,
-  orchestration typée, mémoire, télémétrie et CI Python/frontend/PostgreSQL.
-- **Extensions restantes :** rôle PostgreSQL dédié; exploitation et déploiement
-  reproductibles; approfondir les contrôles SQL au-delà du linter lexical.
-- **Dépendances/blocages :** données Olist locales pour intégration; rôle dédié
-  requis avant ouverture de capacités SQL plus générales.
+**Dépendances :** API, moteur d’exécution, magasins de données et contrôles SQL
+actuels; constats de la validation de bout en bout.
 
-### 1 — PostgreSQL Query Agent — socle borné livré; preuve des critères partielle
+**Livrables :** résoudre ou reporter explicitement les points D1 à D5 du rapport
+de validation : instabilité des suivis de périodes relatives (D1), code HTTP
+des erreurs du fournisseur (D2), absence de période par défaut ou de choix
+guidé pour les demandes de décompte de commandes sans période bornée (D3),
+estimation de l’usage et comportement du budget (D4), lacunes de vérification
+visuelle (D5); améliorer les erreurs typées et la corrélation des traces;
+établir une référence reproductible pour la latence, les jetons, le coût
+lorsque le fournisseur permet de le mesurer, l’exactitude et les refus.
 
-- **Critères initiaux :** introspection des seules tables autorisées sans lire
-  les lignes métier; sélection de capacités fermées; refus honnête hors
-  couverture; cas couverts/non couverts dans les références. Le SQL de niveau 2
-  est explicitement conditionné aux six exigences ADR-005.
-- **État des critères :** métadonnées-only, allowlist et sélection fermée sont
-  testées. Le critère précis « une question sur une colonne non déclarée
-  produit une réponse explicite » n’a pas de preuve dédiée identifiable dans
-  les tests actuels; il n’est donc pas déclaré atteint.
-- **Livré :** introspection de colonnes/types/clés/commentaires,
-  `GET /api/sources/{id}/schema`, catalogue fermé incluant introspection,
-  découverte et sélection/validation de capacités.
-- **Extensions restantes :** cache/enrichissement du catalogue, estimation du
-  coût, davantage de questions hors couverture testées. Un agent capable de
-  rédiger et exécuter une requête ad hoc n’est pas livré.
-- **Dépendances/blocages :** pour le niveau 2 contrôlé : validation AST,
-  rôle PostgreSQL dédié, bornes, tests adverses, évaluation et approbation selon
-  ADR-005. Aucune génération SQL du modèle ne s’exécute actuellement.
+**Critères d’acceptation et de sortie :** chacun des points D1 à D5 possède une
+décision de résolution; les tests de suivi de périodes relatives sont
+déterministes pour trois formulations; les erreurs du fournisseur renvoient un
+statut adapté à la dépendance et distinct d’une entrée invalide; aucune requête
+sans période requise n’exécute de SQL; une revue visuelle représentative couvre
+les états de réussite, d’erreur et de monitoring avec données; le rapport
+d’évaluation consigne les mesures disponibles et indisponibles pour l’usage et
+le coût. Les valeurs de l’oracle, les garanties de lecture seule et les refus
+existants ne régressent pas.
 
-### 2 — Enterprise Knowledge — prévu
+## Phase 1 — Fondations conversationnelles
 
-- **Critères initiaux :** ingestion/versionnement, recherche avec citations,
-  permissions avant récupération, signalement des contradictions, résistance
-  aux instructions hostiles et évaluation de recherche.
-- **Livré :** séparation architecturale entre Data Catalog, Semantic Layer,
-  mémoire et futur corpus documentaire; aucun RAG.
-- **Extensions restantes :** ingestion, indexation, recherche, citations,
-  ACL, fraîcheur documentaire et benchmark.
-- **Dépendances/blocages :** corpus de référence, identité/permissions et choix
-  d’index justifié par une mesure. Ne pas choisir une base vectorielle sans
-  corpus et évaluation.
+**Objectif :** faire de la conversation naturelle et de l’historique général
+reprenable un parcours cohérent et de premier rang, sans créer de projet pour
+les demandes ponctuelles.
 
-### 3 — Semantic Layer — mesures et dimensions livrées, gouvernance élargie partielle
+**Dépendances :** référence établie en phase 0; magasin de conversations et API
+actuels; règles d’identité et de propriété d’ADR-015.
 
-- **Critères initiaux :** définitions versionnées, génération de contexte,
-  validation à l’exécution, exposition API, statut honnête, tests de cohérence.
-- **Livré :** registre JSON versionné de mesures et dimensions Olist, formules
-  SQL dérivées pour les mesures prises en charge, API `/api/metrics`, refus des
-  définitions non implémentées et version citée dans les preuves.
-- **Extensions restantes :** processus durable de propriété/approbation,
-  gouvernance documentaire et extension multi-domaine. `average_ticket` est
-  défini mais ses règles restent ouvertes; `payments_total` validé mais sans
-  outil; marge brute et retours indisponibles.
-- **Dépendances/blocages :** arbitrages métier pour les définitions incomplètes;
-  le catalogue documentaire dépend de cette distinction mais l’inverse non.
+**Livrables :** cycle de vie des conversations (création, liste, lecture,
+renommage, archivage et suppression); persistance des messages utilisateur et
+assistant avec leur statut; reprise de session; récupération de contexte bornée;
+distinction explicite entre historique conservé, résumé dérivé et contexte
+récupéré; prise en charge des conversations générales, des réponses sans outil
+et des analyses ponctuelles avec outils; historique et états d’exécution/erreur
+dans l’interface.
 
-### 4 — Analytical Engine — US1/US2 livrés, analyse plus générale partielle
+**Critères d’acceptation et de sortie :** après le redémarrage des processus API
+et interface, l’utilisateur peut retrouver et reprendre une conversation dont
+les messages sont intacts; tout accès depuis un autre principal est refusé; les
+tests de contexte vérifient l’usage correct des suivis et excluent l’historique
+sans rapport; les demandes non analytiques ne déclenchent pas d’outils de
+données; les questions ambiguës entraînent une demande de précision plutôt
+qu’une exécution non sûre; les états de réponse et d’échec de l’interface sont
+examinés visuellement.
 
-- **Critères initiaux :** comparaison et décomposition, réconciliation,
-  conservation des inconnus, restitutions déclaratives sans code exécuté.
-- **Livré :** US1 comparaison de revenu; US2 décomposition par catégorie/État,
-  seau inconnu, réconciliation et graphiques déclaratifs simples rendus par
-  l’interface.
-- **Extensions restantes :** autres mesures/dimensions, sélection du parcours
-  analytique plus large, couverture des graphiques et vérification indépendante.
-  La décomposition indique où la variation se trouve, pas pourquoi.
-- **Dépendances/blocages :** définitions sémantiques et jointures au grain
-  corrects; de nouveaux parcours nécessitent des tests et références dédiés.
+## Phase 2 — Espaces de travail persistants
 
-### 5 — Verification & Evaluation — déterministe livré, cadre complet partiel
+**Objectif :** conserver les objectifs substantiels et l’état des projets entre
+les conversations et les sessions.
 
-- **Critères initiaux :** oracle, jeu de référence, seuils bloquants, sécurité,
-  groundedness, latence/coût et revue insight.
-- **Livré :** oracle SQL indépendant et tests DB pour chiffres, réconciliation,
-  preuves et refus; constantes/seuils décrits dans
-  [`evaluation_framework.md`](../evaluation_framework.md).
-- **Extensions restantes :** vrai modèle en mode opt-in seulement; revue
-  humaine non automatisée; notation qualité des insights et mesure de coût
-  réelle ne font pas partie du CI.
-- **Dépendances/blocages :** PostgreSQL pour tests DB; fournisseur et tarifs
-  optionnels pour essai réel; protocole et annotateurs pour évaluation humaine.
+**Dépendances :** cycle de vie durable des conversations, modèle d’identité,
+migrations de persistance et décisions sur la conservation des données.
 
-### 6 — Interface complète — prototype partiel
+**Livrables :** modèle d’espace de travail et de propriétaire, contrôle
+d’autorisation des membres, objectif de projet et état versionné, tâches,
+décisions, hypothèses, références aux jeux de données, liens vers les
+exécutions et les artefacts, interface de reprise du projet, et parcours de
+promotion ou de liaison d’une conversation à un espace de travail.
 
-- **Critères initiaux :** assistant, tableau de bord, monitoring, états
-  d’erreur/chargement/vide/tronqué, preuves visibles et aucun calcul client.
-- **Livré :** application Next.js avec vues d'analyse, décomposition,
-  monitoring, proxy API, composants de preuve/graphiques, états
-  idle/loading/empty/error/truncated, catalogue de capacités et état de santé
-  de l'API lus en direct.
-- **Extensions restantes :** reprise d'une conversation après rechargement,
-  visualisations au-delà du seul type `bar`, export, et parcours d'erreur
-  d'authentification explicite.
-- **Dépendances/blocages :** contrats API stables; les capacités affichées
-  doivent avoir des résultats et preuves fiables.
+**Critères d’acceptation et de sortie :** l’état de l’espace de travail survit
+aux sessions distinctes et aux redémarrages des services; un espace de travail
+peut contenir plusieurs conversations liées; la promotion préserve les
+identifiants et les messages de la conversation d’origine et consigne le
+contexte sélectionné; les questions ponctuelles ne créent pas de tâche par
+défaut; toute lecture ou écriture de projet et tout accès à un artefact
+appliquent les autorisations de l’espace de travail; les décisions structurées
+et les tâches ouvertes sont reprises sans dépendre d’un résumé produit par un
+LLM.
 
-### 7 — Enterprise Readiness — prévu
+## Phase 3 — Analyses de données étendues
 
-- **Critères initiaux :** moindre privilège, refus traçable, déploiement
-  reproductible et secrets hors artefacts.
-- **Livré :** authentification statique locale, isolation des conversations,
-  rôle admin local et budget d’appels selon ADR-015.
-- **Extensions restantes :** OIDC, autorisation granulaire, rôle DB dédié,
-  permissions documentaires, sources/domaines multiples, sauvegardes, TLS,
-  audit/exploitation.
-- **Dépendances/blocages :** modèle d’identité et permissions; incréments de
-  données et expérience stabilisés; procédure de déploiement documentée.
+**Objectif :** ajouter le traitement contrôlé des données et la visualisation
+flexible au-delà des parcours Olist actuels.
 
-## Jalons et décisions
+**Dépendances :** provenance des artefacts de l’espace de travail, politique
+d’exécution, conception d’un processus de travail isolé, jeux de données
+représentatifs et corpus d’évaluation.
 
-| Jalon | Condition de progression | État |
-|---|---|---|
-| J1 — SQL niveau 2 | Six conditions ADR-005 satisfaites et approuvées | bloqué; génération non activée |
-| J2 — RAG | Corpus réel, jeu de questions, mesure du rappel et précision des citations | bloqué; retrieval non livré |
-| J3 — Multi-agent | Seuils ADR-003 mesurés pour routage, planification, vérification, latence et coût | option conditionnelle, aucun orchestrateur multi-agent requis |
-| J4 — Frontend complet | Parcours API couverts de bout en bout avec preuves et erreurs | partiel |
-| J5 — Multi-domaine | Second pack sans modification du cœur | non démarré |
+**Livrables :** modules de découverte et de qualité des données; exécution
+Python par un processus de travail distinct et isolé; transformations et
+analyses statistiques; schémas de spécification et moteurs de rendu de
+visualisation enregistrés; conservation des jeux de données, rapports et
+visualisations avec leur provenance.
 
-Les statuts et preuves détaillés sont dans [la référence d’implémentation](implementation-status.md).
+**Critères d’acceptation et de sortie :** des tests adverses confirment
+l’isolation du système de fichiers, du réseau, des secrets et des espaces de
+travail; les tâches appliquent des limites de processeur, mémoire, processus,
+disque, sortie et durée; des entrées et environnements épinglés équivalents
+reproduisent les résultats documentés dans des tolérances définies; les
+spécifications de visualisation sont validées selon leur schéma et les types
+inconnus échouent de manière sûre; les artefacts générés conservent le lien avec
+l’exécution source et les entrées.
+
+## Phase 4 — Capacités d’apprentissage automatique
+
+**Objectif :** prendre en charge des expériences d’apprentissage automatique
+mesurées et reproductibles lorsque l’objectif utilisateur les justifie.
+
+**Dépendances :** environnement d’exécution de la phase 3, jeux de données
+versionnés, politique de partitionnement et de validation, stockage des
+artefacts et évaluation au niveau des objectifs.
+
+**Livrables :** formulation du problème et référence de base; parcours de
+classification, régression, regroupement ou détection d’anomalies selon les
+besoins; ingénierie des caractéristiques; comparaison d’expériences; rapports
+d’évaluation et d’interprétation; conservation des artefacts de modèle.
+
+**Critères d’acceptation et de sortie :** chaque tâche de modélisation consigne
+sa justification, sa référence de base, la provenance des données et des
+partitions, ses métriques et ses limites; les risques de fuite de données et
+les partitions sont vérifiés; les artefacts peuvent être rechargés dans un
+environnement compatible et épinglé; les comparaisons d’expériences utilisent
+une métrique et un protocole de validation définis; l’apprentissage automatique
+n’est pas recommandé lorsqu’une analyse plus simple suffit.
+
+## Phase 5 — Connaissances avancées et capacités de l’agent
+
+**Objectif :** améliorer la récupération autorisée des connaissances de
+l’entreprise et la planification en fonction de besoins utilisateurs mesurés.
+
+**Dépendances :** cas d’usage documentaire défini, corpus représentatif muni
+d’étiquettes de contrôle d’accès, intégration de l’identité, jeu d’évaluation
+de la récupération et continuité des phases 0 à 2.
+
+**Livrables :** ingestion, versionnage et provenance; vérification des
+permissions avant récupération; récupération et citations; recherche lexicale
+de référence, puis RAG seulement si les résultats le justifient; composition de
+plans bornés et évaluation du moteur au niveau des objectifs; examen d’agents
+spécialisés uniquement si les performances mesurées le justifient.
+
+**Critères d’acceptation et de sortie :** aucun passage non autorisé n’est
+ajouté aux invites; la source, la version et la section citées sont exactes;
+la précision, le rappel et la fidélité de la récupération atteignent les seuils
+fixés avant le déploiement; les tentatives d’injection d’invite et
+d’exfiltration de données sont refusées; l’achèvement, l’exactitude, la
+sécurité, la latence et le coût des plans dépassent la référence des phases
+0/1 sans régression; plusieurs agents ne sont adoptés qu’après qu’une
+comparaison contrôlée a démontré un avantage substantiel.
+
+## Règles de progression
+
+- Les phases sont des propositions; elles peuvent se chevaucher uniquement si
+  les dépendances et la possibilité de retour arrière sont claires. Ce ne sont
+  pas des engagements de calendrier.
+- Aucune phase n’exige d’activer prématurément la génération de SQL, le RAG,
+  l’exécution Python, l’apprentissage automatique ou plusieurs agents.
+- Chaque incrément met à jour le registre de statut avec les preuves et les
+  lacunes connues.
+- La sortie d’une phase dépend de critères d’acceptation mesurables, et non du
+  nombre de modules ou de points d’accès.
+- Conserver la pile applicative actuelle, sauf si un ADR documente une raison
+  concrète et mesurée de la changer.
+
+## Prochain incrément recommandé
+
+Commencer par les travaux de fiabilité de la phase 0 issus du rapport de
+validation de bout en bout. D1 et D2 sont des défauts circonscrits et
+observables; D3 exige une décision produit sur la valeur par défaut ou la
+demande de précision; D4 et D5 nécessitent une politique de budget et des
+preuves visuelles. Établir ensuite une référence du comportement conversationnel
+général avant de formaliser le contrat de persistance des espaces de travail.
