@@ -39,7 +39,7 @@ par le code HTTP 422 plutôt que par une erreur de service (D2); une demande de
 décompte des commandes sans période ne bénéficie ni d’une période par défaut ni
 d’une plage suggérée (D3); le budget quotidien du LLM a été atteint et l’usage
 du fournisseur peut être estimé plutôt que mesuré (D4); les états de réponse,
-d’erreur et de monitoring renseigné n’ont pas été vérifiés visuellement (D5).
+d’erreur et de supervision avec données n’ont pas été vérifiés visuellement (D5).
 Le rapport n’a trouvé aucune preuve justifiant une architecture multi-agent et
 recommande de corriger D1 et D2 avant d’étendre l’orchestration. Ces constats
 demeurent ouverts jusqu’à ce qu’une implémentation ultérieure et son rapport de

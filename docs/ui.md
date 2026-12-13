@@ -3,13 +3,13 @@
 **Statut** : décidé le 2026-12-11 par le porteur du projet.
 **Remplace** : l'hypothèse Streamlit de `plan.md`.
 
-## Stack
+## Technologies
 
 | Couche | Technologie | Rôle |
 |---|---|---|
-| Frontend | **Next.js + React + TypeScript** | Interface utilisateur |
-| Design system | **Tailwind CSS**, primitives locales au style shadcn/ui | Composants et jetons de thème (clair / sombre / système) |
-| Backend | **FastAPI** | API HTTP, expose l'agent et ses outils |
+| Interface frontale | **Next.js + React + TypeScript** | Interface utilisateur |
+| Système de design | **Tailwind CSS**, primitives locales au style shadcn/ui | Composants et jetons de thème (clair / sombre / système) |
+| Serveur dorsal | **FastAPI** | API HTTP, expose l'agent et ses outils |
 | Données | **PostgreSQL** | Entrepôt analytique (premier temps : Olist) |
 
 Streamlit est écarté : l'interface demandée est un produit (éditeur de tableau de
@@ -17,7 +17,8 @@ bord, panneau assistants, états d'édition, partage), pas un script de démonst
 
 ## Le principe de présentation
 
-L'agent se comporte comme **un vrai data analyst**, pas comme un terminal SQL :
+L'agent se comporte comme **un véritable analyste de données**, pas comme un
+terminal SQL :
 
 - si la question appelle **une valeur ou une réponse directe** → **du texte**,
   court, avec la définition de l'indicateur et les limites ;
@@ -41,18 +42,18 @@ L'agent se comporte comme **un vrai data analyst**, pas comme un terminal SQL :
 | Plus de ~12 catégories | Barres horizontales triées, top N + « autres » |
 | Aucune donnée | Texte explicite, jamais un graphique vide |
 
-## Anatomie de l'écran
+## Anatomie de l’écran
 
 Référence visuelle : tableau de bord sombre « Q4 Sales Analysis » fourni par le
 porteur du projet.
 
-### 1. Rail de navigation (gauche, ~68 px)
+### 1. Barre latérale de navigation (gauche, ~68 px)
 
-Icônes verticales : espace d'analyse, décomposition, monitoring. Un seul item
+Icônes verticales : espace d'analyse, décomposition, supervision. Un seul élément
 actif à la fois, surligné par un trait vertical. En bas du rail : sélecteur de
 thème (système → clair → sombre) et état de l'API, lu via `/api/health`.
 
-### 2. Chrome de page
+### 2. Habillage de page
 
 Pas de barre supérieure ni de barre d'onglets : elles dupliquaient la navigation
 du rail. Chaque page porte un titre court et une ligne de contexte ; le contenu
@@ -72,9 +73,9 @@ l'application par `layout.tsx`.
 
 | Carte | Contenu |
 |---|---|
-| **Date Range** | boutons rapides `7d` `30d` `90d` `MTD`, puis deux sélecteurs de date (`mm/dd/yyyy`) |
-| **Region** | sélecteur « Select… » alimenté par les valeurs déclarées par la source |
-| **Product** | sélecteur « Select… » alimenté par les valeurs de la source |
+| **Plage de dates** | boutons rapides `7d` `30d` `90d` `MTD`, puis deux sélecteurs de date (`mm/dd/yyyy`) |
+| **Région** | sélecteur « Sélectionner… » alimenté par les valeurs déclarées par la source |
+| **Produit** | sélecteur « Sélectionner… » alimenté par les valeurs de la source |
 
 Les options ne sont **jamais devinées** : elles viennent de
 `describe_data_source()`, qui publie les vocabulaires et entités disponibles.
@@ -83,9 +84,9 @@ Les options ne sont **jamais devinées** : elles viennent de
 
 Chaque carte porte un titre, un bouton d'expansion et un onglet **SQL**.
 
-- **Total Revenue** : valeur principale en gros, formatée (`$2.8M`), unité et devise.
-- **Health Metrics** : lignes clé/valeur (`MRR Growth 18.5`, `Churn Rate 2.3`).
-- **Orders Summary** : plusieurs sous-métriques en colonnes
+- **Chiffre d’affaires total** : valeur principale en gros, formatée (`$2.8M`), unité et devise.
+- **Indicateurs de santé** : lignes clé/valeur (`Croissance MRR 18.5`, `Taux d’attrition 2.3`).
+- **Synthèse des commandes** : plusieurs sous-métriques en colonnes
   (`ORDERS 12.8K`, `REVENUE $2.8M`, `AVG_ORDER $221`).
 
 ### 6. Rangée de graphiques (cartes)
@@ -93,8 +94,8 @@ Chaque carte porte un titre, un bouton d'expansion et un onglet **SQL**.
 En-tête : icône, titre, badge **SQL** avec contexte (`6 rows · 156ms`), sélecteur
 de type, plein écran.
 
-- **Revenue Trend** : courbe multi-séries, légende, axes libellés.
-- **Revenue by Category** : barres verticales, valeurs sur l'axe.
+- **Évolution du chiffre d’affaires** : courbe multi-séries, légende, axes libellés.
+- **Chiffre d’affaires par catégorie** : barres verticales, valeurs sur l'axe.
 
 Le badge de preuve (`rows · ms`) est obligatoire : c'est la trace d'ADR-006
 rendue visible.
@@ -119,7 +120,7 @@ rendue visible.
 
 Rendu effectif au 2026-12-13 :
 
-| État | Espace d'analyse | Décomposition | Monitoring |
+| État | Espace d'analyse | Décomposition | Supervision |
 |---|---|---|---|
 | `idle` | canvas vide, exemples, catalogue fermé | formulaire prérempli | liste des runs |
 | `loading` | libellé des phases + **secondes écoulées mesurées** | libellé d'attente | indicateur de chargement |
@@ -161,7 +162,8 @@ s'ajoutent `charts` et `visualization` (premier graphique, ou `null`).
 
 ### Spec de graphique (ADR-012)
 
-Un spec est **déclaratif** : le frontend le rend, il ne l'exécute pas. Le
+Une spécification est **déclarative** : l'interface la rend, elle ne l'exécute
+pas. Le
 catalogue est volontairement minimal (histogramme) ; un besoin non couvert
 renvoie `charts: []`, jamais un graphique improvisé.
 
@@ -190,19 +192,19 @@ L'écart de réconciliation est visible dans la réponse (`reconciled`,
 
 ## Implications pour l'implémentation
 
-- Le backend expose les outils **déjà écrits** (`core/`, `packs/`) ; il n'accède
+- Le serveur dorsal expose les outils **déjà écrits** (`core/`, `packs/`) ; il n'accède
   jamais à PostgreSQL autrement que par eux.
-- Le frontend ne calcule **aucun chiffre** : il affiche ce que l'API retourne, y
+- L'interface frontale ne calcule **aucun chiffre** : elle affiche ce que l'API retourne, y
   compris la trace et les limites.
-- Les filtres (Date Range, Region, Product) deviennent des paramètres d'outils,
+- Les filtres (plage de dates, région, produit) deviennent des paramètres d'outils,
   pas des requêtes écrites côté client.
 - Aucune donnée sensible dans les résultats : les outils n'exposent que des agrégats.
 
-## Écran Monitoring — tout ce que l'agent fait est visible
+## Écran de supervision — tout ce que l'agent fait est visible
 
 Accès depuis le rail de navigation. Deux colonnes.
 
-### Colonne gauche — liste des runs
+### Colonne gauche — liste des exécutions
 
 `GET /api/runs` alimente une liste triée du plus récent au plus ancien :
 
@@ -213,18 +215,18 @@ Accès depuis le rail de navigation. Deux colonnes.
 | Étapes | nombre d'étapes exécutées |
 | Mise à jour | horodatage relatif |
 
-Un clic sélectionne le run et charge son détail.
+Un clic sélectionne l'exécution et charge son détail.
 
-### Colonne droite — chronologie du run
+### Colonne droite — chronologie de l'exécution
 
 `GET /api/runs/{id}` puis `GET /api/spans`.
 
-1. **En-tête** : run id (copiable), statut, question, durée totale (`span run`).
+1. **En-tête** : identifiant d'exécution (copiable), statut, question, durée totale (`span run`).
 2. **Chronologie** : une ligne par étape — nom, statut, durée, attributs. Les
    attributs reprennent la trace d'ADR-006 : `provider`, `sql_generated`,
    `row_count`, `row_limit`, `truncated`.
 3. **SQL exécuté** : bloc repliable, en police monospace, avec le nombre de lignes
-   et la durée. C'est la preuve, pas un détail de debug. Une étape `capability`
+   et la durée. C'est la preuve, pas un détail de débogage. Une étape `capability`
    (introspection, découverte) affiche `sql_generated: null` : aucune requête
    métier n'a été exécutée.
 4. **Événements** : `step_started`, `step_finished`, `needs_input`, `failed`.
@@ -232,17 +234,18 @@ Un clic sélectionne le run et charge son détail.
 
 ### Bandeau d'indicateurs
 
-`GET /api/stats` : nombre de runs, répartition par statut, durée médiane et maximale.
-Un run en `failed` ou une durée anormale doit être visible sans cliquer.
+`GET /api/stats` : nombre d'exécutions, répartition par statut, durée médiane
+et maximale. Une exécution en état `failed` ou d'une durée anormale doit être
+visible sans cliquer.
 
 ### Règles d'affichage
 
 - **Aucune donnée inventée** : si un champ manque, l'afficher vide plutôt que de
   calculer une valeur plausible.
-- **Aucun secret** : les payloads sont déjà assainis par l'API ; l'interface ne
+- **Aucun secret** : les charges utiles sont déjà assainies par l'API ; l'interface ne
   doit pas contourner cet assainissement.
 - **Erreurs lisibles** : `error` brut, jamais reformulé en message rassurant.
-- **États vides** : « aucun run » est une information, pas une page blanche.
+- **États vides** : « aucune exécution » est une information, pas une page blanche.
 - **Horodatages** : `datetime('now')` de SQLite est en UTC sans fuseau ; la
   liste affiche un temps relatif et garde la valeur exacte dans l'infobulle.
 
@@ -250,17 +253,17 @@ Un run en `failed` ou une durée anormale doit être visible sans cliquer.
 
 L'appel au modèle est instrumenté depuis le 2026-12-11 (`core/llm/tracing.py`) :
 chaque appel écrit une span `llm.complete_json` avec le fournisseur, le modèle, le
-statut, la durée et les tokens d'entrée/sortie quand le fournisseur les renvoie.
+statut, la durée et les jetons d'entrée/sortie quand le fournisseur les renvoie.
 La latence du modèle est distincte de celle du SQL ; l'écran peut afficher
-l'usage token estimé sans calculer de tarif.
+la consommation estimée de jetons sans calculer de tarif.
 
 Deux zones restent aveugles dans l'interface, et elle ne doit pas les combler :
 
-- **Coût USD** : aucun tarif n'est appliqué en ligne. L'évaluation hors ligne
+- **Coût en USD** : aucun tarif n'est appliqué en ligne. L'évaluation hors ligne
   (`tests/test_llm_evaluation.py`, marqueur `llm`) ne calcule le coût que si les
   prix explicites sont configurés ;
-- **Usage estimé** : si le fournisseur n'envoie pas de compteurs, le budget
-  facture un pire-cas configuré et la span porte `usage_estimated: true` ;
+- **Consommation estimée** : si le fournisseur n'envoie pas de compteurs, le budget
+  facture un pire cas configuré et la trace porte `usage_estimated: true` ;
 - **Corrélation fine** : la span LLM porte le `run_id` mais pas encore de
   `parent_id` ; le regroupement se fait par run, pas par étape.
 

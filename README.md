@@ -15,7 +15,7 @@ un espace de travail accueille aussi des questions ponctuelles sans créer de
 tâches superflues.
 
 Le dépôt contient un prototype fonctionnel centré sur le premier pack de données
-**Olist** : API FastAPI, interface Next.js, pipeline PostgreSQL, orchestration
+**Olist** : API FastAPI, interface Next.js, chaîne de traitement PostgreSQL, orchestration
 par étapes et capacités analytiques fermées. Ce socle borné est l'état actuel,
 pas la limite de l'intelligence visée. Les espaces de travail, l'exécution
 Python isolée, le cycle d’apprentissage automatique, l’ingestion documentaire
@@ -170,7 +170,7 @@ PostgreSQL.
 
 #### Option B — jeu de données Olist complet
 
-Placez les neuf CSV attendus dans `data/raw/olist/`, puis lancez le pipeline.
+Placez les neuf CSV attendus dans `data/raw/olist/`, puis lancez la chaîne de traitement.
 Les fichiers de données ne sont pas versionnés avec le code.
 
 ```bash
@@ -266,7 +266,7 @@ npm run build
 La CI exécute les tests Python sur Python 3.12 et 3.13, les tests d’intégration
 sur PostgreSQL, puis le lint, les tests et le build de l’interface.
 
-## Documentation
+## Documentation de référence
 
 - [Architecture système](docs/architecture/system-architecture.md) — couches,
   responsabilités, cible et limites actuelles.
@@ -277,16 +277,16 @@ sur PostgreSQL, puis le lint, les tests et le build de l’interface.
   état documentaire/code, conflits et constats E2E.
 - [Statut d’implémentation](docs/architecture/implementation-status.md) —
   référence canonique, code, tests, limites et date de vérification.
-- [Data Context & Relationships](docs/architecture/data-context-and-relationships.md) —
+- [Contexte et relations des données](docs/architecture/data-context-and-relationships.md) —
   schéma, relations, grains, cardinalités, provenance et responsabilités du catalogue.
-- [Roadmap d’architecture](docs/architecture/architecture-roadmap.md) —
+- [Feuille de route de l’architecture](docs/architecture/architecture-roadmap.md) —
   critères initiaux, livraisons et extensions restantes par incrément.
-- [Framework d’évaluation](docs/evaluation_framework.md) — évaluation déterministe,
+- [Cadre d’évaluation](docs/evaluation_framework.md) — évaluation déterministe,
   essais avec modèle réel et évaluation humaine.
 - [Catalogue de capacités](docs/capabilities.md) — opérations que le modèle peut
   sélectionner et règles d’ajout.
 - [Définitions KPI](docs/KPI_definitions.md) et
-  [semantic layer](docs/knowledge/semantic-layer.md) — mesures, dimensions,
+  [couche sémantique](docs/knowledge/semantic-layer.md) — mesures, dimensions,
   formules et cycle de validation.
 - [Sécurité](docs/security.md) — limites, secrets, identité et contrôles SQL.
 - [Validation de bout en bout (2026-12-13)](docs/validation/e2e-2026-12-13.md) —

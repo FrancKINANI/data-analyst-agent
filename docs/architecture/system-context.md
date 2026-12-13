@@ -44,7 +44,7 @@ flowchart LR
 ## Frontière du système
 
 Onda gère l’orchestration des conversations et des espaces de travail,
-l’autorisation tenant compte de l’identité, les politiques des capacités, la
+l’autorisation tient compte de l’identité, les politiques des capacités, la
 provenance analytique, les métadonnées de cycle de vie et l’expérience
 utilisateur. Les systèmes sources demeurent les autorités pour les données
 sources et les documents métier. Le fournisseur de LLM ne fait pas autorité

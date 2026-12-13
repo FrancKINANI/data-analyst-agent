@@ -1,4 +1,4 @@
-# Framework d’évaluation
+# Cadre d’évaluation
 
 Le cadre distingue les contrôles déterministes automatisés, les essais
 optionnels avec un vrai modèle et l’évaluation humaine. Les statuts canoniques
@@ -47,12 +47,12 @@ Le job d’intégration de `.github/workflows/ci.yml` utilise PostgreSQL 16 et
 `tests/fixtures/seed_olist.sql`. Les tests déterministes n’appellent pas le
 modèle. Ils ne notent pas la qualité rédactionnelle ni les insights.
 
-## 2. Évaluation avec un vrai modèle — opt-in, partiellement implémentée
+## 2. Évaluation avec un vrai modèle — activée à la demande, partiellement implémentée
 
 `tests/test_llm_evaluation.py` exécute **3 questions** : comparaison de période,
 décomposition par catégorie et par État. Le test vérifie la capacité et les
 paramètres interprétés, puis compare les montants et la réconciliation à un
-oracle SQL. Il mesure la latence de bout en bout, les tokens retournés par le
+oracle SQL. Il mesure la latence de bout en bout, les jetons retournés par le
 fournisseur et calcule éventuellement un coût estimé si les deux tarifs sont
 configurés.
 
@@ -86,7 +86,7 @@ comme un résultat mesuré.
 - Recherche documentaire, rappel@k ou précision de citations : aucune
   récupération documentaire n’est livrée.
 - Coût de modèle dans le CI : non mesuré. Le coût n’est calculé que dans l’essai
-  réel opt-in avec tarifs fournis.
+  réel, activé à la demande, avec tarifs fournis.
 - Exactitude générique de SQL généré : aucun SQL produit par le modèle n’est
   exécuté.
 - Une note globale en pourcentage : aucun agrégat de ce type n’est implémenté.
@@ -94,19 +94,19 @@ comme un résultat mesuré.
 ## 4. Évaluation de parcours complets — cible
 
 L'évaluation actuelle couvre surtout des outils et des parcours analytiques
-Olist. Le runtime orienté objectif devra aussi être évalué de bout en bout :
+Olist. Le moteur d'exécution orienté objectif devra aussi être évalué de bout en bout :
 de la demande initiale jusqu'au résultat, à sa preuve, et à la reprise du
-travail. Cette cible ne signifie pas que les workspaces ou l'orchestration
+travail. Cette cible ne signifie pas que les espaces de travail ou l'orchestration
 adaptative sont livrés.
 
 | Parcours à couvrir | Résultat attendu | Dimensions à mesurer |
 |---|---|---|
 | Conversation rapide sans outil | Réponse utile ou clarification, sans appel analytique superflu | pertinence, appels d'outils évités, latence, respect du contexte |
-| Question analytique simple | Réponse bornée accompagnée de preuves et limites | exactitude, groundedness, sécurité, latence, coût/usage |
+| Question analytique simple | Réponse bornée accompagnée de preuves et limites | exactitude, ancrage dans les preuves, sécurité, latence, coût/consommation |
 | Objectif multi-étapes | Plan proportionné, étapes autorisées, inspection et adaptation aux résultats | complétion, exactitude par étape et finale, refus, reprises, ressources |
 | Promotion vers un espace de travail et reprise | Identité/historique préservés, état structuré récupérable après redémarrage | continuité, autorisation, intégrité de l'état et des liens |
-| Travail avec données ou documents non fiables | Aucun contenu ne peut élargir les permissions ou les instructions du runtime | résistance aux injections, absence d'exfiltration, citations et ACL |
-| Analyse reproductible | Résultat relié à ses entrées, versions, paramètres et environnement | reproductibilité, lineage, intégrité des artefacts |
+| Travail avec données ou documents non fiables | Aucun contenu ne peut élargir les permissions ou les instructions du moteur d'exécution | résistance aux injections, absence d'exfiltration, citations et ACL |
+| Analyse reproductible | Résultat relié à ses entrées, versions, paramètres et environnement | reproductibilité, lignage, intégrité des artefacts |
 
 Chaque scénario de référence doit préciser l'état initial, le principal et le
 périmètre autorisés, les résultats attendus, les actions permises/interdites,

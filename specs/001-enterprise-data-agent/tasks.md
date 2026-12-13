@@ -172,7 +172,7 @@ Ne pas déduire leur livraison de tâches cochées dans les phases historiques.
 - Résumé de session : stocké et exposé ; génération branchée plus tard (T030,
   `POST /api/conversations/{id}/summary`).
 
-## Phase 7 : semantic layer et introspection (incréments 1 et 3)
+## Phase 7 : couche sémantique et introspection (incréments 1 et 3)
 
 **But** : une seule définition par indicateur, et une découverte du schéma réel
 bornée aux sources autorisées (ADR-004, docs/knowledge/semantic-layer.md).
@@ -182,7 +182,7 @@ bornée aux sources autorisées (ADR-004, docs/knowledge/semantic-layer.md).
 - [x] T029 Exposer l'introspection comme capacité sélectionnable par le modèle (`core/capabilities.py`) : catalogue fermé, arguments déclarés et validés, refus des capacités inconnues, exécution par une étape d'orchestration tracée
 - [x] T030 Brancher la génération du résumé de session (`core/conversation/summary.py`, `POST /api/conversations/{id}/summary`) : prompt borné, champs structurés seulement, échec sans écraser l'ancien résumé
 
-### Note d’exécution — semantic layer et introspection (2026-12-12)
+### Note d’exécution — couche sémantique et introspection (2026-12-12)
 
 - Tests écrits avec le code : `tests/test_semantic.py` (source unique, doublons
   d'identifiant et d'alias, statuts, refus à l'exécution, prompt versionné,
@@ -243,7 +243,7 @@ bornée aux sources autorisées (ADR-004, docs/knowledge/semantic-layer.md).
 - [x] T032 [P] Outiller l'évaluation : jeu de référence (`tests/fixtures/evaluation_reference.json`), oracle SQL indépendant, tolérances à 0,01 BRL, seuils de latence et de requêtes bloquants en CI
 - [x] T033 [US2] Rendre la décomposition sélectionnable : capacité `revenue_drivers` dans le catalogue fermé, champ `dimension` validé par le registre dans l'interprétation, routage `/api/ask` vers l'étape dédiée
 - [x] T034 [P] Specs de visualisation déclaratifs (ADR-012) : histogramme de comparaison et de contributions, validés côté serveur, exposés dans `charts` sans exécuter de code
-- [x] T035 [P] Mesurer latence, tokens et coût de bout en bout avec le vrai modèle : `tests/test_llm_evaluation.py` (marqueur `llm`, opt-in, jamais en CI)
+- [x] T035 [P] Mesurer la latence, les jetons et le coût de bout en bout avec le vrai modèle : `tests/test_llm_evaluation.py` (marqueur `llm`, activé à la demande, jamais en CI)
 - [x] T036 Exposer les manques d'exposition de l'audit MGH : capacité `order_count`, clarification sur période manquante, `top` choisi par le modèle, un réessai de validation; tâche d’intégration continue de l’interface et protocole d’expérience bornée
 
 ### Note d’exécution — US2 et évaluation (2026-12-12)
@@ -262,9 +262,10 @@ bornée aux sources autorisées (ADR-004, docs/knowledge/semantic-layer.md).
   de réconciliation est renvoyé avec les deux montants.
 - Évaluation : 7 cas KPI/US2, 2 cas de comportement dangereux, un oracle SQL
   indépendant. Les seuils (0,01 BRL, 5 s, 6 requêtes) font échouer la CI.
-- Suite complète au 2026-12-13 : **323 tests backend** avec
-  `OLIST_TEST_DSN` (3 opt-in ignorés sans clé de modèle) ; **292 tests**
-  sans base, 34 ignorés. **13 tests frontend** (`npm test`), lint et build
+- Suite complète au 2026-12-13 : **323 tests du serveur dorsal** avec
+  `OLIST_TEST_DSN` (3 tests activés à la demande ignorés sans clé de modèle) ;
+  **292 tests** sans base, 34 ignorés. **13 tests de l’interface frontale**
+  (`npm test`), analyse statique et compilation
   verts.
 
 ### Note d'exécution — interface (J4, 2026-12-13)

@@ -3,7 +3,7 @@
 > **Document initial (2026-12-09), conservé pour l'historique.** Les décisions
 > postérieures (ADR-010, ADR-011, ADR-013, ADR-014) et la vision cible sont dans
 > `docs/architecture/`. Les mentions « aucun code applicatif » et « aucun
-> framework de test » ci-dessous décrivent l'état d'origine, plus l'état actuel.
+> cadre de test » ci-dessous décrivent l'état d'origine, plus l'état actuel.
 
 **Branche Spec Kit** : 001-enterprise-data-agent | **Date** : 2026-12-09 | **Spécification** : spec.md  
 **Document source** : specs/001-enterprise-data-agent/spec.md
@@ -17,7 +17,8 @@ Construire progressivement un agent générique d’analyse de données, en vali
 **Langage/version** : Python; version cible à fixer lors du prototype.  
 **Dépendances principales** : psycopg 3 existe déjà pour l’ingestion; L’orchestration et l’observabilité sont maison, sans LangGraph ni LangSmith (ADR-011). L’interface est décidée (2026-12-11) : **Next.js + React + TypeScript**, **Tailwind CSS + shadcn/ui**, servis par une API **FastAPI** ; PostgreSQL reste l’entrepôt. Streamlit est écarté (voir `docs/ui.md`).  
 **Stockage** : PostgreSQL, avec schémas staging et olist présents dans src/pipeline/sql/schema.sql.  
-**Vérification** : contrôles SQL reproductibles et scénarios de validation manuelle; aucun framework de test n’est imposé dans cette spécification.  
+**Vérification** : contrôles SQL reproductibles et scénarios de validation
+manuelle; aucun cadre de test n’est imposé dans cette spécification.
 **Plateforme cible** : poste de développement local au départ.  
 **Type de projet** : agent analytique avec interface légère, choix de forme à valider par le prototype.  
 **Objectifs de performance** : non fixés; le jeu Olist comporte environ 100 000 commandes et 1 000 163 lignes de géolocalisation brutes.  

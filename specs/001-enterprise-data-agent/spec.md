@@ -56,7 +56,11 @@ Après la comparaison, l’analyste demande où la variation s’est produite. L
 - **FR-007** : Pour US2, l’agent doit décomposer les montants par catégorie et par État du client sans dupliquer les lignes de commande.
 - **FR-008** : L’agent doit préserver les catégories source même si leur traduction est absente.
 - **FR-009** : L’agent doit indiquer quand une conclusion est descriptive et ne pas affirmer une causalité non démontrée.
-- **FR-010** : L’interface et l’orchestration restent des décisions d’implémentation; le premier périmètre ne doit pas exiger RAG, MCP ou multi-agent. Le multi-agent n’est pas une obligation : ADR-003 (ratifié) le conditionne à des mesures de fiabilité, de latence et de coût.
+- **FR-010** : L’interface et l’orchestration restent des décisions
+  d’implémentation; le premier périmètre ne doit pas exiger RAG, MCP ou
+  orchestration à plusieurs agents. Le recours à plusieurs agents n’est pas
+  obligatoire : ADR-003 (ratifié) le conditionne à des mesures de fiabilité,
+  de latence et de coût.
 
 ## Entités métier
 
@@ -76,7 +80,8 @@ Après la comparaison, l’analyste demande où la variation s’est produite. L
 
 ## Hypothèses et décisions en attente
 
-- Olist représente des commandes e-commerce brésiliennes; les montants sont supposés en BRL.
+- Olist représente des commandes de commerce électronique brésilien; les
+  montants sont supposés en BRL.
 - Les neuf CSV Olist présents dans data/raw/olist sont les sources initiales.
 - La définition du revenu est **approuvée** : montant produit hors fret (`sum(order_items.price)`), par date d’achat, hors statuts canceled et unavailable; fret séparé; paiements pour le rapprochement; devise supposée BRL. Référence : `docs/metrics/revenue.md`.
 - L’interface est décidée (2026-12-11) : Next.js + React + TypeScript, Tailwind CSS + shadcn/ui, API FastAPI, PostgreSQL (`docs/ui.md`). Streamlit est écarté.
@@ -90,25 +95,26 @@ Elles sont des critères futurs; elles ne changent pas les affirmations d'état
 présentes dans `docs/architecture/implementation-status.md`.
 
 - **FR-011 — Conversation générale** : l'utilisateur peut échanger sans créer
-  de workspace; les messages et leur statut sont persistés, isolés par
+  d’espace de travail; les messages et leur statut sont persistés, isolés par
   propriétaire et reprenables après redémarrage/session.
 - **FR-012 — Espace de travail durable** : l'utilisateur peut créer un espace
   de travail lié à un objectif et retrouver son état structuré, ses tâches,
-  décisions et hypothèses,
-  exécutions et artefacts après plusieurs sessions.
+  ses décisions et hypothèses, ses exécutions et ses artefacts après plusieurs
+  sessions.
 - **FR-013 — Promotion** : l'utilisateur peut promouvoir une conversation avec
-  confirmation; l'identité et l'historique originaux sont conservés et liés au
-  workspace avec un objectif et un contexte de départ explicites.
-- **FR-014 — Questions rapides dans un workspace** : le contexte du workspace
+  confirmation; l'identité et l'historique originaux sont conservés et liés à
+  l’espace de travail avec un objectif et un contexte de départ explicites.
+- **FR-014 — Questions ponctuelles dans un espace de travail** : son contexte
   est disponible sans créer une tâche ou expérience si la réponse ne produit
   aucun travail durable.
-- **FR-015 — Agent orienté objectif** : le runtime peut clarifier, proposer,
+- **FR-015 — Agent orienté objectif** : le moteur d'exécution peut clarifier, proposer,
   composer et réviser plusieurs capacités selon les observations; chaque appel
   est validé indépendamment par la politique d'autorisation et les limites.
-- **FR-016 — Cycle data science** : les modules futurs couvrent qualité,
-  traitement, statistiques, visualisation extensible, ML justifié et rapports,
-  avec lineage et résultats reproductibles.
-- **FR-017 — Mémoire distincte** : historique, contexte courant, mémoire projet
+- **FR-016 — Cycle de science des données** : les modules futurs couvrent la
+  qualité, le traitement, les statistiques, la visualisation extensible,
+  l’apprentissage automatique justifié et les rapports,
+  avec lignage et résultats reproductibles.
+- **FR-017 — Mémoire distincte** : historique, contexte courant, mémoire du projet
   et mémoire générale optionnelle sont séparés, gouvernés et traçables; les
   résumés ne remplacent jamais l'état projet structuré.
 
@@ -121,17 +127,18 @@ Ces exigences s'appliquent progressivement aux capacités concernées. Elles ne
 constituent pas une preuve de conformité actuelle; les statuts et preuves
 restent dans `docs/architecture/implementation-status.md`.
 
-- **NFR-001 — Durabilité** : les conversations, états de workspace, exécutions
+- **NFR-001 — Durabilité** : les conversations, états des espaces de travail et exécutions
   et références d'artefacts nécessaires à la reprise survivent aux
   redémarrages et sont accessibles dans les sessions ultérieures.
 - **NFR-002 — Isolation et autorisation** : chaque lecture, écriture,
   récupération mémoire, exécution et accès à un artefact vérifie côté serveur
-  le principal, le tenant et, le cas échéant, l'appartenance au workspace.
+  l’identité principale, l’organisation et, le cas échéant, l’appartenance à
+  l’espace de travail.
   Connaître un identifiant ne confère aucun accès.
 - **NFR-003 — Exécution contrôlée** : SQL, outils et futurs travaux Python
   appliquent des permissions, délais, budgets et limites de ressources adaptés.
-  Le runtime Python est isolé du processus API, de ses secrets et du système de
-  fichiers hôte.
+  L'environnement d'exécution Python est isolé du processus API, de ses secrets
+  et du système de fichiers hôte.
 - **NFR-004 — Traçabilité et reproductibilité** : tout résultat analytique
   important conserve des références vers ses définitions, entrées, filtres,
   transformations, exécutions et limites. Les résultats reproductibles
@@ -149,4 +156,4 @@ restent dans `docs/architecture/implementation-status.md`.
 
 Les critères de sortie par phase précisent comment vérifier ces exigences dans
 la [roadmap](../../docs/architecture/architecture-roadmap.md) et le
-[framework d'évaluation](../../docs/evaluation_framework.md).
+[cadre d'évaluation](../../docs/evaluation_framework.md).

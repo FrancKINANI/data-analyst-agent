@@ -500,7 +500,10 @@ function ChatBubble({
       </span>
       <div className="min-w-0 flex-1 space-y-2">
         {message.error ? (
-          <p className="whitespace-pre-wrap rounded-xl border border-bad/25 bg-bad/[0.07] px-3 py-2 text-[12px] leading-relaxed text-bad">
+          <p
+            role="alert"
+            className="whitespace-pre-wrap rounded-xl border border-bad/25 bg-bad/[0.07] px-3 py-2 text-[12px] leading-relaxed text-bad"
+          >
             {message.error}
           </p>
         ) : (

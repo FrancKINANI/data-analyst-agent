@@ -32,7 +32,7 @@ Ne préfixez jamais ces variables par `NEXT_PUBLIC_`.
 |---|---|---|
 | `/` | Espace d'analyse : conversation à droite, sortie de l'agent (réponse, graphiques, preuve) au centre | `POST /api/ask` |
 | `/drivers` | Décomposition réconciliée par catégorie ou État | `POST /api/revenue/drivers`, `GET /api/metrics` |
-| `/monitoring` | Exécutions, chronologie, traces, SQL exécuté et statistiques | `GET /api/runs`, `/api/spans`, `/api/stats` |
+| `/monitoring` | Supervision des exécutions, chronologie, traces, SQL exécuté et statistiques | `GET /api/runs`, `/api/spans`, `/api/stats` |
 
 - **Preuve** : panneau repliable avec définition, grain, tables, filtres, SQL et
   badge `lignes · ms`. Une réponse sans preuve n'est pas masquée : la section
@@ -42,8 +42,9 @@ Ne préfixez jamais ces variables par `NEXT_PUBLIC_`.
 - **États** : chargement, erreur brute du serveur, réponse vide, demande de
   clarification (`needs_input`).
 - **Supervision** : rafraîchissement manuel (ADR-014), sans flux en temps réel.
-  Les tokens et le coût ne sont pas affichés dans l'interface. Les spans
-  accessibles aux admins exposent les tokens ; le coût USD reste hors ligne.
+  Les jetons et le coût ne sont pas affichés dans l'interface. Les traces
+  accessibles aux administrateurs exposent les jetons ; le coût en USD reste
+  calculé hors ligne.
 
 ## Vérifier
 

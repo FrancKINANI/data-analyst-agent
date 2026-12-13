@@ -1,4 +1,4 @@
-# Semantic Layer — v0.1 (validée)
+# Couche sémantique — v0.1 (validée)
 
 > **Statut : cible validée le 2026-12-12.** Le registre unique est livré le
 > 2026-12-12 (`packs/olist/measures.json` + `core/semantic.py`). Le catalogue
@@ -6,7 +6,7 @@
 
 ## 1. Rôle
 
-Le semantic layer est la **définition exécutable** du métier :
+La couche sémantique est la **définition exécutable** du métier :
 
 - quels indicateurs existent ;
 - comment chacun se calcule (formule, colonnes, jointures) ;
@@ -93,13 +93,13 @@ c'est un défaut à corriger, pas à masquer.
 
 | Avec | Rapport |
 |---|---|
-| Data Catalog | le catalogue décrit les objets physiques ; le semantic layer les référence par nom |
-| Knowledge Base | les documents expliquent et contextualisent ; le semantic layer définit le calcul |
+| Catalogue de données | le catalogue décrit les objets physiques ; la couche sémantique les référence par nom |
+| Base de connaissances | les documents expliquent et contextualisent ; la couche sémantique définit le calcul |
 | Outils | chaque outil implémente une définition `implemented` |
 | Prompt | reçoit les définitions filtrées par statut et par domaine |
 | API | `/api/metrics` expose les définitions `implemented` |
 
-## 7. Ce que le semantic layer ne fait pas
+## 7. Ce que la couche sémantique ne fait pas
 
 - Il ne stocke pas de documents ni de procédures.
 - Il ne calcule pas les chiffres : il dit comment les calculer.

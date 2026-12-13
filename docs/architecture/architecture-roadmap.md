@@ -28,7 +28,7 @@ décision de résolution; les tests de suivi de périodes relatives sont
 déterministes pour trois formulations; les erreurs du fournisseur renvoient un
 statut adapté à la dépendance et distinct d’une entrée invalide; aucune requête
 sans période requise n’exécute de SQL; une revue visuelle représentative couvre
-les états de réussite, d’erreur et de monitoring avec données; le rapport
+les états de réussite, d’erreur et de supervision avec données; le rapport
 d’évaluation consigne les mesures disponibles et indisponibles pour l’usage et
 le coût. Les valeurs de l’oracle, les garanties de lecture seule et les refus
 existants ne régressent pas.

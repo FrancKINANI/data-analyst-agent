@@ -70,15 +70,15 @@ commandes défini par le registre. Pour compter les commandes, utiliser
 
 ## Contexte sémantique et provenance
 
-Le Data Catalog répond « quelles tables et colonnes sont disponibles et comment
-sont-elles reliées ? ». Il porte les grains, clés, cardinalités attendues,
+Le catalogue de données répond « quelles tables et colonnes sont disponibles et
+comment sont-elles reliées ? ». Il porte les grains, clés, cardinalités attendues,
 chemins de jointure autorisés, fraîcheur, couverture et limites de qualité. Il
 ne décide pas qu’une somme correspond au revenu.
 
-Le Semantic Layer répond « que mesure-t-on et selon quelles règles ? ». Il porte
+La couche sémantique répond « que mesure-t-on et selon quelles règles ? ». Elle porte
 les mesures, formules, unités, grains, dates d’attribution, filtres par défaut,
 dimensions versionnées, statuts et propriétaire. Le SQL des outils dérive des
-définitions prises en charge; le semantic layer ne remplace pas les métadonnées
+définitions prises en charge; la couche sémantique ne remplace pas les métadonnées
 physiques.
 
 Pour chaque réponse numérique, conserver autant que le contrat de réponse le
@@ -102,14 +102,14 @@ concerné plutôt que disparaître lors d’une agrégation.
 
 ## Responsabilités et état livré
 
-- **Data Catalog** : registre de source et description Olist déclaratifs,
+- **Catalogue de données** : registre de source et description Olist déclaratifs,
   complétés par l’introspection physique bornée. Partiel : pas de catalogue
   relationnel générique avec statistiques de cardinalité ou planification
   automatique de chemins.
-- **Semantic Layer** : mesures et dimensions Olist versionnées; formule SQL,
+- **Couche sémantique** : mesures et dimensions Olist versionnées; formule SQL,
   grain, filtres, unité et disponibilité. Livré pour les définitions existantes;
   les définitions non validées ou sans outil demeurent non calculables.
-- **Join planning** : les outils utilisent des jointures écrites et testées.
+- **Planification des jointures** : les outils utilisent des jointures écrites et testées.
   Un planificateur général n’est pas livré.
 
 Aucun stockage en graphe n’est requis par ce modèle. Une technologie nouvelle

@@ -222,14 +222,14 @@ l’utilisateur et une provenance.
 
 | Concept | Champs et liens faisant autorité | Recommandations de persistance |
 |---|---|---|
-| Utilisateur / tenant | Identifiants stables du principal, référence au fournisseur d’identité, état du compte | Le fournisseur d’identité reste l’autorité pour l’identité; conserver les clés stables du propriétaire et du tenant ainsi que les métadonnées d’audit. |
-| Conversation | Identifiant, propriétaire/tenant, espace de travail facultatif, titre, mode, cycle de vie, dates de création/mise à jour, état de conservation | Enregistrement relationnel structuré. Le magasin `conversations` actuel en est un précurseur local. |
+| Utilisateur / organisation | Identifiants stables de l’identité principale, référence au fournisseur d’identité, état du compte | Le fournisseur d’identité reste l’autorité pour l’identité; conserver les clés stables du propriétaire et de l’organisation ainsi que les métadonnées d’audit. |
+| Conversation | Identifiant, propriétaire/organisation, espace de travail facultatif, titre, mode, cycle de vie, dates de création/mise à jour, état de conservation | Enregistrement relationnel structuré. Le magasin `conversations` actuel en est un précurseur local. |
 | Message | Identifiant de conversation, séquence, rôle, contenu/référence, horodatages, statut, pièces jointes et références facultatives aux exécutions | Enregistrements structurés orientés ajout; une politique de conservation et de confidentialité du contenu est requise. Les pièces jointes volumineuses sont des objets d’artefact. |
-| Espace de travail | Identifiant, propriétaire/tenant, titre, objectif, description, cycle de vie, version de l’état structuré et horodatages | Agrégat relationnel structuré. L’objectif et l’état sont révisables; un résumé ne fait pas autorité. |
-| Adhésion à un espace de travail | Espace, principal, rôle, statut, personne ayant accordé l’accès et date | Enregistrement ACL structuré, unique par principal/espace; appliquer le contrôle à chaque requête et récupération d’artefact. Un premier produit à propriétaire unique peut reporter l’interface de collaboration, mais pas la frontière d’autorisation. |
+| Espace de travail | Identifiant, propriétaire/organisation, titre, objectif, description, cycle de vie, version de l’état structuré et horodatages | Agrégat relationnel structuré. L’objectif et l’état sont révisables; un résumé ne fait pas autorité. |
+| Adhésion à un espace de travail | Espace, identité principale, rôle, statut, personne ayant accordé l’accès et date | Enregistrement ACL structuré, unique par identité principale/espace; appliquer le contrôle à chaque requête et récupération d’artefact. Un premier produit à propriétaire unique peut reporter l’interface de collaboration, mais pas la frontière d’autorisation. |
 | Objectif/état du projet | Résultat visé, périmètre, contraintes, statut, progression, hypothèses actuelles, prochaines étapes et révision | Conserver en JSON typé/versionné ou dans des champs normalisés avec version de schéma. Les changements d’état ont une provenance et un auteur. |
 | Tâche | Titre, description, statut, priorité, dépendances, propriétaire, objectif source et horodatages | Enregistrement structuré si l’utilisateur ou l’agent doit pouvoir la suivre et la reprendre; les étapes temporaires d’un plan restent dans les enregistrements d’exécution. |
-| Exécution | Identifiant, principal, espace de travail/conversation facultatif, objectif, statut, révision du plan, horodatages, consommation de ressources et références aux résultats | Enregistrement structuré durable; ajouter les événements d’exécution pour suivre le cycle de vie et les étapes. Le magasin des exécutions actuel en est un précurseur. |
+| Exécution | Identifiant, identité principale, espace de travail/conversation facultatif, objectif, statut, révision du plan, horodatages, consommation de ressources et références aux résultats | Enregistrement structuré durable; ajouter les événements d’exécution pour suivre le cycle de vie et les étapes. Le magasin des exécutions actuel en est un précurseur. |
 | Appel d’outil | Identifiant d’exécution, capacité/version, empreinte de l’entrée validée, décision d’autorisation, statut, durée et références sûres vers les sorties/la provenance | Enregistrements structurés de trace/événement; masquer les secrets et éviter de dupliquer les données brutes sensibles. |
 | Référence de jeu de données | Identifiant de source, objet/version ou identifiant d’artefact, schéma/grain, périmètre d’accès, instantané/empreinte, fraîcheur/provenance | Référence et métadonnées structurées. Par défaut, les données restent dans la source ou le magasin d’objets et ne sont pas dupliquées. |
 | Transformation de données | Identifiants des jeux de données d’entrée/sortie, spécification/version de code, changements de schéma, paramètres et provenance | Conserver les métadonnées de reproductibilité et la provenance; les sorties volumineuses sont des artefacts de jeu de données. |
@@ -259,8 +259,9 @@ l’utilisateur et une provenance.
 
 ### D.4 Propriété, accès, cycle de vie et conservation
 
-Chaque conversation, espace de travail, exécution et artefact est associé à un
-tenant et son accès est autorisé à partir du principal authentifié. L’accès à
+Chaque conversation, espace de travail, exécution et artefact est associé à une
+organisation et son accès est autorisé à partir de l’identité principale
+authentifiée. L’accès à
 l’espace est vérifié lors de chaque lecture et écriture; posséder un
 identifiant ne confère aucune autorisation. Les conversations générales restent
 privées à leur propriétaire, sauf partage explicite. La promotion ajoute un

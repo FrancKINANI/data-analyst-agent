@@ -201,7 +201,7 @@ def test_followup_question_is_rewritten_and_stored(api, monkeypatch, olist_dsn) 
 
     second = api.post(
         "/api/ask",
-        json={"question": "et le trimestre précédent ?", "thread_id": "analyse"},
+        json={"question": "et le T4 2017 comparé au T1 2018 ?", "thread_id": "analyse"},
     )
     assert second.status_code == 200, second.text
     payload = second.json()
@@ -215,12 +215,12 @@ def test_followup_question_is_rewritten_and_stored(api, monkeypatch, olist_dsn) 
     # La question de suivi est bien réécrite depuis l'historique du thread.
     rewrite_prompt = llm.calls[1][1]
     assert "2018-01-01" in rewrite_prompt
-    assert "et le trimestre précédent ?" in rewrite_prompt
+    assert "et le T4 2017 comparé au T1 2018 ?" in rewrite_prompt
 
     conversation = api.get("/api/conversations/analyse").json()
     assert [turn["index"] for turn in conversation["turns"]] == [1, 2]
     second_turn = conversation["turns"][1]
-    assert second_turn["question"] == "et le trimestre précédent ?"
+    assert second_turn["question"] == "et le T4 2017 comparé au T1 2018 ?"
     assert second_turn["rewritten_question"] == (
         "compare le revenu du T4 2017 avec le T1 2018"
     )

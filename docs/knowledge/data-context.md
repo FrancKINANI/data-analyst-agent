@@ -1,14 +1,16 @@
 # Contexte et relations des données
 
 **Statut** : proposition d'architecture — à valider  
-**Objectif** : formaliser la compréhension des relations, grains, jointures, provenance et fraîcheur des données comme responsabilité explicite du Data Catalog et du Semantic Layer.
+**Objectif** : formaliser la compréhension des relations, grains, jointures,
+provenance et fraîcheur des données comme responsabilité explicite du catalogue
+de données et de la couche sémantique.
 
 ---
 
 ## 1. Pourquoi ce concept ?
 
-Le Data Catalog décrit *ce qui existe* (tables, colonnes, types).  
-Le Semantic Layer définit *ce que signifient* les mesures et dimensions.
+Le catalogue de données décrit *ce qui existe* (tables, colonnes, types).
+La couche sémantique définit *ce que signifient* les mesures et dimensions.
 
 Mais ni l'un ni l'autre ne répondent à :
 
@@ -18,7 +20,7 @@ Mais ni l'un ni l'autre ne répondent à :
 - D'où vient physiquement la donnée, quelles transformations a-t-elle subies ?
 - Quelle est la fraîcheur effective (`max(purchase_ts)`, décalage d'ingestion) ?
 
-Ces questions relèvent du **Data Context & Relationships**.
+Ces questions relèvent du **contexte et des relations des données**.
 
 ---
 
@@ -26,12 +28,12 @@ Ces questions relèvent du **Data Context & Relationships**.
 
 | Domaine | Responsabilité | Intégré où |
 |---|---|---|
-| **Relations entre entités** | Clés étrangères logiques, cardinalités, chemins de jointure naturels | Data Catalog |
-| **Clés et chemins de jointure** | Jointures 1:1, 1:N, N:M ; détection des multiplications artificielles | Data Catalog + Semantic Layer |
-| **Grain des tables** | Transactionnel vs agrégé ; cohérence dans les agrégations croisées | Data Catalog |
-| **Dépendances mesure ↔ dimension** | `revenue` par `category` (grain produit) vs `customer_state` (nécessite jointure client) | Semantic Layer |
-| **Provenance des données** | Source physique, ETL, transformations appliquées, responsables | Data Catalog |
-| **Fraîcheur** | `max(purchase_ts)`, décalage max d'ingestion, fenêtres comparables valides | Data Catalog + Semantic Layer |
+| **Relations entre entités** | Clés étrangères logiques, cardinalités, chemins de jointure naturels | Catalogue de données |
+| **Clés et chemins de jointure** | Jointures 1:1, 1:N, N:M ; détection des multiplications artificielles | Catalogue de données + couche sémantique |
+| **Grain des tables** | Transactionnel ou agrégé ; cohérence dans les agrégations croisées | Catalogue de données |
+| **Dépendances mesure ↔ dimension** | `revenue` par `category` (grain produit) ou `customer_state` (nécessite une jointure client) | Couche sémantique |
+| **Provenance des données** | Source physique, ETL, transformations appliquées, responsables | Catalogue de données |
+| **Fraîcheur** | `max(purchase_ts)`, décalage max d'ingestion, fenêtres comparables valides | Catalogue de données + couche sémantique |
 
 ---
 
@@ -249,9 +251,9 @@ Ces questions relèvent du **Data Context & Relationships**.
 |---|---|
 | `QuestionInterpreterStep` | Vérifie compatibilité mesure↔dimension avant de proposer `revenue_drivers` |
 | `RevenueDriversStep` | Applique règle "agrégation avant jointure" pour la décomposition |
-| `Semantic Layer` | Expose `measure_dimension_dependencies` dans le prompt du modèle |
-| `Data Catalog` | Expose `entity_relationships` via `/api/sources/{id}/relationships` (à créer) |
-| `Evaluation Framework` | Vérifie que les décompositions respectent les règles de grain |
+| Couche sémantique | Expose `measure_dimension_dependencies` dans l'invite du modèle |
+| Catalogue de données | Expose `entity_relationships` via `/api/sources/{id}/relationships` (à créer) |
+| Cadre d’évaluation | Vérifie que les décompositions respectent les règles de grain |
 
 ---
 

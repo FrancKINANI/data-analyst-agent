@@ -27,7 +27,7 @@ flowchart TB
   end
   subgraph CAP[Modules de capacités — même processus au départ]
     SQL[Outils SQL gouvernés]
-    PY[Tâches Python / science des données isolées\nfuture frontière de processus de travail]
+    PY[Tâches Python / science des données isolées\nfrontière de processus séparée à terme]
     STAT[Statistiques et traitement des données]
     VIZ[Validation et rendu des spécifications de visualisation]
     ML[Expériences et évaluation en apprentissage automatique]
@@ -69,7 +69,7 @@ flowchart TB
 |---|---|---|---|
 | Interface conversationnelle | Liste des conversations, vues générales et de projet, messages, preuves, état des exécutions et artefacts | Affiche les résultats du serveur; ne calcule pas les résultats métier et ne décide pas des accès | Application Next.js partielle; interface de projet prévue |
 | Moteur conversationnel | Cycle de vie des conversations, messages, propriété, fenêtre de contexte, résumés, reprise, liens et promotion vers un espace de travail | L’historique des messages est durable; le résumé est dérivé; la promotion préserve l’identité de la conversation source | Persistance des conversations et mémoire de suivi implémentées; extensions du cycle de vie prévues |
-| Moteur des espaces de travail | Objectif, état structuré, tâches, expériences, décisions/hypothèses, références aux sources, liens vers les exécutions et artefacts | L’état structuré du projet fait autorité et est versionné; l’accès utilisateur/tenant est contrôlé | Prévu |
+| Moteur des espaces de travail | Objectif, état structuré, tâches, expériences, décisions/hypothèses, références aux sources, liens vers les exécutions et artefacts | L’état structuré du projet fait autorité et est versionné; l’accès utilisateur/organisation est contrôlé | Prévu |
 | Moteur d’agent | Interprétation de l’objectif et du contexte, planification itérative, sélection de capacités, observation, évaluation des résultats et interaction utilisateur | Le LLM propose; le serveur valide et autorise chaque opération; aucune autorité implicite | Moteur d’exécution explicite et sélection dans un catalogue fermé actuellement; boucle flexible axée sur l’objectif prévue |
 | Système d’outils et de capacités | Opérations découvrables et versionnées, contrats typés | Chaque appel est autorisé, borné, validé, tracé et attribuable | Catalogue fermé et outils bornés implémentés; composition générale prévue |
 | Système de mémoire | Récupération et mise à jour de la mémoire conversationnelle, de projet et utilisateur facultative | Isolation par principal/espace de travail; les résumés ne remplacent jamais l’état structuré critique | Mémoire conversationnelle partielle; mémoire de projet et mémoire utilisateur générale prévues |

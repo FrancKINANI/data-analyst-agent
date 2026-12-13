@@ -11,9 +11,9 @@ objet ambigu, difficile à évaluer et impossible à sécuriser correctement.
 
 | Sous-système | Question | Répond avec | Source de vérité |
 |---|---|---|---|
-| **Data Catalog** | Quelles données existent, où, à quel grain ? | tables, colonnes, types, clés, volumes | schéma physique / introspection |
-| **Semantic Layer** | Que signifie un indicateur, comment le calculer ? | définitions, formules, filtres, versions | définition validée |
-| **Knowledge Base** | Où est la procédure, la politique, l'analyse passée ? | passages de documents cités | document daté et versionné |
+| **Catalogue de données** | Quelles données existent, où, à quel grain ? | tables, colonnes, types, clés, volumes | schéma physique / introspection |
+| **Couche sémantique** | Que signifie un indicateur, comment le calculer ? | définitions, formules, filtres, versions | définition validée |
+| **Base de connaissances** | Où se trouvent la procédure, la politique ou l'analyse passée ? | passages de documents cités | document daté et versionné |
 
 Un document ne fournit **jamais** un chiffre. Une définition ne raconte **jamais**
 une procédure. Un schéma ne dit **jamais** quelle règle métier s'applique.
@@ -53,8 +53,8 @@ n’exige automatiquement les quatre.
 |---|---|---|
 | **Sémantique** | Ajouter les définitions/version de mesure ou dimension si la question demande un indicateur, un filtre, une unité ou un terme métier. Une définition `unavailable`, `defined` ou sans outil doit rester non calculable. | Mesures et dimensions Olist versionnées; ajout de contexte dans l’interprétation analytique |
 | **Données** | Sélectionner seulement les capacités fermées correspondant à l’intention validée; vérifier source, paramètres, couverture, grain, filtres et limites avant exécution. | Outils Olist et introspection bornée; pas de SQL du modèle |
-| **Documents** | Rechercher seulement si une réponse de procédure/politique/analyse documentaire est nécessaire. Classer selon pertinence et fraîcheur, limiter le nombre de passages et conserver les métadonnées de source. | Pas d’ingestion/retrieval livré |
-| **Conversation** | Ajouter l’historique utile seulement pour les références implicites, corrections ou questions de suivi; respecter thread, utilisateur et tenant autorisés. | Mémoire SQLite isolée, résumé et réécriture de suivi |
+| **Documents** | Rechercher seulement si une réponse de procédure/politique/analyse documentaire est nécessaire. Classer selon pertinence et fraîcheur, limiter le nombre de passages et conserver les métadonnées de source. | Pas d’ingestion ni de récupération livrée |
+| **Conversation** | Ajouter l’historique utile seulement pour les références implicites, corrections ou questions de suivi; respecter `thread_id`, l’utilisateur et l’organisation autorisés. | Mémoire SQLite isolée, résumé et réécriture de suivi |
 
 ### Règles d’assemblage et de confiance
 
@@ -63,10 +63,11 @@ n’exige automatiquement les quatre.
    procédure peut nécessiter un document sans accès analytique. Une question de
    suivi peut nécessiter la conversation. Une question générale de schéma peut
    utiliser le catalogue et l’introspection sans lire de lignes métier.
-2. **Autorisation avant récupération.** Vérifier l’identité, le tenant et les
-   droits avant de charger l’historique ou de chercher des documents. Les ACL
-   documentaires et l’identité d’entreprise restent à construire; aucun
-   retrieval documentaire ne doit être activé avant ces contrôles.
+2. **Autorisation avant récupération.** Vérifier l’identité, l’organisation et les
+   droits avant de charger l’historique ou de chercher des documents. Les listes
+   de contrôle d’accès documentaires et l’identité d’entreprise restent à
+   construire; aucune récupération documentaire ne doit être activée avant ces
+   contrôles.
 3. **Pertinence et limites.** Inclure uniquement les définitions, observations,
    passages ou tours nécessaires. Attacher couverture, date/version, grain,
    périmètre et troncature. L’absence de preuve pertinente doit conduire à une
@@ -112,8 +113,8 @@ documents et l’assemblage multi-source générique ne le sont pas.
 ## 6. Ce que la couche n'est pas
 
 - Un wiki : elle ne remplace pas la source documentaire, elle l'indexe.
-- Une base de vérité métier : les définitions exécutables vivent dans le
-  semantic layer.
+- Une base de vérité métier : les définitions exécutables vivent dans la
+  couche sémantique.
 - Un accès direct aux données : les documents ne produisent pas de chiffres.
 - Un chatbot généraliste : hors corpus, elle dit qu'elle ne trouve pas.
 
@@ -128,7 +129,7 @@ documents et l’assemblage multi-source générique ne le sont pas.
 
 ## 8. Dépendances
 
-- La **Knowledge Base** dépend du semantic layer pour distinguer « définition »
+- La **base de connaissances** dépend de la couche sémantique pour distinguer « définition »
   et « document ».
 - Le **routage** dépend de la mémoire conversationnelle (déjà livrée) pour
   comprendre une question de suivi.

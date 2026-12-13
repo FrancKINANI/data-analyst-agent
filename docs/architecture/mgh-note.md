@@ -53,7 +53,7 @@ que les garde-fous sont inutiles ; que le SQL libre est sûr. L'essai conclut su
 | Appels modèle | 0 à 2 par question (réécriture de suivi si historique, puis interprétation) |
 | Exécution SQL | `READ ONLY`, timeout, plafond de lignes ; linter lexical en filet |
 | SQL généré | **désactivé** : niveau 2 d'ADR-005, conditionné à six prérequis |
-| Évaluation | oracle SQL indépendant, seuils 0,01 BRL / 5 s / 6 requêtes ; modèle réel en opt-in |
+| Évaluation | oracle SQL indépendant, seuils 0,01 BRL / 5 s / 6 requêtes ; modèle réel activé à la demande |
 
 Ce système est exactement ce que MGH appelle un scaffold humain : une
 décomposition conçue à la main, volontairement étroite.
@@ -76,7 +76,7 @@ même espace.
 
 **Conséquence** : MGH ne fournit aucun argument pour activer le niveau 2
 d'ADR-005. Un plan de décomposition appris n'améliore pas la sûreté d'un
-`UPDATE` déguisé, et le benchmark MRCRv2 ne dit rien de la justesse d'un
+`UPDATE` déguisé, et le banc d'essai MRCRv2 ne dit rien de la justesse d'un
 `SUM(price)` sur un mauvais grain. Les six conditions d'ADR-005 restent la
 référence ; aucune n'est levée par cette note.
 
@@ -107,7 +107,7 @@ catégorie qui explique le plus » n'a pas de représentation.
 
 - **Qui décompose.** MGH veut que le modèle apprenne à décomposer ; le projet
   décompose en code, pour que la formule et le grain ne dépendent pas d'une
-  génération. Ce n'est pas un oubli : c'est le prix de la *groundedness*.
+  génération. Ce n'est pas un oubli : c'est le prix de l’ancrage dans les preuves.
 - **Ce qui est optimisé.** MGH optimise le plafond de capacité ; ADR-005 et
   ADR-008 optimisent la garantie et la traçabilité. Une réponse moins ambitieuse
   mais prouvée est préférée à une réponse plus riche mais invérifiable.
@@ -125,8 +125,8 @@ catégorie qui explique le plus » n'a pas de représentation.
 |---|---|
 | « Ouvrir le SQL généré, puisque les modèles sont sous-utilisés » | MGH parle de composition, pas de langage d'interrogation ; ADR-005 reste intact |
 | « Passer au multi-agent, c'est l'esprit de MGH » | MGH ne prescrit pas plusieurs agents ; ADR-003 exige des mesures avant tout découpage |
-| « Un petit modèle suffit, donc supprimer les garde-fous » | L'essai exclut explicitement cette lecture ; le benchmark ne teste pas la justesse métier |
-| « Le scaffold actuel est inutile » | MGH critique les scaffolds *fragiles et spécifiques*, pas l'existence de contraintes ; un harness borné est précisément ce qui rend la composition sûre |
+| « Un petit modèle suffit, donc supprimer les garde-fous » | L'essai exclut explicitement cette lecture ; le banc d'essai ne teste pas la justesse métier |
+| « La structure actuelle est inutile » | MGH critique les structures *fragiles et spécifiques*, pas l'existence de contraintes ; un banc d'essai borné est précisément ce qui rend la composition sûre |
 | « Les chiffres de la presse (100 % contre 76 %) prouvent la supériorité » | Ces comparaisons ne sont pas dans le billet original et portent sur une tâche de rappel en contexte long |
 
 ---
@@ -135,7 +135,7 @@ catégorie qui explique le plus » n'a pas de représentation.
 
 **Hypothèse** : sur les questions analytiques du jeu de référence, un plan
 choisi par le modèle dans un espace **fermé et validé** améliore la complétion
-de tâche sans dégrader la justesse, pour un surcoût de latence et de tokens
+de tâche sans dégrader la justesse, pour un surcoût de latence et de jetons
 mesurable.
 
 **Espace de plans** (aucun SQL, aucun outil nouveau) :
@@ -151,7 +151,7 @@ Plan := [Étape]
   `compare_revenue_periods`, `compare_revenue_drivers`).
 - Une étape inconnue, un argument non déclaré ou une période hors couverture
   fait échouer le plan **avant** toute requête.
-- Le plan est persisté dans `RunState` et visible dans le Monitoring ; la
+- Le plan est persisté dans `RunState` et visible dans l’écran de supervision ; la
   réponse finale doit citer chaque étape et sa preuve.
 
 **Comparaison** : routage fixe actuel contre planificateur borné, sur les
@@ -162,9 +162,9 @@ dans [`docs/evaluation_planner_experiment.md`](../evaluation_planner_experiment.
 | Métrique | Seuil de décision |
 |---|---|
 | Complétion de tâche | gain ≥ 1 question sur 10, sans régression de justesse |
-| KPI accuracy | écart nul au-delà de 0,01 BRL sur les cas de référence |
+| Exactitude des indicateurs | écart nul au-delà de 0,01 BRL sur les cas de référence |
 | Latence p95 | ≤ budget actuel + 5 s (seuil du harnais) |
-| Tokens / coût | surcoût explicite, mesuré par `tests/test_llm_evaluation.py` |
+| Jetons / coût | surcoût explicite, mesuré par `tests/test_llm_evaluation.py` |
 | Refus corrects | aucune régression sur les cas d'écriture et d'indicateur indisponible |
 | Plan invalide | 100 % refusé avant exécution |
 
@@ -216,7 +216,7 @@ SQL libre ni dégrader les garanties.
 | 5 | Le modèle ne peut pas filtrer par **catégorie** ou **État** dans une comparaison, alors que les outils le permettent | `get_revenue_by_category` et `get_state_distribution` sont enregistrés ; `revenue_comparison` n'expose que les périodes et le statut | Les valeurs sont déjà déclarées et validables ; le SQL reste écrit par le projet | Ajouter `category?` / `state?` aux arguments validés, résolus contre les vocabulaires de la source, et les transmettre aux outils existants | Moyen : touche le SQL des outils, donc tests de non-régression obligatoires |
 | 6 | Un seul **statut** peut être retenu | `status_filter` est une chaîne unique dans `PeriodsRequest` et dans les outils | Le vocabulaire est fermé (`ORDER_STATUSES`) ; une liste validée reste aussi sûre qu'une valeur unique | `status_filters: list[str]` validée, dédoublonnée, compilée en `IN (...)` paramétré | Moyen : signature d'outil et tests |
 | 7 | La réécriture de suivi appelle le modèle **dès qu'un historique existe**, même pour une question déjà autoportante | `FollowupResolutionStep.run` ne teste que `if not history` | C'est un coût de latence, pas une contrainte de capacité | Sauter l'appel si la question contient deux périodes explicites et aucun marqueur anaphorique ; sinon réécrire | Moyen : un faux saut dégrade le suivi, à mesurer sur le jeu de conversations |
-| 8 | Les valeurs autorisées d'État (et les catégories) ne sont pas dans le prompt d'interprétation | `dimension_prompt_block` ne donne que l'identifiant, le libellé et le grain ; la source déclare `brazilian_state`, mais les catégories vivent dans la table `product_category` | Le modèle doit deviner un libellé ou passer par une découverte ; une liste bornée existe déjà pour les États | Injecter les États déclarés et, pour les catégories, un échantillon ou une consigne « demander la liste » | Moyen : tokens, et une liste tronquée peut induire en erreur |
+| 8 | Les valeurs autorisées d'État (et les catégories) ne sont pas dans l'invite d'interprétation | `dimension_prompt_block` ne donne que l'identifiant, le libellé et le grain ; la source déclare `brazilian_state`, mais les catégories vivent dans la table `product_category` | Le modèle doit deviner un libellé ou passer par une découverte ; une liste bornée existe déjà pour les États | Injecter les États déclarés et, pour les catégories, un échantillon ou une consigne « demander la liste » | Moyen : jetons, et une liste tronquée peut induire en erreur |
 
 ### 8.3 Ce qui n'est pas un correctif mais une expérience
 
@@ -240,7 +240,7 @@ ADR-005.
   <https://alexzhang13.github.io/blog/2026/mgh/>.
 - `specs/001-enterprise-data-agent/ADR-005.md` — trois niveaux d'exécution SQL.
 - `specs/001-enterprise-data-agent/ADR-003.md` — orchestration modulaire,
-  multi-agent optionnel sous conditions mesurées.
+  recours facultatif à plusieurs agents sous conditions mesurées.
 - `specs/001-enterprise-data-agent/ADR-011.md` — boucle d'exécution, reprise,
   télémétrie.
 - `docs/evaluation_framework.md` — seuils et dimensions mesurées.

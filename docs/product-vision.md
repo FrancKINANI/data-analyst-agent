@@ -132,8 +132,8 @@ dans la logique d’orchestration.
 Cette vision ne prétend pas que les espaces de travail, l’exécution Python, la
 visualisation étendue, les processus d’apprentissage automatique, le RAG ou
 l’identité de production existent déjà. Elle n’exige ni réécriture en
-microservices, ni autonomie sans restriction de l’agent, ni orchestration
-multi-agent, ni base de données vectorielle. Les analyses Olist, les
+microservices, ni autonomie sans restriction de l'agent, ni orchestration
+faisant intervenir plusieurs agents, ni base de données vectorielle. Les analyses Olist, les
 définitions sémantiques, le SQL borné et les contrôles de sécurité existants
 demeurent des fondations utiles.
 

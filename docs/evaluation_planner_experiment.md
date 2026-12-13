@@ -39,7 +39,7 @@ Règles bloquantes :
   dimension inconnus → plan refusé ;
 - une étape dont le résultat est nécessaire à la suivante doit le déclarer
   explicitement (`depends_on`) ; pas de dépendance implicite ;
-- le plan complet est persisté dans `RunState` et visible dans le Monitoring ;
+- le plan complet est persisté dans `RunState` et visible dans l’écran de supervision ;
 - la réponse finale cite chaque étape, son SQL et sa durée ;
 - si une étape échoue, le run s'arrête avec l'erreur de l'étape, sans exécuter
   les suivantes ;
@@ -69,12 +69,12 @@ Chaque exécution produit, pour chaque bras :
 | Métrique | Source | Seuil de décision |
 |---|---|---|
 | Complétion de tâche | revue binaire sur les 14 questions | B gagne ≥ 1 question, aucune régression |
-| KPI accuracy | oracle SQL indépendant, tolérance 0,01 BRL | écart nul sur les cas de référence |
+| Exactitude des indicateurs | oracle SQL indépendant, tolérance 0,01 BRL | écart nul sur les cas de référence |
 | Latence p95 | spans `run`, 10 exécutions par question | ≤ A + 5 s |
-| Tokens / coût | `usage` fournisseur + tarifs, si fournis | surcoût chiffré et accepté |
+| Jetons / coût | `usage` fournisseur + tarifs, si fournis | surcoût chiffré et accepté |
 | Refus corrects | cas d'écriture, indicateur indisponible, plan invalide | 100 %, aucune régression |
 | Plan invalide | journal du validateur | refusé avant exécution |
-| Traçabilité | réponse + Monitoring | chaque étape a outil, SQL, durée, lignes |
+| Traçabilité | réponse + écran de supervision | chaque étape a un outil, du SQL, une durée et un nombre de lignes |
 
 **Mesure de la complétion** : deux relecteurs notent chaque réponse
 `complète / partielle / échouée` sans connaître le bras. Le désaccord se règle
@@ -122,8 +122,8 @@ n'est ouvert.
 Un court rapport :
 
 ```
-Bras A : complétion x/14 · KPI accuracy · p95 · tokens
-Bras B : complétion x/14 · KPI accuracy · p95 · tokens
+Bras A : complétion x/14 · exactitude des indicateurs · p95 · jetons
+Bras B : complétion x/14 · exactitude des indicateurs · p95 · jetons
 Échecs B : question, étape, erreur, trace
 Décision : conserver A / ouvrir ADR-015
 ```

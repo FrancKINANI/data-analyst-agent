@@ -41,9 +41,9 @@ autres documents. Une décision est jugée :
 
 ## 3. Révisions ratifiées
 
-### ADR-003 — le multi-agent n'est plus une cible
+### ADR-003 — le recours à plusieurs agents n'est plus une cible
 
-La décision initiale faisait du multi-agent un objectif produit tout en admettant
+La décision initiale faisait du recours à plusieurs agents un objectif produit tout en admettant
 que les seuils qui le justifieraient n'étaient pas mesurés. C'était une
 contradiction interne.
 
@@ -79,9 +79,9 @@ instruction, et jamais une source de chiffre.
 |---|---|
 | Constitution marquée « ratification en attente » | 0.2.0 **ratifiée le 2026-12-12** |
 | Constitution : « aucun code avant validation » | clause remplacée par « tests avant fonctionnalité » |
-| `plan.md` : « aucun code applicatif », « aucun framework de test » | en-tête historique ; l'état réel est dans le README |
-| `spec.md` FR-010 : multi-agent « cible d'architecture » | requalifié en option conditionnée |
-| `README.md` : « implémentation ultérieure », prochaine étape frontend | état réel et revue d'architecture d'abord |
+| `plan.md` : « aucun code applicatif », « aucun cadre de test » | en-tête historique ; l'état réel est dans le README |
+| `spec.md` FR-010 : recours à plusieurs agents « cible d'architecture » | requalifié en option conditionnée |
+| `README.md` : « implémentation ultérieure », prochaine étape de l’interface frontale | état réel et revue d'architecture d'abord |
 | `KPI_definitions.md` : marge brute et retours « officiels » | statuts `unavailable`, formules fautives documentées |
 | `security.md` : « aucun LLM branché » | corrigé : LLM branché, injection partiellement traitée |
 | `tasks.md` : « 128 tests » | corrigé à 157 |
@@ -119,9 +119,9 @@ appropriée.
 |---|---|---|
 | Persistance de production et migrations | moteur, stratégie de migration, sauvegarde, chiffrement et reprise | avant l’espace de travail en production |
 | Rétention, export et suppression | durées, propagation aux index/artefacts, contrôles utilisateur, obligations légales | avant stockage durable multi-utilisateur |
-| Identité et partage | fournisseur OIDC, rôles des espaces de travail, modèle multi-tenant et délégations | avant toute collaboration ou exposition externe |
+| Identité et partage | fournisseur OIDC, rôles des espaces de travail, modèle multi-organisation et délégations | avant toute collaboration ou exposition externe |
 | Exécution Python | technologie du processus de travail et du bac à sable, dépendances, quotas, isolation réseau et fichiers | avant la phase de science des données |
-| Stockage d'artefacts | backend, quotas, versions, ACL et effacement | avant la persistance de gros résultats |
+| Stockage d'artefacts | serveur dorsal, quotas, versions, ACL et effacement | avant la persistance de gros résultats |
 | Corpus documentaire et récupération | sources, ACL, critères de fraîcheur, banc d’essai lexical et seuils | lorsqu'un cas d'usage documentaire est identifié |
 | Contrat de visualisation | registre de schémas, compatibilité du moteur de rendu et de l’API, types d'artefacts | avant l'extension au-delà des graphes actuels |
 | Seuils d'évaluation de parcours | jeu représentatif et critères de lancement par risque | avant activation de chaque nouvelle capacité |

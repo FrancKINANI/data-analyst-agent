@@ -1,11 +1,11 @@
-# Modèle de sécurité — socle outils et cible workspace
+# Modèle de sécurité — socle outils et cible des espaces de travail
 
 **Périmètre** : `src/agent/core/` (exécution, linter, bornes) et `src/agent/packs/`
 (autorisations déclarées par domaine), plus les frontières futures du produit.
 État du socle vérifié le 2026-12-11; les exigences cibles sont documentées le
 2026-12-13.
 
-Le détail des frontières utilisateur/workspace, des classes de risque, des
+Le détail des frontières utilisateur/espace de travail, des classes de risque, des
 approbations et des menaces à valider est dans
 [trust-boundaries.md](architecture/trust-boundaries.md). Les exigences ci-dessous
 distinguent explicitement les protections présentes des capacités futures.
@@ -99,18 +99,22 @@ Il existe **deux questions d'autorisation différentes** qu'il ne faut pas confo
 | **1. Le système a-t-il le droit d'accéder à une source ?** | `allowed_tables` par source (registre) | Technique — protège le périmètre d'exécution SQL |
 | **2. L'utilisateur a-t-il le droit de consulter ces données ?** | `Principal` + rôles (ADR-015) | Métier — protège l'accès aux résultats |
 
-> **Distinction critique** : `allowed_tables` n'est **pas** un système de permissions utilisateur. C'est une *allowlist technique* qui limite ce que le code *peut* interroger. Les permissions utilisateur (qui voit quoi) sont gérées au niveau API via `Principal` et les rôles.
+> **Distinction critique** : `allowed_tables` n'est **pas** un système
+> d'autorisations utilisateur. C'est une *liste d'autorisation technique* qui
+> limite ce que le code *peut* interroger. Les autorisations utilisateur (qui
+> voit quoi) sont gérées au niveau API via `Principal` et les rôles.
 
 ### Implémentation actuelle
 
 - Chaque route HTTP, y compris le schéma OpenAPI, passe par `get_principal` et
   retourne un `Principal(user_id, tenant_id, roles)`.
-- Si `API_ACCESS_TOKEN` est défini, l'API exige un bearer token comparé en temps
+- Si `API_ACCESS_TOKEN` est défini, l'API exige un jeton porteur comparé en temps
   constant. `API_USER_ID`, `API_TENANT_ID` et `API_ROLES` définissent l'identité
   et les rôles associés à ce jeton statique.
 - Sans jeton configuré, le principal `local-dev` n'est accepté que depuis une
-  adresse loopback. La commande Uvicorn documentée conserve sa liaison locale ;
-  ne publiez pas l'API derrière un proxy sans configurer le bearer token.
+  adresse de boucle locale. La commande Uvicorn documentée conserve sa liaison
+  locale ; ne publiez pas l'API derrière un relais sans configurer le jeton
+  porteur.
 - Le navigateur appelle les routes Next.js de même origine. Le BFF relaie les
   requêtes avec `API_URL` et `API_ACCESS_TOKEN` côté serveur ; aucune variable
   d'identité ne doit être préfixée par `NEXT_PUBLIC_`.
@@ -133,7 +137,7 @@ Il existe **deux questions d'autorisation différentes** qu'il ne faut pas confo
 
 Le tableau ci-dessus est une orientation, pas une décision d'implémentation
 ratifiée ni une preuve de livraison. Les frontières cible incluent aussi les
-workspaces, exécutions, outils, documents, mémoire et artefacts. Leur contrôle
+espaces de travail, exécutions, outils, documents, mémoire et artefacts. Leur contrôle
 doit être vérifié avant toute récupération ou exécution; le modèle ne décide
 jamais de ses propres permissions. Les détails et statuts sont tenus dans
 [les frontières de confiance](architecture/trust-boundaries.md) et le
@@ -145,11 +149,11 @@ Cette distinction doit apparaître dans `trust-boundaries.md` et guider l'implé
 
 - `BUDGET_DAILY_CALLS` et `BUDGET_DAILY_TOKENS` appliquent des plafonds UTC par
   principal, persistés dans SQLite (`BUDGET_DB`). Le compteur d'appels est
-  réservé avant le réseau ; les tokens sont débités après la réponse.
-- Les spans LLM incluent `prompt_tokens`, `completion_tokens` et
+  réservé avant le réseau ; les jetons sont débités après la réponse.
+- Les traces LLM incluent `prompt_tokens`, `completion_tokens` et
   `usage_estimated`. Si le fournisseur n'envoie pas l'usage, le budget facture
   `BUDGET_WORST_CASE_TOKENS` (8192 par défaut) et marque l'estimation.
-- Le coût USD n'est pas calculé en ligne. L'évaluation hors ligne conserve les
+- le coût en USD n'est pas calculé en ligne. L'évaluation hors ligne conserve les
   tarifs explicites `LLM_PRICE_INPUT_PER_1M` et `LLM_PRICE_OUTPUT_PER_1M`.
 - Les questions sont limitées à 4 000 caractères ; les limites de pagination
   sont bornées par le serveur.
@@ -181,14 +185,15 @@ rôle que `DATABASE_URL` doit utiliser en déploiement ; l'ingestion garde le si
 
 | Risque | État |
 |---|---|
-| Authentification OIDC et identité multi-utilisateur | Non traité : l'identité statique par environnement est le seam de développement (ADR-015) |
+| Authentification OIDC et identité multi-utilisateur | Non traité : l'identité statique par environnement est le point d'extension de développement (ADR-015) |
 | Données personnelles (commentaires d'avis, villes) exposées dans les résultats | Non traité — les outils actuels n'exposent que des agrégats |
 | Rôle PostgreSQL en lecture seule distinct du rôle d'ingestion | **Traité** — script idempotent `src/pipeline/sql/readonly_role.sql`, à appliquer sur chaque environnement ; reste à vérifier en déploiement que `DATABASE_URL` utilise bien ce rôle |
 | Injection via prompt (LLM) | Partiellement traité — le modèle ne reçoit que la question et un prompt fixe, ne déclenche aucun outil librement et ne peut pas écrire de SQL. Aucun document externe n'est encore ingéré ; les documents seront traités comme des données non fiables (ADR-013, `docs/knowledge/`) |
 | Injection via document récupéré (RAG futur) | Non traité — règle posée : un passage récupéré n'est jamais une instruction |
 | Coût d'une requête lourde | Partiellement traité (`statement_timeout`) ; pas de `EXPLAIN` préalable |
 
-Workspaces, permissions de partage, ACL documentaires, contrôle d'artefacts et
-sandbox Python restent non livrés. Aucune des règles cibles de ce document ne
+Espaces de travail, autorisations de partage, ACL documentaires, contrôle des
+artefacts et bac à sable Python restent non livrés. Aucune des règles cibles de
+ce document ne
 doit être interprétée comme autorisant leur activation avant implémentation,
 tests d'isolation et vérification des politiques applicables.

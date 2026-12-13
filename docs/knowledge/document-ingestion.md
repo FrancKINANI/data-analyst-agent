@@ -49,7 +49,7 @@ Sans ces champs, un passage n'est pas citable et ne doit pas être indexé.
 
 - Découper **par section**, pas à la fenêtre aveugle : un passage doit rester
   compréhensible seul.
-- Taille cible : 300 à 800 tokens ; chevauchement 10 à 15 %.
+- Taille cible : 300 à 800 jetons ; chevauchement de 10 à 15 %.
 - Conserver le titre et le chemin de section dans chaque chunk.
 - Les tableaux sont convertis en texte structuré, jamais aplatis en une ligne.
 - Un chunk ne mélange pas deux documents ni deux versions.

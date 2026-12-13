@@ -160,7 +160,7 @@ hypothèses, statuts, tâches et constats; les résumés générés peuvent inde
 enregistrements, mais ne peuvent pas les remplacer. La mémoire utilisateur
 générale est facultative, centrée sur les préférences, visible et modifiable ou
 supprimable par l’utilisateur, limitée à une finalité et isolée par utilisateur
-et tenant. La propriété et les ACL sont vérifiées avant l’assemblage de
+et l’organisation. La propriété et les ACL sont vérifiées avant l’assemblage de
 l’invite. Chaque mise à jour de mémoire consigne son auteur ou sa source, son
 horodatage, sa confiance ou son statut le cas échéant, sa version et ses liens
 vers les messages ou exécutions justificatifs. Les corrections de l’utilisateur

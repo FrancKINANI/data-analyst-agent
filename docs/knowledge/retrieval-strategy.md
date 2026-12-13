@@ -26,7 +26,7 @@ lexicale suffit et reste évaluable :
 - index plein texte (par exemple SQLite FTS5 / BM25) ;
 - filtres de métadonnées : langue, classification, validité, permissions ;
 - déduplication par `content_hash` et par section ;
-- top-k borné (5 à 10 passages), budget de tokens fixé.
+- top-k borné (5 à 10 passages), budget de jetons fixé.
 
 **Pas d'index vectoriel au départ** : il masque les problèmes de découpage, coûte
 un modèle supplémentaire et n'est utile qu'après une mesure de rappel sur un
@@ -55,7 +55,7 @@ Texte du passage…
 6. Budget de contexte : tronquer en gardant les passages les mieux classés et
    signaler la troncature.
 
-## 4. Grounding et citations
+## 4. Ancrage dans les preuves et citations
 
 - Toute affirmation documentaire porte une référence `[Dn]` vers un passage.
 - Une réponse distingue : ce qui vient des données, ce qui vient d'un document,
@@ -83,7 +83,7 @@ comme instruction :
 |---|---|---|
 | Rappel@k | passages pertinents retrouvés / attendus | ≥ 0,8 sur le corpus de référence |
 | Précision des citations | citations qui soutiennent réellement l'affirmation | ≥ 0,9 |
-| Groundedness | affirmations soutenues par un passage ou une donnée | ≥ 0,95 |
+| Ancrage dans les preuves | affirmations soutenues par un passage ou une donnée | ≥ 0,95 |
 | Taux de refus correct | questions hors corpus → refus | ≥ 0,9 |
 | Latence | temps de récupération + génération | budget à fixer |
 

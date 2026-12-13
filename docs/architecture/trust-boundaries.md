@@ -19,7 +19,8 @@
 Ces deux frontières sont **orthogonales** et doivent le rester.
 
 Le produit cible ajoute aussi des frontières utilisateur ↔ conversation,
-utilisateur ↔ workspace/artefact, runtime ↔ worker isolé et récupérateur ↔
+utilisateur ↔ espace de travail/artefact, environnement d’exécution ↔
+processus de travail isolé et récupérateur ↔
 document. Elles n'élargissent pas par défaut les droits du compte technique sur
 les données.
 
@@ -80,19 +81,19 @@ registry.get_source("crm").allowed_tables     # {"crm.contacts", "crm.deals", ..
 ┌─────────────────────────────────────────────────────────────────┐
 │                      API FASTAPI                                │
 │  get_principal() → Principal(user_id, tenant_id, roles)        │
-│  Bearer token (API_ACCESS_TOKEN) ou local-dev (loopback only)  │
+│  Jeton porteur (API_ACCESS_TOKEN) ou local-dev (accès local uniquement) │
 └─────────────────────────────────────────────────────────────────┘
                               │
                               ▼
 ┌─────────────────────────────────────────────────────────────────┐
-│                      CONVERSATION STORE                         │
+│                   MAGASIN DE CONVERSATIONS                      │
 │  Indexé par (tenant_id, user_id, thread_id)                    │
 │  Isolation : 404 si principal ≠ propriétaire                   │
 └─────────────────────────────────────────────────────────────────┘
                               │
                               ▼
 ┌─────────────────────────────────────────────────────────────────┐
-│                      ENDPOINTS ADMIN                            │
+│                  POINTS D’ACCÈS ADMIN                           │
 │  /api/runs, /api/spans, /api/stats → require_admin()           │
 └─────────────────────────────────────────────────────────────────┘
 ```
@@ -156,10 +157,12 @@ document_permissions:
 
 | Approche | Avantages | Inconvénients |
 |---|---|---|
-| **PostgreSQL RLS** | Appliqué au niveau DB, inévitable | Couplage schéma, complexité multi-tenant |
-| **Filtres sémantiques** | Déclaratif dans Semantic Layer, portable | Dépend de la correction du code applicatif |
+| **RLS PostgreSQL** | Appliqué au niveau de la base de données, inévitable | Couplage au schéma, complexité multi-organisation |
+| **Filtres sémantiques** | Déclaratifs dans la couche sémantique, portables | Dépendent de la correction du code applicatif |
 
-**Recommandation** : Filtres sémantiques dans le Semantic Layer (mesures avec `default_filters` par rôle/tenant) + RLS PostgreSQL en défense en profondeur pour les tables sensibles.
+**Recommandation** : filtres sémantiques dans la couche sémantique (mesures
+avec `default_filters` par rôle/organisation) et RLS PostgreSQL en défense en
+profondeur pour les tables sensibles.
 
 ```json
 // Dans measures.json — filtres par rôle
@@ -182,15 +185,15 @@ document_permissions:
 
 ---
 
-## 5. Matrice de décision OIDC / Fédération
+## 5. Matrice de décision OIDC / fédération
 
 | Décision | Options | Recommandation |
 |---|---|---|
-| **Provider d'identité** | Keycloak, Auth0, Azure AD, OIDC générique | OIDC générique (standard) + Keycloak pour self-hosted |
-| **Mapping rôles** | Claims OIDC → rôles internes | `roles` claim → mapping config YAML |
-| **Multi-tenant** | Tenant par claim `org_id` / `tenant_id` | Claim `org_id` obligatoire |
-| **Session** | JWT stateless vs sessions server-side | JWT court (15min) + refresh token |
-| **API Gateway** | Kong, Traefik, Cloudflare, nginx | Traefik (déjà utilisé pour dashboard) |
+| **Fournisseur d'identité** | Keycloak, Auth0, Azure AD, OIDC générique | OIDC générique (standard) + Keycloak pour l’auto-hébergement |
+| **Correspondance des rôles** | Revendications OIDC → rôles internes | revendication `roles` → correspondance dans la configuration YAML |
+| **Multi-organisation** | Organisation déterminée par la revendication `org_id` / `tenant_id` | revendication `org_id` obligatoire |
+| **Session** | JWT sans état ou sessions côté serveur | JWT court (15 min) + jeton de renouvellement |
+| **Passerelle API** | Kong, Traefik, Cloudflare, nginx | Traefik (déjà utilisé pour le tableau de bord) |
 
 ---
 
@@ -201,7 +204,7 @@ document_permissions:
 | **P1** | Middleware `require_source_permission` + table `source_acls` | Schéma `source_acls`, migration alembic |
 | **P2** | Intégration OIDC (Keycloak) + mapping rôles | Keycloak déployé, configuration client |
 | **P3** | ACL documents pour RAG | Index vectoriel avec métadonnées ACL |
-| **P4** | Filtres sémantiques par rôle dans Semantic Layer | Extension `measures.json` + `default_filters_by_role` |
+| **P4** | Filtres sémantiques par rôle dans la couche sémantique | Extension `measures.json` + `default_filters_by_role` |
 | **P5** | RLS PostgreSQL sur tables sensibles | Rôle `olist_reader` + policies RLS |
 | **P6** | Partage de conversations | Table `conversation_shares` + API |
 
@@ -209,11 +212,15 @@ document_permissions:
 
 ## 7. Invariants à préserver
 
-1. **Orthogonalité** : Frontière technique (allowed_tables) ≠ Frontière métier (Principal/ACL)
-2. **Défense en profondeur** : Linter + Transaction RO + Rôle PG + ACL applicatif
-3. **Aucun secret dans les artefacts** : Tokens, DSN, mots de passe uniquement en variables d'environnement
+1. **Orthogonalité** : frontière technique (`allowed_tables`) ≠ frontière
+   métier (`Principal`/ACL)
+2. **Défense en profondeur** : analyseur + transaction en lecture seule +
+   rôle PostgreSQL + ACL applicatif
+3. **Aucun secret dans les artefacts** : jetons, DSN et mots de passe uniquement
+   dans les variables d'environnement
 4. **Traçabilité** : Toute décision d'autorisation (allow/deny) loguée avec `principal_id`, `source_id`, `timestamp`
-5. **Échec sûr** : Par défaut, tout est refusé (deny-by-default) sauf `local-dev` en loopback
+5. **Échec sûr** : tout est refusé par défaut, sauf `local-dev` depuis l'adresse
+   de boucle locale
 
 ---
 
@@ -235,11 +242,11 @@ signifient pas que celles-ci sont déjà opérationnelles.
 
 | Frontière | Contrôles requis |
 |---|---|
-| Principal → conversation | Résoudre le principal côté serveur; associer chaque conversation/message au tenant et au propriétaire; ne pas traiter les identifiants comme des autorisations; filtrer les listes, lectures, écritures et suppressions selon la propriété. |
+| Principal → conversation | Résoudre l’identité principale côté serveur; associer chaque conversation/message à l’organisation et au propriétaire; ne pas traiter les identifiants comme des autorisations; filtrer les listes, lectures, écritures et suppressions selon la propriété. |
 | Principal → espace de travail | Vérifier l’adhésion et le rôle à chaque opération; propriété privée par défaut; autorisation explicite du partage; auditer les changements d’adhésion; empêcher l’énumération des identifiants. |
 | Espace de travail → exécution/artefact | L’exécution hérite du périmètre du principal et de l’espace; l’accès à l’artefact ne dépasse pas les permissions de l’espace et de la source d’entrée; les liens signés expirent et sont limités à un périmètre précis. |
 | Moteur → capacité | Traiter les plans du modèle comme non fiables; revalider la capacité, les arguments typés, la source, les limites, le budget, l’idempotence et l’approbation à chaque appel. |
-| API → processus de travail Python | Identité temporaire dédiée; aucun secret de l’API; montages d’entrée/sortie délimités; réseau refusé par défaut; plafonds de processeur/mémoire/processus/disque/durée/concurrence/sortie; arrêt et nettoyage du processus. |
+| API → processus de travail Python | Identité temporaire dédiée; aucun secret de l’API; montages d’entrée/sortie délimités; accès réseau refusé par défaut; plafonds de processeur/mémoire/processus/disque/durée/concurrence/sortie; arrêt et nettoyage du processus. |
 | Récupération → documents | Authentifier et filtrer selon les ACL avant le classement et l’assemblage du contexte; conserver les métadonnées de version et de section; traiter le texte récupéré comme une donnée non fiable, jamais comme une politique ou une instruction d’outil. |
 | Mémoire utilisateur | Distinguer ce périmètre facultatif de l’état du projet; permettre consultation/modification/suppression; limiter la finalité, tracer la provenance et la conservation; ne pas déduire silencieusement des préférences sensibles. |
 | Source → instantané/artefact | Éviter les copies sauf nécessité; consigner dans les instantanés la source, le périmètre, la version/empreinte, le propriétaire, la conservation et la propagation de la suppression. |

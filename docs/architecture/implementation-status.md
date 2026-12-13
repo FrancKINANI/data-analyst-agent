@@ -25,24 +25,24 @@ distinguées des preuves E2E et ne sont pas réputées validées en intégration
 | Registre sémantique des mesures et dimensions | implemented | `src/agent/core/semantic.py`, `src/agent/packs/olist/measures.json`, `dimensions.json`, `sql.py` | `tests/test_semantic.py`, `tests/test_measure_sql.py`, `tests/test_dimensions.py`, `tests/test_api.py` | définitions Olist ; certaines mesures restent `defined`, `validated` ou `unavailable` et ne sont pas calculables | 2026-12-12 |
 | Catalogue de données et relations métier | partial | `src/agent/packs/olist/schema.py`, `source.py`, `src/agent/core/introspection.py` | `tests/test_introspection.py`, `tests/test_dimensions.py`, `tests/test_tools.py` | métadonnées déclaratives et introspection physique disponibles ; pas de graphe de relations/join-paths générique exécutable ni de calcul général de cardinalité | 2026-12-12 |
 | Mémoire et suivi conversationnel | implemented | `src/agent/core/conversation/`, `resolve_followup.py`, routes conversationnelles | `tests/test_conversation_store.py`, `tests/test_resolve_followup.py`, `tests/test_conversations_api.py`, `tests/test_summary.py` | mémoire isolée par principal ; résumé/réécriture bornés ; ne constitue pas une base documentaire | 2026-12-12 |
-| Base documentaire, RAG et citations de documents | planned | Aucun pipeline d’ingestion/retrieval livré | Aucun test de retrieval documentaire | pas d’ingestion, ACL documentaire, index ni propagation de citations réelles | 2026-12-12 |
-| Preuves, traces et réconciliation | partial | workflows Olist, `src/agent/core/telemetry/`, payloads de `src/api/main.py` | `tests/test_evaluation.py`, `tests/test_llm_tracing.py`, `tests/test_span.py` | preuves analytiques structurées et réconciliation US2 existent ; vérificateur indépendant général et audit complet prévus | 2026-12-12 |
-| Évaluation déterministe | implemented | `tests/fixtures/evaluation_reference.json`, `tests/test_evaluation.py` | le harnais lui-même : oracle SQL indépendant, refus, groundedness, réconciliation, tolérances/seuils | tests DB nécessitent PostgreSQL ; constantes détaillées valides pour Olist complet ; base CI réduite vérifie surtout invariants/oracle | 2026-12-12 |
-| Évaluation avec modèle réel | partial | `tests/test_llm_evaluation.py` | tests `llm` opt-in | 3 cas ; clé fournisseur et DSN requis ; latence/tokens mesurés ; coût seulement si tarifs fournis ; non exécuté en CI | 2026-12-12 |
-| Interface Next.js et visualisations | partial | `web/src/app/`, `web/src/components/`, `src/agent/core/visualizations.py` | `web/src/app/api/[...path]/route.test.ts`, `web/src/lib/chart.test.ts`, `web/src/lib/view.test.ts`, workflow CI lint/test/build | états idle/loading/empty/error/truncated rendus ; catalogue fermé et état API lus en direct ; pas de reprise de conversation après rechargement, un seul type de graphique, aucun export ; calculs côté serveur | 2026-12-13 |
+| Base documentaire, RAG et citations de documents | planned | Aucun processus d’ingestion et de récupération livré | Aucun test de récupération documentaire | pas d’ingestion, de contrôle d’accès documentaire, d’index ni de propagation de citations réelles | 2026-12-12 |
+| Preuves, traces et réconciliation | partial | parcours Olist, `src/agent/core/telemetry/`, charges utiles de `src/api/main.py` | `tests/test_evaluation.py`, `tests/test_llm_tracing.py`, `tests/test_span.py` | preuves analytiques structurées et réconciliation US2 existent ; vérificateur indépendant général et audit complet prévus | 2026-12-12 |
+| Évaluation déterministe | implemented | `tests/fixtures/evaluation_reference.json`, `tests/test_evaluation.py` | le banc d’essai lui-même : oracle SQL indépendant, refus, ancrage dans les preuves, réconciliation, tolérances/seuils | tests de base nécessitent PostgreSQL ; constantes détaillées valides pour Olist complet ; base CI réduite vérifie surtout les invariants et l’oracle | 2026-12-12 |
+| Évaluation avec modèle réel | partial | `tests/test_llm_evaluation.py` | tests `llm` activés à la demande | 3 cas ; clé fournisseur et DSN requis ; latence/jetons mesurés ; coût seulement si tarifs fournis ; non exécuté en CI | 2026-12-12 |
+| Interface Next.js et visualisations | partial | `web/src/app/`, `web/src/components/`, `src/agent/core/visualizations.py` | `web/src/app/api/[...path]/route.test.ts`, `web/src/lib/chart.test.ts`, `web/src/lib/view.test.ts`, workflow CI lint/test/build | états d’inactivité, de chargement, vide, d’erreur et tronqué rendus ; catalogue fermé et état API lus en direct ; pas de reprise de conversation après rechargement, un seul type de graphique, aucun export ; calculs côté serveur | 2026-12-13 |
 | Authentification API locale et isolation | implemented | `src/api/security.py`, `src/api/main.py`, `src/agent/core/conversation/store.py` | `tests/test_api_security.py`, `tests/test_conversations_api.py` | jeton statique/local, pas d’OIDC ni d’autorisation métier/documentaire complète | 2026-12-12 |
-| Dialogue général ancré dans le registre | partial (worktree du 2026-12-13, validation intégrée en attente) | `src/agent/packs/olist/workflows/converse.py`, API et interpréteur modifiés | `tests/test_converse.py` présent; E2E ne l'a pas évalué | contexte Olist borné; pas d'historique général complet confirmé, d'objectif workspace ou de continuité de projet | 2026-12-13 |
+| Dialogue général ancré dans le registre | partial (arbre de travail du 2026-12-13, validation intégrée en attente) | `src/agent/packs/olist/workflows/converse.py`, API et interpréteur modifiés | `tests/test_converse.py` présent; le test de bout en bout ne l'a pas évalué | contexte Olist borné; pas d'historique général complet confirmé, d'objectif d’espace de travail ou de continuité de projet | 2026-12-13 |
 | Historique conversationnel durable et résumé | implemented (prototype local) | `src/agent/core/conversation/`, SQLite | `tests/test_conversation_store.py`, `tests/test_summary.py`, routes API | résumé dérivé; suivi relatif instable en D1; lifecycle UI et rétention incomplets | 2026-12-13 |
-| Workspaces et état de projet structuré | planned | Aucun domaine Workspace / membership | Aucun | objectifs, tâches, décisions, hypothèses, reprise, promotion et liens d'artefacts non implémentés | 2026-12-13 |
-| Python et exécution data science isolée | planned | Aucun runtime de jobs Python | Aucun | pas de sandbox ni d'isolation de processus; ne pas exécuter du code arbitraire dans l'API | 2026-12-13 |
-| Visualisations extensibles et artefacts persistés | partial | `src/agent/core/visualizations.py`, composants web | tests de graphiques et UI | visualisation déclarative limitée; interface à un type; aucun artefact ou lineage workspace durable | 2026-12-13 |
-| Cycle de vie ML et modèles | planned | Aucun | Aucun | formulation, baseline, entraînement, validation, expériences et stockage non implémentés | 2026-12-13 |
-| Knowledge Base avec récupération et ACL | planned | documents de conception `docs/knowledge/`; aucun pipeline applicatif | Aucun test de retrieval | ingestion, index, permissions préalables, citations et évaluation non implémentés | 2026-12-13 |
-| Enterprise readiness, multi-source et déploiement | planned | — | aucun test de déploiement/second domaine | rôle PostgreSQL dédié, OIDC, ACL documentaires, second pack, sauvegarde/TLS/audit opérationnel restent à construire | 2026-12-12 |
+| Espaces de travail et état de projet structuré | planned | Aucun domaine d’espace de travail ni de gestion des membres | Aucun | objectifs, tâches, décisions, hypothèses, reprise, promotion et liens d'artefacts non implémentés | 2026-12-13 |
+| Python et exécution isolée pour la science des données | planned | Aucun environnement d’exécution pour les tâches Python | Aucun | pas de bac à sable ni d'isolation de processus; ne pas exécuter du code arbitraire dans l'API | 2026-12-13 |
+| Visualisations extensibles et artefacts persistés | partial | `src/agent/core/visualizations.py`, composants web | tests de graphiques et d’interface | visualisation déclarative limitée; interface à un type; aucun artefact ou lignage durable des espaces de travail | 2026-12-13 |
+| Cycle de vie de l’apprentissage automatique et des modèles | planned | Aucun | Aucun | formulation, référence de base, entraînement, validation, expériences et stockage non implémentés | 2026-12-13 |
+| Base de connaissances avec récupération et contrôle d’accès | planned | documents de conception `docs/knowledge/`; aucun processus applicatif | Aucun test de récupération | ingestion, index, vérification préalable des permissions, citations et évaluation non implémentés | 2026-12-13 |
+| Préparation à l’entreprise, sources multiples et déploiement | planned | — | aucun test de déploiement ou de second domaine | rôle PostgreSQL dédié, OIDC, contrôles d’accès documentaires, second pack, sauvegarde/TLS/audit opérationnel restent à construire | 2026-12-12 |
 
 ## Frontières importantes
 
-- **PostgreSQL Query Agent** désigne ici l’introspection bornée, la découverte
+- **Agent d’interrogation PostgreSQL** désigne ici l’introspection bornée, la découverte
   des capacités enregistrées et leur sélection. Ce n’est pas un agent pouvant
   composer et exécuter des requêtes ad hoc.
 - **Text-to-SQL contrôlé** désigne une capacité future distincte. Aucun SQL
@@ -50,11 +50,12 @@ distinguées des preuves E2E et ne sont pas réputées validées en intégration
   outils statiques ; le niveau 2 reste soumis aux six exigences ADR-005.
 - L’interface web est un prototype utilisable mais partiel. Le jalon « Interface
   complète » n’est pas clos par la seule présence de pages Next.js.
-- Le framework déterministe est distinct des essais opt-in du vrai modèle et de
+- Le cadre déterministe est distinct des essais activés à la demande du vrai modèle et de
   la revue humaine. Il ne mesure pas encore la qualité des insights par des
   experts.
-- Le workspace et l'exécution data science décrits par l'architecture cible ne
-  sont pas opérationnels. Une capacité `converse` présente dans le worktree ne
+- Les espaces de travail et l'exécution en science des données décrits par
+  l'architecture cible ne sont pas opérationnels. Une capacité `converse`
+  présente dans l'arbre de travail ne
   prouve ni historique général complet, ni continuité de projet, ni exécution
   Python analytique.
 
@@ -64,7 +65,7 @@ Voir le [rapport complet](../validation/e2e-2026-12-13.md). D1: résolution
 instable des décalages relatifs; D2: panne fournisseur présentée en 422; D3:
 absence de période par défaut ou de choix guidé pour un décompte général; D4:
 budget vite atteint et usage parfois estimé; D5: états de réponse, erreur et
-monitoring complet non vérifiés visuellement. Aucun de ces points n'est marqué
+supervision complète non vérifiés visuellement. Aucun de ces points n'est marqué
 résolu par cette évolution documentaire.
 
 ## Incohérences relevées
