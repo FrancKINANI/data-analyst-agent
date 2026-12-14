@@ -170,12 +170,14 @@ comparaison contrôlée a démontré un avantage substantiel.
 ## Prochain incrément recommandé
 
 Commencer par les travaux de fiabilité de la phase 0 issus du rapport de
-validation de bout en bout. **D1, D2, N4 et N5 sont corrigés et vérifiés le
-2026-12-14** (décalage relatif déterministe, statuts de panne fournisseur,
-capacité exposée dans la supervision, panne de base en `503` sans fuite du
-pilote). Restent ouverts : D3 (décision produit sur la valeur par défaut ou la
-demande de précision), D4 et D5 (politique de budget, revue visuelle), N1, N2,
-N3 (qualification des réponses) et N6 (contrat du champ `capability`, à trancher
+validation de bout en bout. **N4 et N5 sont corrigés et vérifiés le 2026-12-14**
+(capacité exposée dans la supervision ; panne de base en `503` avec message sûr,
+sans fuite du pilote). **D2 était déjà couvert** par la traduction
+`failure.kind` → `503/504/502`, et **D1 n'a pas été reproduit** : l'étape
+déterministe `resolve_temporal_followup` répond correctement en 0,2 s. Restent
+ouverts : D3 (décision produit sur la valeur par défaut ou la demande de
+précision), D4 et D5 (politique de budget, revue visuelle), N1, N2, N3
+(qualification des réponses) et N6 (contrat du champ `capability`, à trancher
 avant toute uniformisation). Établir ensuite une référence du comportement
 conversationnel général avant de formaliser le contrat de persistance des
 espaces de travail.

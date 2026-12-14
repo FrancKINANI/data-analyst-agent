@@ -293,6 +293,12 @@ class TemporalFollowupStep:
             "temporal_shift": resolution.label,
             "deterministic": True,
         }
+        # Trace de la sélection : la supervision affiche la capacité choisie (N4),
+        # y compris quand l'interprétation LLM est court-circuitée par ce décalage.
+        state.data["capability"] = {
+            "name": capability,
+            "dimension": state.data.get("dimension"),
+        }
         state.data["next"] = capability if capability != "revenue_comparison" else "revenue_comparison"
 
         return StepOutcome(

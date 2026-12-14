@@ -155,6 +155,8 @@ def test_step_resolves_a_comparison_without_a_model() -> None:
     assert state.data["periods"]["current"] == ["2018-01-01", "2018-03-31"]
     assert state.data["next"] == "revenue_comparison"
     assert state.data["interpretation"]["deterministic"] is True
+    # N4 : un suivi déterministe doit aussi laisser sa capacité dans la trace.
+    assert state.data["capability"]["name"] == "revenue_comparison"
 
 
 def test_step_preserves_dimension_filters_and_top() -> None:

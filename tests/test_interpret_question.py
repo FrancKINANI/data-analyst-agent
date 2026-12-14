@@ -381,6 +381,23 @@ def test_order_count_reads_a_single_period() -> None:
     assert result.to_request()["status_filter"] is None
 
 
+def test_step_records_the_selected_order_count_capability(make_llm) -> None:
+    """N4 : le décompte doit laisser sa capacité dans la trace, comme la comparaison."""
+    llm = make_llm(
+        payload=payload(
+            capability="order_count",
+            start_date="2017-01-01",
+            end_date="2017-12-31",
+        )
+    )
+    state = RunState(question="combien de commandes en 2017 ?")
+
+    outcome = QuestionInterpreterStep(llm=llm).run(state)
+
+    assert outcome.outcome is Outcome.CONTINUE
+    assert state.data["capability"]["name"] == "order_count"
+
+
 def test_order_count_missing_period_offers_history_or_period() -> None:
     result = parse_interpretation(payload(capability="order_count"))
 

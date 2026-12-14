@@ -19,6 +19,20 @@ def test_health_reports_registered_packs(api) -> None:
     assert payload["tools"] >= 4
 
 
+def test_run_detail_exposes_the_selected_capability(api_module) -> None:
+    """N4 : la supervision peut nommer la capacité, y compris dans le détail."""
+    from agent.core.orchestration import RunState
+
+    state = RunState(
+        question="compare le revenu du T1 2017 et du T1 2018",
+        data={"capability": {"name": "revenue_comparison", "dimension": None}},
+    )
+    assert api_module._describe_run(state)["capability"] == "revenue_comparison"
+
+    legacy = RunState(question="question antérieure au 2026-12-14")
+    assert api_module._describe_run(legacy)["capability"] is None
+
+
 def test_metrics_expose_the_versioned_registry(api) -> None:
     payload = api.get("/api/metrics").json()
     revenue = payload["measures"]["revenue"]

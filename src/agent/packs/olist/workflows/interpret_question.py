@@ -527,6 +527,7 @@ class QuestionInterpreterStep:
 
         if isinstance(result, OrderCountRequest):
             state.data["order_count_request"] = result.to_request()
+            state.data["capability"] = {"name": result.capability, "dimension": None}
             state.data["interpretation"] = {
                 "reasoning": result.reasoning,
                 "status_filter": result.status_filter,

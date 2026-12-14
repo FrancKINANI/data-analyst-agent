@@ -82,6 +82,12 @@ def _runner(steps: dict[str, Any], router) -> Runner:
     return Runner(steps, router, store=run_store, telemetry=span_recorder)
 
 
+def _selected_capability(state) -> Any:
+    """Nom de la capacité choisie, ou `None` pour un run antérieur à la trace."""
+    selected = state.data.get("capability")
+    return selected.get("name") if isinstance(selected, dict) else selected
+
+
 def _describe_run(state) -> dict[str, Any]:
     """Vue lisible d'un run : étapes, événements, résultat, erreur."""
     return sanitize(
@@ -89,6 +95,7 @@ def _describe_run(state) -> dict[str, Any]:
             "run_id": state.run_id,
             "question": state.question,
             "status": state.status.value,
+            "capability": _selected_capability(state),
             "step_index": state.step_index,
             "attempts": state.attempts,
             "pending_question": state.pending_question,

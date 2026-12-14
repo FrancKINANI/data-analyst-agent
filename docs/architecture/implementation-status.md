@@ -112,13 +112,15 @@ décision ou un incrément.
 
 ## Correctifs du 2026-12-14
 
-Quatre points ont été corrigés après le diagnostic. Les autres restent ouverts.
+Deux points sont corrigés (N4, N5), un défaut n'a pas été reproduit (D1) et un
+autre était déjà couvert par le code (D2). Les constats N1, N2, N3, N6 et D3, D4,
+D5 restent ouverts.
 
 | Point | Correctif | Preuve |
 |---|---|---|
-| D1 — suivis relatifs | l’étape `resolve_temporal_followup` calcule les décalages de trimestre, mois et année **sans modèle**; le prompt de `resolve_followup` porte désormais la même règle pour les formulations qu’il ne reconnaît pas | `tests/test_temporal.py`, `tests/test_resolve_followup.py` ; trois formulations identiques → mêmes périodes, 0,2 s, aucun appel modèle |
+| D1 — suivis relatifs | **non reproduit** : l’étape déterministe `resolve_temporal_followup`, antérieure à ce correctif, résout déjà trimestre, mois et année en français et en anglais. Le prompt de `resolve_followup` porte désormais la même règle pour les formulations hors de ce jeu — ajout défensif, non prouvé comme cause du défaut | `tests/test_temporal.py` ; trois conversations identiques → mêmes périodes, 0,2 s, aucun appel modèle ; `tests/test_resolve_followup.py` pour la règle du prompt |
 | D2 — statut des pannes fournisseur | déjà couvert par la traduction `failure.kind` → `503/504/502` | `tests/test_provider_errors.py` (le rapport E2E décrivait un état antérieur) |
-| N4 — capacité dans la supervision | `list_runs` expose `capability`; l’interpréteur enregistre la capacité choisie pour les parcours analytiques; l’écran de supervision l’affiche | `tests/test_runner_store.py` ; `GET /api/runs` renvoie `revenue_comparison` |
+| N4 — capacité dans la supervision | `list_runs` expose `capability` ; les étapes qui choisissent une capacité l’inscrivent dans l’état (interprétation, décalage déterministe, décompte, dialogue) ; la liste et le détail de supervision l’exposent | `tests/test_runner_store.py`, `tests/test_interpret_question.py`, `tests/test_temporal.py` ; `GET /api/runs` renvoie `revenue_comparison` pour une comparaison **et** pour son suivi déterministe |
 | N5 — base indisponible | tentative de connexion bornée (`PG_CONNECT_TIMEOUT`, 5 s), erreur typée `SourceUnavailable`, `503` avec message sûr au lieu d’un `422` et du texte du pilote | `tests/test_postgres_pool.py`, `tests/test_runner_store.py` ; base arrêtée → `503` en 30,2 s, base relancée → `200` avec les valeurs attendues, sans redémarrage |
 
 Le rétablissement du pool après redémarrage de PostgreSQL a été observé, ce qui
