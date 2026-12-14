@@ -274,9 +274,12 @@ def test_ask_can_select_order_count(
 
 @pytest.mark.db
 def test_ask_defaults_a_missing_period_to_the_full_coverage(
-    api, monkeypatch, make_llm
+    api, monkeypatch, make_llm, olist_dsn
 ) -> None:
     """D3 : « le total des commandes » doit répondre, pas demander une période."""
+    # Sans ce DSN, l'étape interroge le socket PostgreSQL local par défaut et
+    # échoue en 503 : le test ne prouverait rien du défaut de période.
+    monkeypatch.setenv("DATABASE_URL", olist_dsn)
     fake = make_llm(
         payload={
             "capability": "order_count",

@@ -8,7 +8,8 @@
     "start": "next start --hostname 127.0.0.1",
     "lint": "eslint",
     "test": "vitest run",
-    "validate:browser": "node scripts/browser-validation.mjs"
+    "validate:browser": "node scripts/browser-validation.mjs",
+    "validate:browser:real": "node scripts/browser-validation-real.mjs"
   },
   "dependencies": {
     "next": "16.5.1",

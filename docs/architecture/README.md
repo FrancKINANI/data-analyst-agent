@@ -43,3 +43,13 @@ choisit pas une technologie à la place d'un ADR, et il ne transforme pas une
 proposition en décision. Les points ouverts sont listés dans `adr-review.md`.
 Les statuts publiés ailleurs doivent rester cohérents avec
 `implementation-status.md`.
+
+## Tenue à jour
+
+La documentation se met à jour **dans le même changement que le code**, pas
+après coup. Concrètement : `tasks.md` pour l'avancement, ce dossier et
+`implementation-status.md` pour le statut et sa date, le document de domaine
+concerné pour le comportement, un ADR pour toute décision structurante, et
+`specs/001-enterprise-data-agent/plan.md` seulement si le périmètre ou le
+séquencement change. Un document qui décrit un état ancien porte une bannière
+historique datée et un pointeur vers la référence courante, comme `plan.md`.

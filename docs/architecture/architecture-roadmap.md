@@ -178,11 +178,23 @@ déterministe `resolve_temporal_followup` répond correctement en 0,2 s.
 
 **Feature 003 (2026-12-14)** : N1, N2, N3, N6, D3 et D4 sont traités et
 couverts par des tests déterministes ; `kind=conversation` est formalisé par
-ADR-018. Cela ne clôt **aucune phase** : les preuves sont des contrats, pas une
-campagne avec le fournisseur réel. D5 (validation visuelle des états réponse,
-erreur et supervision remplie) reste ouvert, faute de navigateur piloté dans
-l'environnement de travail.
+ADR-018. Les scénarios N1–N3 ont ensuite été **rejoués sur le vrai
+fournisseur** (T042) et les champs de preuve sont **réconciliés avec l'oracle
+SQL** dans le harnais déterministe (T043) : voir
+[`validation/e2e-2026-12-14.md`](../validation/e2e-2026-12-14.md). Cela ne clôt
+**aucune phase** : une exécution unique ne mesure pas la stabilité et ne
+remplace pas une campagne conversationnelle étiquetée.
 
-Établir ensuite une référence du comportement conversationnel général avec le
-vrai fournisseur avant de formaliser le contrat de persistance des espaces de
-travail.
+D5 est capturé deux fois le 2026-12-14 : avec un fournisseur factice
+(`screenshots/feature-003/`, panne, retry, supervision) et avec le **vrai
+modèle** (`screenshots/provider-real/`, dialogue, réponse, suivi réécrit,
+graphique, supervision), reproductible par `npm run validate:browser:real`.
+
+La stabilité des suivis relatifs (D1) est mesurée séparément : 9 suivis sur 9
+corrects sur trois formulations répétées, avec un contrôle déterministe 3/3.
+C'est une absence de défaut sur neuf essais et un seul modèle, pas une
+garantie.
+
+Prochain incrément : élargir cette mesure aux décalages mois/année et à une
+seconde formulation de contexte, puis formaliser le contrat de persistance des
+espaces de travail.

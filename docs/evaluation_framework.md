@@ -26,6 +26,14 @@ des outils de l’agent.
 | Qualification de variation | `change.qualification` avec `mathematically_correct` et `analytically_significant` | distingue un pourcentage exact d'une tendance lisible (N1) |
 | Ancrage des suggestions | aucune suggestion nommant une mesure non exécutable ou une combinaison | le dialogue ne promet pas un calcul inexistant (N2) |
 
+Les trois derniers contrôles sont exercés par deux tests `db` qui passent par
+`/api/ask` réellement : `test_ask_evidence_matches_the_oracle_and_measures_json`
+et `test_ask_canceled_filter_reconciles_and_keeps_the_definition`. Ils vérifient
+la définition canonique contre `measures.json`, la portée effective, la clause
+de statut réellement appliquée, puis les montants de `change.qualification`
+contre l'oracle — sur Olist complet comme sur la fixture réduite de CI (où la
+commande annulée de 999,00 BRL sert de vérité terrain).
+
 Le fichier de référence porte aussi des valeurs pour janvier 2017, T1 2017,
 T1 2018, la comparaison des T1 et les commandes 2017. `test_evaluation.py`
 les valide contre le jeu complet lorsque `olist.orders` contient au moins
@@ -75,6 +83,20 @@ Sans tarifs, `cost_usd` vaut `null`; il n’y a pas de coût supposé. Le rappor
 `data/llm_evaluation.json` est local et non versionné. Ce test n’est pas lancé
 par la CI. Il ne constitue pas une évaluation générale de la fluidité, de la
 qualité des insights ou de la robustesse sur des questions libres.
+
+La stabilité des suivis relatifs (D1) est mesurée par
+`tests/test_followup_stability.py` (marqueur `llm`, activé à la demande) : trois
+formulations de la même intention, rejouées trois fois, avec les périodes
+attendues fixées avant exécution.
+
+Un rejeu manuel des scénarios N1–N3 a été exécuté le 2026-12-14 sur le vrai
+fournisseur (`nvidia/nemotron-3-ultra-550b-a55b`) : cinq questions, six appels
+modèle, latences 9,1–39,1 s, 13 135 jetons rapportés. Les montants filtrés sur
+`canceled` sont identiques à l'oracle SQL. Résultats et limites :
+[`validation/e2e-2026-12-14.md`](validation/e2e-2026-12-14.md). Une exécution
+unique ne mesure pas la stabilité ; D1 fait l'objet d'une mesure séparée
+(3 formulations × 3 essais, 9/9 corrects, contrôle déterministe 3/3) dans la
+même note.
 
 ## 3. Évaluation humaine — prévue
 
@@ -142,7 +164,7 @@ avant exécution pour éviter de juger après coup.
 | Critère | Définition mesurable | Recueil | Statut |
 |---|---|---|---|
 | Compréhension de l’intention | Part des tours où la capacité (ou la clarification) observée correspond à l’étiquette attendue, sur un jeu d’au moins 30 questions dont 10 non analytiques | Étiquettes écrites avant exécution ; comparaison automatique | Non instrumenté ; les tests `llm` couvrent 3 cas analytiques |
-| Rétention du contexte | Part des suivis dont la période, la dimension et les filtres réécrits correspondent à l’attendu, sur trois formulations répétées | Réécriture comparée à une référence ; répétition pour la stabilité | Non chiffré ; D1 du rapport E2E signale une instabilité |
+| Rétention du contexte | Part des suivis dont la période, la dimension et les filtres réécrits correspondent à l’attendu, sur trois formulations répétées | Réécriture comparée à une référence ; répétition pour la stabilité | **9/9 le 2026-12-14** (3 formulations × 3 essais, vrai modèle) ; contrôle déterministe 3/3 ; n = 9, un seul modèle, donc pas une garantie |
 | Qualité de la clarification | (a) part des clarifications suivies d’un tour réussi ; (b) part des clarifications inutiles, c’est-à-dire portant sur une question que le catalogue permettait de traiter ; (c) note humaine 1–5 de spécificité | Journal des tours + grille humaine | Non mesuré ; observations qualitatives seulement |
 | Pertinence des suggestions | Part des suggestions suivies d’une action de l’utilisateur, et respect du plafond d’une suggestion par réponse | Journal des suggestions + clics | Non mesuré |
 | Taux d’outils non nécessaires | Part des tours étiquetés « conversation » ayant déclenché au moins un outil de données | Spans `step.*` et traces d’outils par exécution | Mesurable sans nouveau code ; non mesuré |

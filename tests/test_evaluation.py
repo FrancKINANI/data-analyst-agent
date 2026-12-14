@@ -61,6 +61,17 @@ def _revenue_sql(start: str, end: str, column: str = "price") -> str:
     )
 
 
+def _status_revenue_sql(start: str, end: str, status: str) -> str:
+    """Revenu d'un seul statut : population explicite, filtre indépendant de l'agent."""
+    return (
+        "SELECT coalesce(sum(i.price), 0) "
+        "FROM olist.orders o JOIN olist.order_items i USING (order_id) "
+        f"WHERE o.purchase_ts >= '{start}'::timestamp "
+        f"AND o.purchase_ts < '{end}'::timestamp + interval '1 day' "
+        f"AND o.status = '{status}'"
+    )
+
+
 def _orders_sql(start: str, end: str) -> str:
     return (
         "SELECT count(DISTINCT i.order_id) "
@@ -266,6 +277,167 @@ def test_every_answer_carries_its_evidence(oracle, olist_dsn) -> None:
         assert trace["sql_generated"]
         assert trace["tool"] == "get_monthly_revenue"
         assert trace["provider"] == "olist_postgres"
+
+
+def _expected_relative(base: float, current: float) -> float | None:
+    """Variation relative attendue, recalculée hors de l'agent."""
+    if base == 0:
+        return None
+    return round((current - base) / base * 100, 2)
+
+
+def _ask_comparison(api, make_llm, monkeypatch, *, status_filter: str | None) -> dict:
+    """Rejoue `/api/ask` avec les périodes de référence, modèle factice."""
+    fake = make_llm(
+        payload={
+            "capability": "revenue_comparison",
+            "clarification_required": False,
+            "base_start": "2017-01-01",
+            "base_end": "2017-03-31",
+            "current_start": "2018-01-01",
+            "current_end": "2018-03-31",
+            "status_filter": status_filter,
+            "reasoning": "périodes du jeu de référence",
+        }
+    )
+    monkeypatch.setattr(
+        "agent.core.llm.OpenAICompatibleLLM.from_env", classmethod(lambda cls: fake)
+    )
+    response = api.post(
+        "/api/ask",
+        json={"question": "compare le revenu du T1 2017 et du T1 2018"},
+    )
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def _assert_canonical_is_measures_json(evidence: dict) -> None:
+    """La définition de référence vient de `measures.json`, sans réécriture."""
+    measure = semantic.get_measure("revenue")
+    canonical = evidence["canonical_definition"]
+
+    assert canonical["measure"] == measure.id
+    assert canonical["version"] == measure.version
+    assert canonical["status"] == measure.status
+    assert canonical["text"] == measure.definition
+    assert canonical["formula"] == measure.formula
+    assert canonical["unit"] == measure.unit
+    assert canonical["default_filters"] == dict(measure.default_filters)
+    assert canonical["source"] == "measures.json"
+
+    # N3 : `formula` porte la formule, pas le texte de la définition.
+    assert evidence["formula"] == canonical["formula"]
+    assert evidence["definition"] == canonical["text"]
+    assert evidence["formula"] != evidence["definition"]
+
+
+def _assert_qualification_matches_amounts(qualification: dict, base: float, current: float) -> None:
+    """`change.qualification` ne contredit pas les montants comparés à l'oracle."""
+    assert qualification["base_value"] == pytest.approx(base, abs=TOLERANCE)
+    assert qualification["current_value"] == pytest.approx(current, abs=TOLERANCE)
+    assert qualification["absolute_change"] == pytest.approx(current - base, abs=TOLERANCE)
+
+    expected_relative = _expected_relative(base, current)
+    if expected_relative is None:
+        assert qualification["relative_percent"] is None
+        assert qualification["mathematically_correct"] is False
+        assert "zero_base" in qualification["flags"]
+    else:
+        assert qualification["relative_percent"] == pytest.approx(
+            expected_relative, abs=TOLERANCE
+        )
+        assert qualification["mathematically_correct"] is True
+
+    flags = set(qualification["flags"])
+    threshold = qualification["threshold"]
+    if base and threshold is not None and base < threshold:
+        assert "low_base" in flags
+    if base >= (threshold or 0) and not flags:
+        assert qualification["analytically_significant"] is True
+    if flags:
+        assert qualification["analytically_significant"] is False
+        assert qualification["notes"]
+
+
+@pytest.mark.db
+def test_ask_evidence_matches_the_oracle_and_measures_json(
+    api, monkeypatch, make_llm, oracle, olist_dsn
+) -> None:
+    """T043 : preuve de `/api/ask` réconciliée avec l'oracle et `measures.json`."""
+    monkeypatch.setenv("DATABASE_URL", olist_dsn)
+
+    payload = _ask_comparison(api, make_llm, monkeypatch, status_filter=None)
+    evidence = payload["evidence"]
+
+    _assert_canonical_is_measures_json(evidence)
+
+    expected_base = oracle.scalar(_revenue_sql("2017-01-01", "2017-03-31"))
+    expected_current = oracle.scalar(_revenue_sql("2018-01-01", "2018-03-31"))
+
+    base = payload["result"]["valeurs_annexes"]["base"]["comparable_revenue"]
+    current = payload["result"]["valeurs_annexes"]["current"]["comparable_revenue"]
+    assert base == pytest.approx(expected_base, abs=TOLERANCE)
+    assert current == pytest.approx(expected_current, abs=TOLERANCE)
+
+    change = payload["result"]["valeurs_annexes"]["change"]
+    assert change["absolute"] == pytest.approx(expected_current - expected_base, abs=TOLERANCE)
+    _assert_qualification_matches_amounts(change["qualification"], expected_base, expected_current)
+
+    effective = evidence["effective_calculation"]
+    assert effective["status_filter"] is None
+    assert effective["status_exclusions"] == list(schema.EXCLUDED_STATUSES)
+    assert effective["formula_applied"].startswith(evidence["formula"])
+    assert "NOT IN" in effective["formula_applied"]
+    for status in schema.EXCLUDED_STATUSES:
+        assert f"'{status}'" in effective["formula_applied"]
+    assert effective["period"] == "2017-01-01 → 2017-03-31 ; 2018-01-01 → 2018-03-31"
+
+    # Le SQL réellement exécuté applique bien le filtre de la définition.
+    assert "NOT IN" in evidence["sql_query"]
+    for status in schema.EXCLUDED_STATUSES:
+        assert f"'{status}'" in evidence["sql_query"]
+
+
+@pytest.mark.db
+def test_ask_canceled_filter_reconciles_and_keeps_the_definition(
+    api, monkeypatch, make_llm, oracle, olist_dsn
+) -> None:
+    """T043 : un filtre d'exécution change le calcul, pas la définition (N3)."""
+    monkeypatch.setenv("DATABASE_URL", olist_dsn)
+
+    payload = _ask_comparison(api, make_llm, monkeypatch, status_filter="canceled")
+    evidence = payload["evidence"]
+
+    _assert_canonical_is_measures_json(evidence)
+
+    expected_base = oracle.scalar(
+        _status_revenue_sql("2017-01-01", "2017-03-31", "canceled")
+    )
+    expected_current = oracle.scalar(
+        _status_revenue_sql("2018-01-01", "2018-03-31", "canceled")
+    )
+    assert expected_base > 0, "la fixture doit contenir au moins une commande annulée"
+
+    base = payload["result"]["valeurs_annexes"]["base"]["comparable_revenue"]
+    current = payload["result"]["valeurs_annexes"]["current"]["comparable_revenue"]
+    assert base == pytest.approx(expected_base, abs=TOLERANCE)
+    assert current == pytest.approx(expected_current, abs=TOLERANCE)
+
+    change = payload["result"]["valeurs_annexes"]["change"]
+    _assert_qualification_matches_amounts(change["qualification"], expected_base, expected_current)
+
+    effective = evidence["effective_calculation"]
+    assert effective["status_filter"] == "canceled"
+    assert "canceled" not in effective["status_exclusions"]
+    assert set(effective["status_exclusions"]) == {
+        status for status in schema.ORDER_STATUSES if status != "canceled"
+    }
+    assert effective["formula_applied"] == (
+        evidence["formula"] + " WHERE orders.status = 'canceled'"
+    )
+    assert "restreinte au statut 'canceled'" in effective["status_scope"]
+    assert any("diffère du filtre" in item for item in effective["limitations"])
+    assert "seul le statut 'canceled' est retenu" in payload["response"]
 
 
 def test_response_never_promises_more_than_the_definition() -> None:

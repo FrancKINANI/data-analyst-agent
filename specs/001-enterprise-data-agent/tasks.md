@@ -272,6 +272,36 @@ bornée aux sources autorisées (ADR-004, docs/knowledge/semantic-layer.md).
   (`npm test`), analyse statique et compilation
   verts.
 
+### Note d'exécution — T042 et T043 (2026-12-14)
+
+- **T042** : les scénarios N1–N3 ont été rejoués sur le vrai fournisseur
+  (`nvidia/nemotron-3-ultra-550b-a55b`) et sur Olist complet. Base faible
+  (44 518,20 BRL → +1 547,41 %) qualifiée non significative avec `low_base` et
+  `missing_months` ; comparaison normale significative ; filtre `canceled` seul
+  à 8 561,25 → 13 019,73 BRL, **identiques à l'oracle SQL**, définition
+  canonique intacte ; dialogue général ancré (trois suggestions exécutables) ;
+  question de mesure combinée refusée en `needs_input` sans chiffre inventé.
+  Latences 9,1–39,1 s, 13 135 jetons rapportés pour les six appels, aucun réessai. Détail :
+  [`docs/validation/e2e-2026-12-14.md`](../../docs/validation/e2e-2026-12-14.md).
+- **T043** : deux tests `db` de `tests/test_evaluation.py` comparent désormais
+  `canonical_definition`, `formula`, `effective_calculation` et
+  `change.qualification` à l'oracle indépendant. Verts sur Olist complet
+  (11 tests) et sur la fixture de six commandes (10 verts, 1 ignoré).
+- **Captures navigateur réelles** : Chromium (Playwright 1.56) piloté contre
+  l'interface servie en production locale et l'API réelle. Cinq écrans :
+  dialogue général, réponse analytique, suivi relatif réécrit, graphique,
+  supervision remplie. `web/scripts/browser-validation-real.mjs` échoue si une
+  suggestion de mesure combinée apparaît ou si les montants du T4 2016 ne sont
+  pas rendus.
+- Les réponses brutes restent hors dépôt (`data/validation-2026-12-14/`,
+  désormais ignoré par Git) : la note versionnée ne contient que les constats.
+- Défaut de CI corrigé en chemin :
+  `tests/test_api.py::test_ask_defaults_a_missing_period_to_the_full_coverage`
+  était marqué `db` mais ne configurait jamais `DATABASE_URL`; il interrogeait
+  le socket PostgreSQL par défaut et échouait en `503` sur la CI (d'où l'échec
+  du run 49359225333). Il reçoit maintenant la fixture `olist_dsn` comme les
+  autres tests de base et repasse, sur Olist complet comme sur la fixture.
+
 ### Note d'exécution — interface (J4, 2026-12-13)
 
 - L'état vide de l'espace d'analyse lit `GET /api/capabilities` : catalogue
@@ -305,8 +335,8 @@ réellement calculable. Source de statut :
 - [x] T039 [P] Amendrer ADR-008 (preuve, variation, capacité) et mettre à jour capacités, métriques, évaluation, sécurité, roadmap, statut
 - [x] T040 [P] Tests de régression N1, N2, N3, N6, D3, D4 et contrat du catalogue
 - [x] T041 Valider visuellement les états réponse, erreur et supervision remplie avec un navigateur piloté, puis archiver les captures (D5) — `docs/validation/screenshots/feature-003/`, reproductible via `web/scripts/browser-validation.mjs`
-- [ ] T042 Rejouer les scénarios N1–N3 avec le fournisseur réel et archiver les réponses brutes
-- [ ] T043 Reconcilier les nouveaux champs de preuve avec l'évaluation déterministe (`evidence.canonical_definition`, `effective_calculation`)
+- [x] T042 Rejouer les scénarios N1–N3 avec le fournisseur réel et archiver les réponses brutes — `docs/validation/e2e-2026-12-14.md` ; réponses brutes locales dans `data/validation-2026-12-14/` (ignoré par Git)
+- [x] T043 Reconcilier les nouveaux champs de preuve avec l'évaluation déterministe (`evidence.canonical_definition`, `effective_calculation`) — deux tests `db` dans `tests/test_evaluation.py`, verts sur Olist complet et sur la fixture de CI
 
 ## Backlog restant au 2026-12-14
 
@@ -315,15 +345,15 @@ déclarent non livré. Elle ne crée aucune phase et ne coche rien par analogie.
 
 ### Phase 0 — fiabilité
 
-- [x] D5 : captures navigateur des états réponse, erreur et supervision remplie, archivées dans `docs/validation/` (fournisseur factice ; vrai fournisseur encore à rejouer, T042)
-- [ ] Rejouer les captures avec le vrai fournisseur et vérifier que les états restent identiques
+- [x] D5 : captures navigateur des états réponse, erreur et supervision remplie, archivées dans `docs/validation/` (fournisseur factice ; le rejeu des scénarios N1–N3 avec le vrai fournisseur est fait, T042)
+- [x] Rejouer les captures avec le vrai fournisseur et vérifier que les états restent identiques — cinq écrans réels dans `docs/validation/screenshots/provider-real/`, reproductibles par `npm run validate:browser:real` ; les états de panne et de retry restent couverts par les fournisseurs factices
 - [ ] Étendre le test de redémarrage PostgreSQL aux accès concurrents (N5 n'a été mesuré que séquentiellement)
 
 ### Incrément 5 — preuves et modèle réel
 
-- [ ] Rejouer une campagne avec le vrai fournisseur et archiver les réponses brutes (SQL, traces, latences, jetons) hors dépôt
-- [ ] Mesurer la stabilité des suivis relatifs sur trois formulations répétées (D1 reste non reproduit, pas prouvé stable)
-- [ ] Comparer les nouveaux champs de preuve (`canonical_definition`, `effective_calculation`, `change.qualification`) à l'oracle SQL dans le harnais d'évaluation
+- [x] Rejouer une campagne avec le vrai fournisseur et archiver les réponses brutes (SQL, traces, latences, jetons) hors dépôt — 5 scénarios N1–N3, `docs/validation/e2e-2026-12-14.md`
+- [x] Mesurer la stabilité des suivis relatifs sur trois formulations répétées — 9/9 corrects (3 formulations × 3 essais) et contrôle déterministe 3/3, `docs/validation/e2e-2026-12-14.md` ; mesure rejouable par `tests/test_followup_stability.py` (`-m llm`) ; n = 9, un seul modèle
+- [x] Comparer les nouveaux champs de preuve (`canonical_definition`, `effective_calculation`, `change.qualification`) à l'oracle SQL dans le harnais d'évaluation — T043
 
 ### Incrément 6 — interface
 

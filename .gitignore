@@ -12,10 +12,14 @@ __pycache__/
 
 # Environnement
 .env
+web/AGENTS.md
 
 # Artefacts Archify : HTML interactif non versionné, SVG commités dans docs/diagrams/
 .archify/
 docs/diagrams/*.html
+
+# Réponses brutes des campagnes de validation avec le vrai fournisseur (hors dépôt)
+data/validation-*/
 
 # Artefacts de monitoring local (runs, traces, conversations, budget)
 data/runs.sqlite3

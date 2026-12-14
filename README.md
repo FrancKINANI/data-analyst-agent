@@ -298,6 +298,9 @@ sur PostgreSQL, puis le lint, les tests et le build de l’interface.
 - [Sécurité](docs/security.md) — limites, secrets, identité et contrôles SQL.
 - [Validation de bout en bout (2026-12-13)](docs/validation/e2e-2026-12-13.md) —
   campagne réelle, défauts constatés et recommandation.
+- [Rejeu N1–N3 avec le vrai fournisseur (2026-12-14)](docs/validation/e2e-2026-12-14.md)
+  — montants confrontés à l’oracle, qualification des variations et champs de
+  preuve.
 - [Guide de l’interface](web/README.md) — pages, relais API et commandes de
   l’interface frontale.
 - [Spécification](specs/001-enterprise-data-agent/spec.md) et
@@ -310,4 +313,8 @@ Avant de modifier une analyse, vérifiez la définition correspondante dans le
 registre sémantique et ses tests. Toute nouvelle capacité doit valider ses
 entrées, rester dans le périmètre de sa source et exposer ses preuves et limites.
 Lorsqu’une fonctionnalité n’est pas implémentée, documentez-la comme prévue
-plutôt que de la présenter comme acquise.
+plutôt que de la présenter comme acquise. La documentation se met à jour dans le
+même changement que le code : `tasks.md`, le
+[registre de statut](docs/architecture/implementation-status.md), le document de
+domaine concerné, et un ADR pour toute décision structurante (règle détaillée
+dans [docs/architecture/README.md](docs/architecture/README.md)).
