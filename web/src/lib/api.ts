@@ -294,6 +294,7 @@ export type RunSummary = {
   created_at?: string;
   updated_at?: string;
   question?: string | null;
+  capability?: string | null;
 };
 
 export type RunDetail = RunSummary & {

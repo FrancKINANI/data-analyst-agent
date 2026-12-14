@@ -34,7 +34,12 @@ from agent.core.visualizations import comparison_chart, contribution_chart
 from agent.core.conversation import DEFAULT_RECENT_LIMIT, ConversationStore
 from agent.core.postgres import resolve_dsn, close_all_pools
 from agent.core.telemetry.span import sanitize, SpanRecorder
-from agent.core.types import SqlSafetyError, ToolInputError, UnknownSourceError
+from agent.core.types import (
+    SourceUnavailable,
+    SqlSafetyError,
+    ToolInputError,
+    UnknownSourceError,
+)
 from agent.packs.olist import schema
 from agent.core.orchestration import Runner, RunState, RunStore
 from api.budget import BudgetExceeded, DailyUsageBudget
@@ -60,6 +65,7 @@ FAILURE_STATUS: dict[str, int] = {
     "provider_auth": 502,
     "provider_invalid_response": 502,
     "provider_not_configured": 503,
+    "source_unavailable": 503,
     "validation": 422,
 }
 
@@ -183,6 +189,13 @@ class RevenueDriversRequest(RevenueCompareRequest):
 # ---------------------------------------------------------------------------
 
 
+def _failure_status(state: RunState) -> int:
+    """Code HTTP d'un run échoué : une panne de dépendance n'est pas un 422."""
+    failure = state.data.get("failure") or {}
+    kind = failure.get("kind") if isinstance(failure, dict) else None
+    return FAILURE_STATUS.get(str(kind), 422)
+
+
 @app.exception_handler(ToolInputError)
 def _tool_input_error(_request, error: ToolInputError):
     from fastapi.responses import JSONResponse
@@ -202,6 +215,19 @@ def _unknown_source(_request, error: UnknownSourceError):
     from fastapi.responses import JSONResponse
 
     return JSONResponse(status_code=404, content={"detail": str(error)})
+
+
+@app.exception_handler(SourceUnavailable)
+def _source_unavailable(_request, error: SourceUnavailable):
+    """Base arrêtée ou pool saturé : erreur de dépendance, pas une question invalide.
+
+    Aucun DSN, aucune trace SQL n'est renvoyée. Le client peut réessayer : le
+    pool se rétablit de lui-même dès que la base répond.
+    """
+    from fastapi.responses import JSONResponse
+
+    logger.warning(json.dumps({"event": "source_unavailable", "error": str(error)}))
+    return JSONResponse(status_code=503, content={"detail": str(error)})
 
 
 # ---------------------------------------------------------------------------
@@ -317,7 +343,8 @@ def revenue_compare(request: RevenueCompareRequest) -> dict[str, Any]:
 
     if state.status.value != "done":
         raise HTTPException(
-            status_code=422, detail=state.error or "La comparaison n'a pas abouti."
+            status_code=_failure_status(state),
+            detail=state.error or "La comparaison n'a pas abouti.",
         )
 
     comparison = state.data.get("comparison")
@@ -372,7 +399,7 @@ def revenue_drivers(request: RevenueDriversRequest) -> dict[str, Any]:
 
     if state.status.value != "done":
         raise HTTPException(
-            status_code=422,
+            status_code=_failure_status(state),
             detail=state.error or "La décomposition n'a pas abouti.",
         )
 
@@ -500,7 +527,7 @@ def ask(
     if state.status.value != "done":
         failure = state.data.get("failure") or {}
         kind = failure.get("kind") if isinstance(failure, dict) else None
-        status_code = FAILURE_STATUS.get(str(kind), 422)
+        status_code = _failure_status(state)
         # Journal structuré : identifiants et cause, jamais le prompt ni la clé.
         logger.warning(
             json.dumps(

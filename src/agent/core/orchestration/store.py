@@ -70,8 +70,16 @@ class RunStore:
         summaries = []
         for row in rows:
             question = None
+            capability = None
             try:
-                question = json.loads(row[5]).get("question")
+                data = json.loads(row[5])
+                question = data.get("question")
+                state_data = data.get("data") if isinstance(data, dict) else None
+                selected = (
+                    state_data.get("capability") if isinstance(state_data, dict) else None
+                )
+                # La capacité est écrite sous forme {"name": ...} par les étapes.
+                capability = selected.get("name") if isinstance(selected, dict) else selected
             except (ValueError, AttributeError):
                 # État illisible : la ligne reste visible, la question non.
                 pass
@@ -83,6 +91,7 @@ class RunStore:
                     "created_at": row[3],
                     "updated_at": row[4],
                     "question": question,
+                    "capability": capability,
                 }
             )
         return summaries

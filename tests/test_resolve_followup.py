@@ -156,3 +156,13 @@ def test_prompt_preserves_a_previous_decomposition_axis() -> None:
 
     assert "décomposition par category" in prompt
     assert "nouvel axe" in SYSTEM_PROMPT
+
+
+def test_system_prompt_defines_relative_offsets() -> None:
+    """D1 : un décalage relatif ne doit pas produire un refus.
+
+    Le modèle reste maître du calcul ; le prompt doit au moins porter la règle
+    et un exemple, sinon trois formulations identiques donnent trois résultats.
+    """
+    assert "décalage relatif" in SYSTEM_PROMPT
+    assert "T4 2016" in SYSTEM_PROMPT and "T4 2017" in SYSTEM_PROMPT

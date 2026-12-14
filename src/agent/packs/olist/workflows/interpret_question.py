@@ -544,6 +544,8 @@ class QuestionInterpreterStep:
             )
 
         state.data["periods"] = result.to_periods()
+        # Trace de la sélection : la supervision affiche la capacité choisie.
+        state.data["capability"] = {"name": result.capability, "dimension": result.dimension}
         state.data["interpretation"] = {
             "reasoning": result.reasoning,
             "status_filter": result.status_filter,

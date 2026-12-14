@@ -170,12 +170,12 @@ comparaison contrôlée a démontré un avantage substantiel.
 ## Prochain incrément recommandé
 
 Commencer par les travaux de fiabilité de la phase 0 issus du rapport de
-validation de bout en bout. D1 et D2 sont des défauts circonscrits et
-observables; D3 exige une décision produit sur la valeur par défaut ou la
-demande de précision; D4 et D5 nécessitent une politique de budget et des
-preuves visuelles. La deuxième passe du 2026-12-14 (§11 du rapport) ajoute deux
-points à traiter avec eux : le rétablissement du pool PostgreSQL après un
-redémarrage (N5, à instruire avec D2) et la cohérence du champ `capability`
-(N6, à trancher avant d'exposer la capacité dans la supervision, N4). Établir
-ensuite une référence du comportement conversationnel général avant de formaliser
-le contrat de persistance des espaces de travail.
+validation de bout en bout. **D1, D2, N4 et N5 sont corrigés et vérifiés le
+2026-12-14** (décalage relatif déterministe, statuts de panne fournisseur,
+capacité exposée dans la supervision, panne de base en `503` sans fuite du
+pilote). Restent ouverts : D3 (décision produit sur la valeur par défaut ou la
+demande de précision), D4 et D5 (politique de budget, revue visuelle), N1, N2,
+N3 (qualification des réponses) et N6 (contrat du champ `capability`, à trancher
+avant toute uniformisation). Établir ensuite une référence du comportement
+conversationnel général avant de formaliser le contrat de persistance des
+espaces de travail.

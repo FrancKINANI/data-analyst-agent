@@ -15,6 +15,7 @@ from agent.core.orchestration.state import RunState, RunStatus
 from agent.core.orchestration.step import Outcome, Step, StepOutcome
 from agent.core.orchestration.store import RunStore
 from agent.core.telemetry.span import SpanRecorder
+from agent.core.types import SourceUnavailable
 
 Router = Callable[[RunState], str | None]
 
@@ -114,7 +115,13 @@ class Runner:
                     span.finish(status="error", error=str(error))
                     self.telemetry.record(span)
                 state.status = RunStatus.FAILED
-                state.error = f"{current}: {type(error).__name__}: {error}"
+                if isinstance(error, SourceUnavailable):
+                    # Erreur de dépendance : le client reçoit un message sûr, la
+                    # cause technique reste dans le span et les journaux.
+                    state.data["failure"] = {"kind": "source_unavailable", "step": current}
+                    state.error = f"{current} : la source de données n'a pas répondu."
+                else:
+                    state.error = f"{current}: {type(error).__name__}: {error}"
                 self._event(state, {"type": "failed", "step": current, "error": state.error})
                 return
 

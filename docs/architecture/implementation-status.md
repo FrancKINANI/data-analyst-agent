@@ -88,7 +88,8 @@ instable des décalages relatifs; D2: panne fournisseur présentée en 422; D3:
 absence de période par défaut ou de choix guidé pour un décompte général; D4:
 budget vite atteint et usage parfois estimé; D5: états de réponse, erreur et
 supervision complète non vérifiés visuellement. Aucun de ces points n'est marqué
-résolu par cette évolution documentaire.
+résolu par cette évolution documentaire. Les correctifs du 2026-12-14 sont
+consignés plus bas ; D3, D4 et D5 restent ouverts.
 
 ## Constats de la deuxième passe — 2026-12-14
 
@@ -108,6 +109,23 @@ décision ou un incrément.
 - **N6** : le champ `capability` existe dans les réponses de `/api/ask` mais pas
   dans celles de `/api/revenue/compare` et `/api/revenue/drivers`, et ADR-008 ne
   le définit pas.
+
+## Correctifs du 2026-12-14
+
+Quatre points ont été corrigés après le diagnostic. Les autres restent ouverts.
+
+| Point | Correctif | Preuve |
+|---|---|---|
+| D1 — suivis relatifs | l’étape `resolve_temporal_followup` calcule les décalages de trimestre, mois et année **sans modèle**; le prompt de `resolve_followup` porte désormais la même règle pour les formulations qu’il ne reconnaît pas | `tests/test_temporal.py`, `tests/test_resolve_followup.py` ; trois formulations identiques → mêmes périodes, 0,2 s, aucun appel modèle |
+| D2 — statut des pannes fournisseur | déjà couvert par la traduction `failure.kind` → `503/504/502` | `tests/test_provider_errors.py` (le rapport E2E décrivait un état antérieur) |
+| N4 — capacité dans la supervision | `list_runs` expose `capability`; l’interpréteur enregistre la capacité choisie pour les parcours analytiques; l’écran de supervision l’affiche | `tests/test_runner_store.py` ; `GET /api/runs` renvoie `revenue_comparison` |
+| N5 — base indisponible | tentative de connexion bornée (`PG_CONNECT_TIMEOUT`, 5 s), erreur typée `SourceUnavailable`, `503` avec message sûr au lieu d’un `422` et du texte du pilote | `tests/test_postgres_pool.py`, `tests/test_runner_store.py` ; base arrêtée → `503` en 30,2 s, base relancée → `200` avec les valeurs attendues, sans redémarrage |
+
+Le rétablissement du pool après redémarrage de PostgreSQL a été observé, ce qui
+infirme la formulation de N5 : le défaut mesuré était le **statut HTTP et la
+fuite du texte du pilote**, pas l’absence de reprise. Le délai de 30 s restant
+correspond au `PG_POOL_TIMEOUT` de checkout ; l’abaisser est un réglage
+d’exploitation, pas un correctif de code.
 
 ## Incohérences relevées
 

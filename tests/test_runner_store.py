@@ -14,6 +14,7 @@ from agent.core.orchestration import Runner, RunState, RunStatus, RunStore
 from agent.core.orchestration.runner import MAX_ATTEMPTS
 from agent.core.orchestration.step import Outcome, StepOutcome
 from agent.core.telemetry.span import SpanRecorder
+from agent.core.types import SourceUnavailable
 
 
 class ScriptedStep:
@@ -33,7 +34,10 @@ class ScriptedStep:
 
 def test_run_store_round_trip(tmp_path) -> None:
     store = RunStore(tmp_path / "runs.sqlite3")
-    state = RunState(question="compare 2017", data={"periods": {"base": ["2017-01-01"]}})
+    state = RunState(
+        question="compare 2017",
+        data={"periods": {"base": ["2017-01-01"]}, "capability": {"name": "revenue_comparison"}},
+    )
     state.record({"type": "step_started", "step": "x"})
 
     store.save(state)
@@ -48,6 +52,8 @@ def test_run_store_round_trip(tmp_path) -> None:
     [summary] = store.list_runs()
     assert summary["run_id"] == state.run_id
     assert summary["question"] == "compare 2017"
+    # La supervision doit pouvoir afficher la capacité choisie (constat N4).
+    assert summary["capability"] == "revenue_comparison"
     store.close()
 
 
@@ -161,3 +167,22 @@ def test_orchestration_exports_are_stable() -> None:
 
     for name in ("Runner", "RunState", "RunStatus", "RunStore", "Step", "StepOutcome"):
         assert name in __all__
+
+
+def test_runner_classifies_a_source_outage_without_leaking_the_cause() -> None:
+    """N5 : une panne de base n'est pas une entrée invalide et ne fuit pas."""
+
+    class BrokenSource:
+        name = "query"
+
+        def run(self, state: RunState) -> StepOutcome:
+            raise SourceUnavailable("connection to server at 127.0.0.1 failed")
+
+    runner = Runner({"query": BrokenSource()}, lambda state: "query")
+
+    state = runner.run(RunState(question="compare"))
+
+    assert state.status is RunStatus.FAILED
+    assert state.data["failure"]["kind"] == "source_unavailable"
+    assert "127.0.0.1" not in (state.error or "")
+    assert "source de données" in (state.error or "")

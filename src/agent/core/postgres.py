@@ -24,7 +24,7 @@ from typing import Any, Iterator
 
 from agent.core.guard import validate_query
 from agent.core.registry import DataSource
-from agent.core.types import ToolInputError, ToolResult, jsonable
+from agent.core.types import SourceUnavailable, ToolInputError, ToolResult, jsonable
 
 __all__ = [
     "connect",
@@ -55,12 +55,19 @@ def get_pool(source: DataSource, dsn: str | None = None) -> Any:
         min_size = int(os.environ.get("PG_POOL_MIN_SIZE", "1"))
         max_size = int(os.environ.get("PG_POOL_MAX_SIZE", "10"))
         timeout = float(os.environ.get("PG_POOL_TIMEOUT", "30.0"))
+        # Une base arrêtée ne doit pas immobiliser un emplacement du pool pendant
+        # le délai TCP du système : la tentative de connexion elle-même est bornée.
+        connect_timeout = int(os.environ.get("PG_CONNECT_TIMEOUT", "5"))
         _POOLS[key] = psycopg_pool.ConnectionPool(
             resolved_dsn,
             min_size=min_size,
             max_size=max_size,
             timeout=timeout,
-            kwargs={"autocommit": False, "application_name": f"data-agent:{source.id}"},
+            kwargs={
+                "autocommit": False,
+                "application_name": f"data-agent:{source.id}",
+                "connect_timeout": connect_timeout,
+            },
             open=True,
         )
     return _POOLS[key]
@@ -96,15 +103,22 @@ def connect(source: DataSource, dsn: str | None = None) -> Iterator[Any]:
     pool = get_pool(source, dsn)
     # If pool has min_size=1 and max_size=1, it's effectively a single connection
     # In that case, we can still use pool.connection() which handles lifecycle
-    with pool.connection() as connection:
-        with connection.transaction():
-            # Fixed transaction-mode statement; it contains no user input.
-            connection.execute("SET TRANSACTION READ ONLY")  # nosemgrep
-            connection.execute(
-                "SELECT set_config('statement_timeout', %s, true)",
-                (str(source.statement_timeout_ms),),
-            )
-            yield connection
+    try:
+        with pool.connection() as connection:
+            with connection.transaction():
+                # Fixed transaction-mode statement; it contains no user input.
+                connection.execute("SET TRANSACTION READ ONLY")  # nosemgrep
+                connection.execute(
+                    "SELECT set_config('statement_timeout', %s, true)",
+                    (str(source.statement_timeout_ms),),
+                )
+                yield connection
+    except psycopg.OperationalError as error:
+        # `PoolTimeout` en est une sous-classe : base arrêtée, pool saturé, ou
+        # connexion perdue en cours de requête. Ce n'est pas une entrée invalide.
+        raise SourceUnavailable(
+            "La source de données n'a pas répondu (indisponible, saturée ou délai dépassé)."
+        ) from error
 
 
 def fetch_one(

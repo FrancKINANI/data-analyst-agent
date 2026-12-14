@@ -212,6 +212,7 @@ Accès depuis le rail de navigation. Deux colonnes.
 |---|---|
 | Statut | `done` / `needs_input` / `failed` / `running`, avec pastille de couleur |
 | Question | question posée, tronquée |
+| Capacité | capacité sélectionnée (`revenue_comparison`, `converse`, …), absente des exécutions antérieures au 2026-12-14 |
 | Étapes | nombre d'étapes exécutées |
 | Mise à jour | horodatage relatif |
 

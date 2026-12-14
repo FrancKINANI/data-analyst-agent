@@ -20,6 +20,14 @@ class UnknownSourceError(KeyError):
     """Source ou outil non enregistré."""
 
 
+class SourceUnavailable(RuntimeError):
+    """Base ou pool indisponible : erreur de dépendance, pas une entrée invalide.
+
+    Le message est destiné au client ; la cause technique (connexion refusée,
+    pool saturé, délai) reste dans la trace de l'étape et les journaux.
+    """
+
+
 @dataclass(frozen=True)
 class ToolResult:
     """Sortie structurée d'un outil : données, trace et avertissements."""

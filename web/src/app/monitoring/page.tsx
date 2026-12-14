@@ -348,7 +348,9 @@ export default function MonitoringPage() {
                       {run.question ?? "(question non conservée)"}
                     </span>
                     <span className="font-mono text-[10px] text-muted">
-                      {run.run_id.slice(0, 8)} · étape {run.step_index ?? 0}
+                      {run.run_id.slice(0, 8)}
+                      {run.capability ? ` · ${run.capability}` : ""} · étape{" "}
+                      {run.step_index ?? 0}
                     </span>
                   </button>
                 </li>
