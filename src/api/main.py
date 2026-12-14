@@ -88,6 +88,106 @@ def _selected_capability(state) -> Any:
     return selected.get("name") if isinstance(selected, dict) else selected
 
 
+def capability_metadata(
+    name: str,
+    *,
+    dimension: str | None = None,
+    arguments: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Métadonnée `capability` d'ADR-008, identique sur tous les endpoints.
+
+    Le nom, le type, la source et les mesures viennent du registre : l'API ne
+    recopie pas le catalogue. Les arguments effectivement retenus sont joints
+    quand la capacité en reçoit.
+    """
+    capability = capabilities.get_capability(name)
+    # La source réellement visée prime sur la valeur déclarative du registre.
+    source_id = (arguments or {}).get("source_id") or capability.source_id
+    return {
+        "name": capability.name,
+        "kind": capability.kind,
+        "source_id": source_id,
+        "measures": list(capability.measures),
+        "dimension": dimension,
+        "executable": capability.handler is not None,
+        "arguments": dict(arguments or {}),
+    }
+
+
+def canonical_definition(definition: semantic.MeasureDefinition) -> dict[str, Any]:
+    """Définition de référence, telle qu'elle est écrite dans `measures.json`."""
+    return {
+        "measure": definition.id,
+        "version": definition.version,
+        "status": definition.status,
+        "text": definition.definition,
+        "formula": definition.formula,
+        "unit": definition.unit,
+        "default_filters": dict(definition.default_filters),
+        "source": "measures.json",
+    }
+
+
+def effective_calculation(
+    definition: semantic.MeasureDefinition,
+    *,
+    status_filter: str | None,
+    period: str,
+    limitations: list[str] | None = None,
+) -> dict[str, Any]:
+    """Population réellement calculée : filtre effectif, formule appliquée, portée.
+
+    N3 : un filtre fourni à l'exécution ne réécrit jamais la définition de
+    référence. Cette vue dit ce qui a été filtré, et rappelle que la définition
+    citée par ailleurs reste la définition par défaut.
+    """
+    default_exclusions = list(definition.default_filters.get("exclude_status") or ())
+    if status_filter is None:
+        status_scope = (
+            "population par défaut de la mesure"
+            + (
+                " (statuts exclus : " + ", ".join(default_exclusions) + ")"
+                if default_exclusions
+                else " (aucun statut exclu par défaut)"
+            )
+        )
+        exclusions = default_exclusions
+        formula_applied = definition.formula
+        if default_exclusions:
+            quoted = ", ".join(f"'{status}'" for status in default_exclusions)
+            formula_applied += f" WHERE orders.status NOT IN ({quoted})"
+    else:
+        status_scope = (
+            f"population restreinte au statut {status_filter!r} ; les autres "
+            "statuts ne sont pas comptés, y compris ceux que la définition de "
+            "référence exclut"
+        )
+        exclusions = [
+            status for status in schema.ORDER_STATUSES if status != status_filter
+        ]
+        formula_applied = f"{definition.formula} WHERE orders.status = '{status_filter}'"
+
+    effective_limitations = list(limitations or ())
+    if status_filter is not None:
+        note = (
+            f"Le filtre de statut effectif ({status_filter!r}) diffère du filtre "
+            "par défaut de la mesure : la définition de référence est citée "
+            "mais ne décrit pas cette population."
+        )
+        if note not in effective_limitations:
+            effective_limitations.insert(0, note)
+
+    return {
+        "status_filter": status_filter,
+        "status_exclusions": list(exclusions),
+        "status_scope": status_scope,
+        "formula_applied": formula_applied,
+        "period": period,
+        "scope": "lignes d'article de olist.orders jointes à olist.order_items",
+        "limitations": effective_limitations,
+    }
+
+
 def _describe_run(state) -> dict[str, Any]:
     """Vue lisible d'un run : étapes, événements, résultat, erreur."""
     return sanitize(
@@ -339,7 +439,10 @@ def revenue_compare(request: RevenueCompareRequest) -> dict[str, Any]:
                 "base": [request.base_start.isoformat(), request.base_end.isoformat()],
                 "current": [request.current_start.isoformat(), request.current_end.isoformat()],
                 "status_filter": request.status_filter,
-            }
+            },
+            # N6 : la capacité est inscrite dans l'exécution, pas seulement dans
+            # la réponse HTTP ; la supervision la retrouve comme pour /api/ask.
+            "capability": capability_metadata("revenue_comparison"),
         },
     )
     runner = _runner(
@@ -363,6 +466,7 @@ def revenue_compare(request: RevenueCompareRequest) -> dict[str, Any]:
         {
             **comparison,
             "run_id": state.run_id,
+            "capability": capability_metadata("revenue_comparison"),
             "charts": [chart] if chart else [],
             "visualization": chart,
         }
@@ -396,6 +500,9 @@ def revenue_drivers(request: RevenueDriversRequest) -> dict[str, Any]:
             },
             "dimension": request.dimension,
             "top": request.top,
+            "capability": capability_metadata(
+                "revenue_drivers", dimension=request.dimension
+            ),
         },
     )
     runner = _runner(
@@ -419,6 +526,9 @@ def revenue_drivers(request: RevenueDriversRequest) -> dict[str, Any]:
         {
             **decomposition,
             "run_id": state.run_id,
+            "capability": capability_metadata(
+                "revenue_drivers", dimension=request.dimension
+            ),
             "charts": [chart] if chart else [],
             "visualization": chart,
         }
@@ -833,8 +943,12 @@ def llm_usage(principal: Principal = Depends(get_principal)) -> dict[str, Any]:
 
 
 @app.get("/api/stats", tags=["monitoring"], dependencies=[Depends(require_admin)])
-def stats() -> dict[str, Any]:
-    """Indicateurs d'exploitation : volumes, durées, erreurs."""
+def stats(principal: Principal = Depends(get_principal)) -> dict[str, Any]:
+    """Indicateurs d'exploitation : volumes, durées, erreurs, budget LLM.
+
+    Le budget est exposé ici pour qu'une campagne ne s'arrête pas en 429 sans
+    préavis (D4) ; le détail réel/estimé reste disponible sur `/api/usage`.
+    """
     import json
     from collections import Counter
     from pathlib import Path
@@ -855,6 +969,7 @@ def stats() -> dict[str, Any]:
 
     durations.sort()
     median = durations[len(durations) // 2] if durations else None
+    usage = usage_budget.snapshot(principal.audit_id)
     return {
         "runs": len(runs),
         "by_status": dict(statuses),
@@ -862,6 +977,13 @@ def stats() -> dict[str, Any]:
             "count": len(durations),
             "median": median,
             "max": durations[-1] if durations else None,
+        },
+        "llm_usage": {
+            "date": usage["date"],
+            "calls": usage["calls"],
+            "remaining": usage["remaining"],
+            "tokens_reported": usage["tokens_reported"],
+            "tokens_estimated": usage["tokens_estimated"],
         },
     }
 
@@ -915,6 +1037,12 @@ def _ask_payload(
         if isinstance(trace.get("row_count"), (int, float))
     ]
     chart = comparison_chart(comparison)
+    effective = effective_calculation(
+        definition,
+        status_filter=status,
+        period=f"{_range(base)} ; {_range(current)}",
+        limitations=warnings,
+    )
 
     return {
         "status": "done",
@@ -923,10 +1051,17 @@ def _ask_payload(
         "question": state.question,
         "rewritten_question": state.data.get("rewritten_question"),
         "response": comparison.get("answer"),
+        "capability": capability_metadata("revenue_comparison"),
         "evidence": {
             "indicator": definition.id,
             "indicator_version": definition.version,
-            "formula": definition.definition,
+            # Formule mathématique de la mesure : stable, jamais réécrite par un
+            # filtre d'exécution (N3).
+            "formula": definition.formula,
+            "definition": definition.definition,
+            "canonical_definition": canonical_definition(definition),
+            "effective_calculation": effective,
+            "limitations": effective["limitations"],
             "grain": definition.grain_description or definition.grain,
             "tables_used": tables_used,
             "columns_used": columns_used,
@@ -941,7 +1076,6 @@ def _ask_payload(
                 for trace in traces
                 if trace.get("sql_generated")
             ),
-            "limitations": warnings,
         },
         "result": {
             "valeur_principale": formatted_value,
@@ -1007,15 +1141,25 @@ def _drivers_payload(
         "thread_id": request.thread_id,
         "question": state.question,
         "rewritten_question": state.data.get("rewritten_question"),
-        "capability": {
-            "name": "revenue_drivers",
-            "dimension": decomposition.get("dimension"),
-        },
+        "capability": capability_metadata(
+            "revenue_drivers", dimension=decomposition.get("dimension")
+        ),
         "response": decomposition.get("answer"),
         "evidence": {
             "indicator": definition.id,
             "indicator_version": definition.version,
-            "formula": definition.definition,
+            "formula": definition.formula,
+            "definition": definition.definition,
+            "canonical_definition": canonical_definition(definition),
+            "effective_calculation": effective_calculation(
+                definition,
+                status_filter=decomposition.get("status_filter"),
+                period=(
+                    f"{base.get('start')} → {base.get('end')} ; "
+                    f"{current.get('start')} → {current.get('end')}"
+                ),
+                limitations=warnings,
+            ),
             "grain": definition.grain_description or definition.grain,
             "dimension": decomposition.get("dimension"),
             "dimension_version": decomposition.get("dimension_version"),
@@ -1081,7 +1225,7 @@ def _dialogue_payload(state: RunState, request: AskRequest) -> dict[str, Any]:
         "thread_id": request.thread_id,
         "question": state.question,
         "rewritten_question": state.data.get("rewritten_question"),
-        "capability": {"name": "converse", "dimension": None},
+        "capability": capability_metadata("converse"),
         "response": dialogue.get("reply"),
         "suggestions": list(dialogue.get("suggestions") or ()),
         "evidence": {
@@ -1129,6 +1273,12 @@ def _capability_payload(state: RunState, request: AskRequest) -> dict[str, Any]:
     rows = result.get("rows") or []
     warnings = list(result.get("warnings") or ())
     name = selection.get("name")
+    arguments = {key: value for key, value in selection.items() if key != "name"}
+    metadata = capability_metadata(
+        str(name),
+        dimension=selection.get("dimension"),
+        arguments=arguments,
+    )
 
     if name == "describe_schema":
         if not rows:
@@ -1164,14 +1314,12 @@ def _capability_payload(state: RunState, request: AskRequest) -> dict[str, Any]:
         "thread_id": request.thread_id,
         "question": state.question,
         "rewritten_question": state.data.get("rewritten_question"),
-        "capability": selection,
+        "capability": metadata,
         "response": sentence,
         "evidence": {
             "capability": name,
             "source": selection.get("source_id"),
-            "arguments": {
-                key: value for key, value in selection.items() if key != "name"
-            },
+            "arguments": arguments,
             "sql_query": None,
             "limitations": warnings,
         },
@@ -1220,6 +1368,11 @@ def _order_count_payload(
     )
     columns_used = [column.split(".")[-1] for column in definition.required_columns]
     status = order_count.get("status_filter")
+    default_period = bool(period.get("default"))
+    period_label = f"{period.get('start')} → {period.get('end')}"
+    if default_period:
+        period_label += " (couverture complète : aucune période précisée)"
+    warnings = list(order_count.get("warnings") or ())
 
     return {
         "status": "done",
@@ -1227,17 +1380,25 @@ def _order_count_payload(
         "thread_id": request.thread_id,
         "question": state.question,
         "rewritten_question": state.data.get("rewritten_question"),
-        "capability": {"name": "order_count"},
+        "capability": capability_metadata("order_count"),
         "response": order_count.get("answer"),
         "evidence": {
             "indicator": definition.id,
             "indicator_version": definition.version,
-            "formula": definition.definition,
+            "formula": definition.formula,
+            "definition": definition.definition,
+            "canonical_definition": canonical_definition(definition),
+            "effective_calculation": effective_calculation(
+                definition,
+                status_filter=status,
+                period=period_label,
+                limitations=warnings,
+            ),
             "grain": definition.grain_description or definition.grain,
             "tables_used": tables_used,
             "columns_used": columns_used,
             "filters_applied": {
-                "period": f"{period.get('start')} → {period.get('end')}",
+                "period": period_label,
                 "status": (
                     f"seul le statut {status!r} est retenu"
                     if status
@@ -1249,12 +1410,20 @@ def _order_count_payload(
                 for trace in traces
                 if trace.get("sql_generated")
             ),
-            "limitations": list(order_count.get("warnings") or ()),
+            "limitations": warnings,
         },
         "result": {
             "valeur_principale": f"{formatted} commandes",
             "unite": "commandes",
-            "valeurs_annexes": {"period": period, "value": count},
+            "valeurs_annexes": {
+                "period": period,
+                "value": count,
+                "default_period": default_period,
+                "coverage": {
+                    "start": schema.COVERAGE_START.isoformat(),
+                    "end": schema.COVERAGE_END.isoformat(),
+                },
+            },
         },
         "trace": {
             "tool": "get_order_count",
@@ -1274,7 +1443,15 @@ def _order_count_payload(
             "donnees_manquantes": "Non évalué par ce parcours.",
             "hypotheses": (
                 "Une commande est comptée si elle a au moins une ligne d'article ; "
+                "une commande sans ligne d'article n'est donc pas comptée. "
                 "canceled et unavailable sont exclus par défaut."
+                + (
+                    " Aucune période n'ayant été précisée, le décompte porte sur "
+                    f"toute la couverture disponible ({schema.COVERAGE_START} → "
+                    f"{schema.COVERAGE_END})."
+                    if default_period
+                    else ""
+                )
             ),
         },
         "interpretation": state.data.get("interpretation"),

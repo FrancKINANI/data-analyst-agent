@@ -64,6 +64,25 @@ def test_duplicate_capability_is_refused() -> None:
         )
 
 
+def test_conversation_is_a_documented_fourth_kind() -> None:
+    """ADR-018 : `converse` est une capacité de dialogue, pas d'exécution."""
+    assert capabilities.KINDS == (
+        "analysis",
+        "inspection",
+        "discovery",
+        "conversation",
+    )
+    converse = capabilities.get_capability("converse")
+    assert converse.kind == "conversation"
+    assert converse.handler is None
+    assert converse.measures == ()
+    assert capabilities.catalogue_payload()
+    entry = next(
+        item for item in capabilities.catalogue_payload() if item["name"] == "converse"
+    )
+    assert entry["executable"] is False
+
+
 def test_unknown_kind_is_refused() -> None:
     with pytest.raises(ValueError, match="type inconnu"):
         capabilities.register_capability(

@@ -67,7 +67,12 @@ export function EvidencePanel({ payload }: { payload: AskDone }) {
 
       <div className="space-y-4 border-t border-edge px-5 py-4">
         <dl>
-          <Row label="Définition" value={evidence.formula} />
+          <Row label="Définition" value={evidence.definition ?? evidence.formula} />
+          <Row label="Formule" value={evidence.formula} />
+          <Row
+            label="Filtre effectif"
+            value={evidence.effective_calculation?.status_scope}
+          />
           <Row label="Grain" value={evidence.grain} />
           <Row
             label="Tables"

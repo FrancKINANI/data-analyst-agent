@@ -250,6 +250,7 @@ def test_workflow_reconciles_and_states_no_causality(monkeypatch) -> None:
     from types import SimpleNamespace
 
     from agent.packs.olist.analysis.period_comparison import compare
+    from agent.packs.olist.analysis.variation_qualification import qualify_variation
 
     def fake_compare(*args, **kwargs):
         base = summarise(
@@ -264,10 +265,17 @@ def test_workflow_reconciles_and_states_no_causality(monkeypatch) -> None:
             date(2018, 3, 31),
             [month("2018-01-01", 150.0), month("2018-02-01", 150.0), month("2018-03-01", 150.0)],
         )
+        comparison = compare(base, current)
         return SimpleNamespace(
             base=base,
             current=current,
-            comparison=compare(base, current),
+            comparison=comparison,
+            qualification=qualify_variation(
+                metric="revenue",
+                base_value=base.comparable_revenue,
+                current_value=current.comparable_revenue,
+                relative_percent=comparison.relative_change,
+            ),
             warnings=(),
             traces=({}, {}),
         )

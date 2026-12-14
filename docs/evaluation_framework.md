@@ -21,6 +21,10 @@ des outils de l’agent.
 | Réconciliation | totale à `0.01 BRL` | base, période courante et segments cohérents |
 | Preuves | définition/version, traces SQL et fournisseur attendus | provenance analytique présente |
 | Refus | écriture et mesure indisponible rejetées | contrôles déterministes, sans modèle pour ces cas |
+| Métadonnée de capacité | `name`, `kind`, `measures`, `dimension` identiques sur `/api/ask`, `/api/revenue/compare`, `/api/revenue/drivers` | contrat unique (ADR-008 / ADR-018) |
+| Définition canonique vs calcul effectif | `formula` = formule mathématique, `canonical_definition` inchangée, `effective_calculation` explicite | un filtre d'exécution ne réécrit pas la définition (N3) |
+| Qualification de variation | `change.qualification` avec `mathematically_correct` et `analytically_significant` | distingue un pourcentage exact d'une tendance lisible (N1) |
+| Ancrage des suggestions | aucune suggestion nommant une mesure non exécutable ou une combinaison | le dialogue ne promet pas un calcul inexistant (N2) |
 
 Le fichier de référence porte aussi des valeurs pour janvier 2017, T1 2017,
 T1 2018, la comparaison des T1 et les commandes 2017. `test_evaluation.py`

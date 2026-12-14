@@ -26,6 +26,7 @@ from agent.packs.olist.analysis.period_comparison import (
     PeriodComparison,
     PeriodSummary,
 )
+from agent.packs.olist.analysis.variation_qualification import VariationQualification
 from agent.packs.olist.dimensions import get_dimension_distribution
 from agent.packs.olist.workflows.revenue_change import compare_revenue_periods
 
@@ -80,6 +81,7 @@ class RevenueDrivers:
     answer: str
     warnings: tuple[str, ...]
     traces: tuple[Mapping[str, Any], ...]
+    qualification: VariationQualification
 
     def to_dict(self) -> dict[str, Any]:
         driver = get_measure("revenue")
@@ -107,6 +109,7 @@ class RevenueDrivers:
                 "absolute": self.comparison.absolute_change,
                 "relative_percent": self.comparison.relative_change,
                 "direction": self.comparison.direction,
+                "qualification": self.qualification.to_dict(),
             },
             "segments": [segment.to_dict() for segment in self.decomposition.segments],
             "others": (
@@ -191,6 +194,7 @@ def compare_revenue_drivers(
         decomposition,
         definition.label,
         status_filter,
+        comparison_result.qualification,
     )
 
     return RevenueDrivers(
@@ -206,6 +210,7 @@ def compare_revenue_drivers(
             base_rows.trace,
             current_rows.trace,
         ),
+        qualification=comparison_result.qualification,
     )
 
 
@@ -214,6 +219,7 @@ def _render_answer(
     decomposition: Decomposition,
     dimension_label: str,
     status_filter: str | None,
+    qualification: VariationQualification,
 ) -> str:
     top = decomposition.segments[:3]
     contributors = "; ".join(
@@ -228,11 +234,28 @@ def _render_answer(
             f"{_brl(abs(comparison.absolute_change))} de {comparison.direction} "
             f"({_pct(comparison.relative_change)})."
         ),
+    ]
+
+    if qualification.flags:
+        lines.append(
+            "Lecture de la variation : "
+            + (
+                "non significative en l'état"
+                if not qualification.analytically_significant
+                else "significative"
+            )
+            + " — "
+            + " ".join(qualification.notes)
+        )
+
+    lines.extend(
+        [
         "",
         f"Décomposition par {dimension_label.lower()} "
         f"({decomposition.dimension} v{decomposition.dimension_version}) : "
         f"{contributors}.",
-    ]
+        ]
+    )
 
     unknown = [segment for segment in decomposition.segments if segment.unknown]
     if unknown or (decomposition.others and decomposition.others.unknown):

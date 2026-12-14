@@ -3,14 +3,17 @@
 Le catalogue est **fermé et borné**. Chaque capacité déclare son nom, son type,
 ses arguments autorisés et, quand elle est exécutable directement, un gestionnaire.
 
-Trois types :
+Quatre types (`KINDS`, contrat public — ADR-018) :
 
   - `analysis` : parcours analytique existant (ex. `revenue_comparison`) ; les
     paramètres métier restent validés par l'interprétation, pas par ce module ;
   - `inspection` : introspection de schéma bornée (`describe_schema`) ;
   - `discovery` : ce que le registre contient déjà (sources, outils, capacités) ;
   - `conversation` : réponse en langage naturel ancrée dans le registre, sans
-    calcul (dialogue, description des données, conseil d'analyse).
+    calcul ni exécution SQL (`converse`). Le type décrit **ce que le parcours
+    fait aujourd'hui** : une explication ancrée et sans chiffre. Il n'implique
+    aucune mémoire longue, aucun outil supplémentaire et aucun espace de
+    travail conversationnel : la vision produit reste à construire.
 
 Le modèle choisit un **nom** et quelques arguments ; il ne peut pas inventer une
 capacité, passer un argument non déclaré (par exemple un DSN) ni contourner les

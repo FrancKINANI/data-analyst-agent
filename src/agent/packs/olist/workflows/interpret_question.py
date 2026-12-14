@@ -75,8 +75,15 @@ Règles :
   nombre de commandes distinctes, pas au revenu.
 - Si la question demande le total historique ("depuis le début", "au total",
   "sur toutes les données"), renseigne la couverture complète :
-  {coverage_start} → {coverage_end}. Sinon, ne choisis jamais une période de
-  ton propre chef : laisse les dates à null et une clarification sera posée.
+  {coverage_start} → {coverage_end}.
+- `order_count` sans période : laisse `start_date` et `end_date` à null. Le
+  système comptabilise alors **toute la couverture disponible** et l'indique
+  explicitement dans la réponse. Ne choisis jamais une sous-période de ton
+  propre chef. Une période explicite ou un contexte temporel de suivi reste
+  prioritaire sur ce défaut.
+- Pour les autres analyses (`revenue_comparison`, `revenue_drivers`), ne
+  choisis jamais une période de ton propre chef : laisse les dates à null et
+  une clarification sera posée.
 - Les bornes sont incluses. Utilise le premier et le dernier jour du mois pour
   une comparaison mensuelle complète.
 - Toute date doit tomber entre {coverage_start} et {coverage_end}.
@@ -136,12 +143,16 @@ class OrderCountRequest:
     status_filter: str | None
     reasoning: str = ""
     capability: str = "order_count"
+    # D3 : vrai quand aucune période n'a été fournie et que le décompte porte
+    # sur toute la couverture. La réponse doit alors l'exposer explicitement.
+    default_period: bool = False
 
     def to_request(self) -> dict[str, Any]:
         return {
             "start": self.start.isoformat(),
             "end": self.end.isoformat(),
             "status_filter": self.status_filter,
+            "default_period": self.default_period,
         }
 
 
@@ -318,13 +329,16 @@ def parse_interpretation(
             or not str(payload.get(key)).strip()
         ]
         if missing:
-            # FR-03 : distinguer explicitement le total historique d'un décompte
-            # sur une période, sans choisir une période arbitraire.
-            return Clarification(
-                "Précisez la période du décompte. Deux choix possibles : le "
-                f"total historique sur toute la couverture ({schema.COVERAGE_START} "
-                f"→ {schema.COVERAGE_END}), ou une période précise (par exemple "
-                "2017-01-01 → 2017-12-31)."
+            # D3 : un décompte sans période ni contexte temporel porte sur toute
+            # la couverture disponible. Ce n'est pas une période devinée : les
+            # bornes sont celles du domaine, et la réponse les expose.
+            return OrderCountRequest(
+                start=schema.COVERAGE_START,
+                end=schema.COVERAGE_END,
+                status_filter=status,
+                reasoning=reasoning,
+                capability=capability.name,
+                default_period=True,
             )
         start = _parse_date(payload["start_date"], "start_date")
         end = _parse_date(payload["end_date"], "end_date")
@@ -532,6 +546,7 @@ class QuestionInterpreterStep:
                 "reasoning": result.reasoning,
                 "status_filter": result.status_filter,
                 "capability": result.capability,
+                "default_period": result.default_period,
             }
             state.data["next"] = "order_count"
             return StepOutcome(
@@ -541,6 +556,7 @@ class QuestionInterpreterStep:
                     "start": str(result.start),
                     "end": str(result.end),
                     "status_filter": result.status_filter,
+                    "default_period": result.default_period,
                 },
             )
 

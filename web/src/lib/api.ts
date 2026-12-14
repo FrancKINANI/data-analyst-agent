@@ -142,10 +142,55 @@ export type Trace = {
   provider?: string;
 };
 
+/** Qualification analytique d'une variation (N1) : calcul inchangé, lecture dite. */
+export type VariationQualification = {
+  metric: string;
+  base_value: number;
+  current_value: number;
+  absolute_change: number;
+  relative_percent: number | null;
+  mathematically_correct: boolean;
+  analytically_significant: boolean;
+  threshold?: number | null;
+  flags: string[];
+  notes: string[];
+};
+
+/** Métadonnée `capability` commune aux endpoints (ADR-008 / ADR-018). */
+export type CapabilityMetadata = {
+  name: string;
+  kind: string;
+  source_id?: string | null;
+  measures?: string[];
+  dimension?: string | null;
+  executable?: boolean;
+  arguments?: Record<string, unknown>;
+};
+
 export type Evidence = {
   indicator?: string;
   indicator_version?: number;
+  /** Formule mathématique de la mesure, jamais réécrite par un filtre. */
   formula?: string;
+  /** Texte de la définition de référence (`measures.json`). */
+  definition?: string;
+  canonical_definition?: {
+    measure: string;
+    version: number;
+    status: string;
+    text: string;
+    formula: string;
+    default_filters?: Record<string, unknown>;
+  };
+  effective_calculation?: {
+    status_filter?: string | null;
+    status_exclusions?: string[];
+    status_scope?: string;
+    formula_applied?: string;
+    period?: string;
+    scope?: string;
+    limitations?: string[];
+  };
   grain?: string;
   tables_used?: string[];
   columns_used?: string[];
@@ -172,7 +217,7 @@ export type AskDone = {
   run_id: string;
   question: string;
   rewritten_question?: string | null;
-  capability?: { name: string; dimension?: string | null };
+  capability?: CapabilityMetadata;
   response: string;
   /** Questions proposées par l'assistant, à envoyer en un clic. */
   suggestions?: string[];
@@ -206,6 +251,7 @@ export type AskNeedsInput = {
 export type AskResponse = AskDone | AskNeedsInput;
 
 export type DriversResponse = {
+  capability?: CapabilityMetadata;
   metric: string;
   metric_version: number;
   definition: string;
@@ -220,6 +266,7 @@ export type DriversResponse = {
     absolute: number;
     relative_percent: number | null;
     direction: string;
+    qualification?: VariationQualification;
   };
   segments: {
     key?: string;

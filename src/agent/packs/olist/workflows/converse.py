@@ -31,6 +31,29 @@ MAX_REPLY_CHARS = 4_000
 MAX_SUGGESTIONS = 3
 MAX_SUGGESTION_CHARS = 120
 
+# N2 : deux mesures séparées ne forment pas une mesure calculable. Le texte est
+# déterministe : il ne dépend ni du modèle ni d'une formulation heureuse.
+COMBINED_MEASURE_NOTE = (
+    "Le montant produit et le fret restent deux mesures distinctes : aucune "
+    "mesure combinée (montant produit + fret) n'est définie, approuvée ni "
+    "implémentée. Elle ne peut donc pas être calculée en l'état ; il faudrait "
+    "d'abord la définir (périmètre, grain, doublons) et l'approuver."
+)
+
+_COMBINATION_WORDS = (
+    "inclus",
+    "inclure",
+    "include",
+    "ajout",
+    "add",
+    "combin",
+    "ensemble",
+    "plus le",
+    "avec le",
+    "total",
+    "somme",
+)
+
 SYSTEM_PROMPT = """\
 Tu es l'assistant données d'une équipe e-commerce brésilienne (Olist). Tu parles
 français, de façon directe et concrète, sans emphase commerciale. Tu connais
@@ -65,6 +88,13 @@ Règles :
   et utiles pour décider, pas par une liste de fonctionnalités.
 - Ne mentionne aucun indicateur qui ne figure pas dans le contexte : pas de
   « taux de retour » ni de « marge » s'ils n'y sont pas.
+- Ne présente jamais comme disponible une opération qu'aucune action listée ne
+  peut exécuter. En particulier, ne propose pas d'additionner deux indicateurs
+  (par exemple le fret au montant produit) : dis qu'une telle mesure n'existe
+  pas, et présente-la au plus comme une proposition à définir et approuver.
+- Dans `suggestions`, ne propose que des questions qu'une action listée peut
+  réellement traiter. Une piste exploratoire se formule comme une proposition
+  à définir, jamais comme une action disponible.
 - Pour un conseil d'analyse, propose deux ou trois angles possibles et dis ce
   qu'ils permettraient de décider ; ne prétends jamais connaître la causalité.
 - Si l'objectif de l'utilisateur n'est pas connu, termine par une question
@@ -82,9 +112,85 @@ class Dialogue:
 
     reply: str
     suggestions: tuple[str, ...] = ()
+    # Suggestions écartées parce qu'aucune capacité ne peut les exécuter (N2).
+    dropped_suggestions: tuple[str, ...] = ()
+    notes: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
-        return {"reply": self.reply, "suggestions": list(self.suggestions)}
+        return {
+            "reply": self.reply,
+            "suggestions": list(self.suggestions),
+            "suggestions_dropped": list(self.dropped_suggestions),
+            "grounding_notes": list(self.notes),
+        }
+
+
+def _normalise(text: str) -> str:
+    import unicodedata
+
+    lowered = unicodedata.normalize("NFKD", text.lower())
+    return "".join(char for char in lowered if not unicodedata.combining(char))
+
+
+def _mentions(text: str, term: str) -> bool:
+    return bool(re.search(rf"(?<![\w]){re.escape(_normalise(term))}(?![\w])", _normalise(text)))
+
+
+def registered_measures() -> list[Any]:
+    """Mesures du registre, avec leur statut : la seule base des suggestions."""
+    return list(semantic.all_measures(domain="olist"))
+
+
+def executable_measures() -> set[str]:
+    """Mesures qu'au moins une capacité du catalogue peut réellement calculer."""
+    return {
+        measure
+        for capability in capabilities.all_capabilities()
+        for measure in capability.measures
+    }
+
+
+def measure_mentions(text: str) -> set[str]:
+    """Identifiants de mesures cités par un texte (id, libellé, alias)."""
+    mentions: set[str] = set()
+    for measure in registered_measures():
+        terms = (measure.id, measure.label, *measure.aliases)
+        if any(_mentions(text, term) for term in terms if term):
+            mentions.add(measure.id)
+    return mentions
+
+
+def unexecutable_measure_mentions(text: str) -> set[str]:
+    """Mesures citées qu'aucune capacité ne peut exécuter.
+
+    Une mesure « defined » ou « validated » existe dans le registre mais n'est
+    pas calculable ; une combinaison de deux mesures n'est jamais une capacité.
+    """
+    mentions = measure_mentions(text)
+    executable = executable_measures()
+    unavailable = {
+        measure.id
+        for measure in registered_measures()
+        if measure.status not in {"implemented", "validated"}
+    }
+    found = {measure for measure in mentions if measure not in executable}
+    found |= mentions & unavailable
+    if len(mentions) > 1:
+        # Deux mesures citées ensemble suggèrent une combinaison : aucun outil
+        # ne la calcule, même si chaque mesure prise seule est disponible.
+        found |= mentions
+    return found
+
+
+def measure_combination_note(question: str) -> str | None:
+    """Note déterministe quand la question demande une mesure combinée."""
+    text = _normalise(question)
+    mentions = measure_mentions(question)
+    if not {"revenue", "freight"} <= mentions:
+        return None
+    if not any(word in text for word in _COMBINATION_WORDS):
+        return None
+    return COMBINED_MEASURE_NOTE
 
 
 def data_context() -> str:
@@ -188,11 +294,30 @@ def converse(question: str, llm: LLM, *, summary: str | None = None, history: li
     payload = llm.complete_json(
         build_system_prompt(summary, history), question.strip()
     )
-    return parse_dialogue(payload)
+    dialogue = parse_dialogue(payload, question=question)
+
+    note = measure_combination_note(question)
+    if note is None:
+        return dialogue
+    reply = dialogue.reply
+    if note not in reply:
+        reply = f"{reply}\n\n{note}"
+    return Dialogue(
+        reply=reply,
+        suggestions=dialogue.suggestions,
+        dropped_suggestions=dialogue.dropped_suggestions,
+        notes=(*dialogue.notes, note),
+    )
 
 
-def parse_dialogue(payload: Mapping[str, Any]) -> Dialogue:
-    """Valide la sortie du modèle : texte non vide, suggestions bornées."""
+def parse_dialogue(payload: Mapping[str, Any], *, question: str | None = None) -> Dialogue:
+    """Valide la sortie du modèle : texte non vide, suggestions bornées et
+    ancrées dans le registre (N2).
+
+    Une suggestion qui nomme une mesure non exécutable, ou qui combine deux
+    mesures, est écartée : l'assistant ne doit pas proposer une opération qui
+    n'existe pas.
+    """
     if not isinstance(payload, Mapping):
         raise LLMInvalidResponse("La sortie du modèle n'est pas un objet JSON.")
 
@@ -205,6 +330,7 @@ def parse_dialogue(payload: Mapping[str, Any]) -> Dialogue:
 
     raw_suggestions = payload.get("suggestions")
     suggestions: list[str] = []
+    dropped: list[str] = []
     if isinstance(raw_suggestions, list):
         for item in raw_suggestions:
             if not isinstance(item, str):
@@ -212,12 +338,19 @@ def parse_dialogue(payload: Mapping[str, Any]) -> Dialogue:
             text = item.strip()
             if not text or len(text) > MAX_SUGGESTION_CHARS:
                 continue
+            if unexecutable_measure_mentions(text):
+                dropped.append(text)
+                continue
             if text not in suggestions:
                 suggestions.append(text)
             if len(suggestions) >= MAX_SUGGESTIONS:
                 break
 
-    return Dialogue(reply=reply, suggestions=tuple(suggestions))
+    return Dialogue(
+        reply=reply,
+        suggestions=tuple(suggestions),
+        dropped_suggestions=tuple(dropped),
+    )
 
 
 class DialogueStep:

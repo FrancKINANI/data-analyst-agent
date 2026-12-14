@@ -147,13 +147,25 @@ Cette distinction doit apparaître dans `trust-boundaries.md` et guider l'implé
 
 ## Limites d'usage LLM
 
-- `BUDGET_DAILY_CALLS` et `BUDGET_DAILY_TOKENS` appliquent des plafonds UTC par
-  principal, persistés dans SQLite (`BUDGET_DB`). Le compteur d'appels est
-  réservé avant le réseau ; les jetons sont débités après la réponse.
+- `BUDGET_DAILY_CALLS` (défaut 600) et `BUDGET_DAILY_TOKENS` (défaut 3 000 000)
+  appliquent des plafonds UTC par principal, persistés dans SQLite (`BUDGET_DB`).
+  Le compteur d'appels est réservé avant le réseau ; les jetons sont débités
+  après la réponse. Ces valeurs par défaut ne sont pas augmentées par le
+  durcissement de la comptabilité : un dépassement reste un `429`.
 - Les traces LLM incluent `prompt_tokens`, `completion_tokens` et
-  `usage_estimated`. Si le fournisseur n'envoie pas l'usage, le budget facture
-  `BUDGET_WORST_CASE_TOKENS` (8192 par défaut) et marque l'estimation.
-- le coût en USD n'est pas calculé en ligne. L'évaluation hors ligne conserve les
+  `usage_estimated`. Si le fournisseur n'envoie pas l'usage, le budget débite
+  `BUDGET_WORST_CASE_TOKENS` (16 384 par défaut) et marque l'estimation.
+- **Usage réel et usage estimé ne sont pas confondus** :
+  - `tokens_reported` = usage renvoyé par le fournisseur (réel) ;
+  - `tokens_estimated` = pire cas réservé quand il n'en renvoie pas ;
+  - `tokens_total` = total **débité** du budget, estimations comprises ;
+  - `remaining` est calculé sur le total débité, donc il peut sous-estimer le
+    disponible réel après une estimation.
+  Ces distinctions sont exposées explicitement dans le bloc `accounting` de
+  `GET /api/usage`, et en résumé (`calls`, `remaining`, `tokens_reported`,
+  `tokens_estimated`) dans `GET /api/stats`. Un plafond de sécurité n'est jamais
+  présenté comme une consommation mesurée.
+- Le coût en USD n'est pas calculé en ligne. L'évaluation hors ligne conserve les
   tarifs explicites `LLM_PRICE_INPUT_PER_1M` et `LLM_PRICE_OUTPUT_PER_1M`.
 - Les questions sont limitées à 4 000 caractères ; les limites de pagination
   sont bornées par le serveur.

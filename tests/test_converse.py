@@ -92,6 +92,82 @@ def test_parse_interpretation_routes_converse() -> None:
 
 
 # ---------------------------------------------------------------------------
+# N2 : suggestions ancrées dans le registre, mesure combinée non disponible
+# ---------------------------------------------------------------------------
+
+
+def test_suggestion_combining_two_measures_is_dropped() -> None:
+    dialogue = parse_dialogue(
+        {
+            "reply": "Le fret est une mesure séparée.",
+            "suggestions": [
+                "Compare le revenu total incluant le fret par trimestre",
+                "Compare le revenu du T1 2017 et du T1 2018",
+            ],
+        }
+    )
+
+    assert dialogue.suggestions == ("Compare le revenu du T1 2017 et du T1 2018",)
+    assert dialogue.dropped_suggestions == (
+        "Compare le revenu total incluant le fret par trimestre",
+    )
+
+
+def test_suggestion_naming_an_unavailable_measure_is_dropped() -> None:
+    dialogue = parse_dialogue(
+        {
+            "reply": "La marge n'est pas calculable.",
+            "suggestions": [
+                "Calcule la marge brute du T1 2017",
+                "Compte les commandes du T1 2017",
+            ],
+        }
+    )
+
+    assert dialogue.suggestions == ("Compte les commandes du T1 2017",)
+    assert "Calcule la marge brute du T1 2017" in dialogue.dropped_suggestions
+
+
+def test_freight_question_gets_a_deterministic_availability_note(make_llm) -> None:
+    """Régression N2 : le modèle ne peut pas promettre une mesure inexistante."""
+    llm = make_llm(
+        payload={
+            "reply": "Le revenu et le fret sont deux mesures distinctes.",
+            "suggestions": ["Compare le revenu total incluant le fret"],
+        }
+    )
+
+    dialogue = DialogueStep(llm=llm).run(
+        RunState(question="Include freight in revenue.", data={})
+    )
+    stored = dialogue.state.data["dialogue"]
+
+    assert "n'est définie" in stored["reply"]
+    assert stored["suggestions"] == []
+    assert stored["suggestions_dropped"] == ["Compare le revenu total incluant le fret"]
+    assert stored["grounding_notes"]
+    # La note est ajoutée une seule fois, même si le modèle la reprend.
+    assert stored["reply"].count("aucune mesure combinée") == 1
+
+
+def test_question_without_a_combination_gets_no_extra_note(make_llm) -> None:
+    llm = make_llm(
+        payload={
+            "reply": "Je compare le revenu entre deux périodes.",
+            "suggestions": [],
+        }
+    )
+
+    outcome = DialogueStep(llm=llm).run(
+        RunState(question="compare le revenu du T1 2017 et du T1 2018", data={})
+    )
+    assert outcome.state.data["dialogue"]["grounding_notes"] == []
+    assert outcome.state.data["dialogue"]["reply"] == (
+        "Je compare le revenu entre deux périodes."
+    )
+
+
+# ---------------------------------------------------------------------------
 # Étape d'orchestration
 # ---------------------------------------------------------------------------
 

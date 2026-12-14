@@ -242,6 +242,40 @@ def test_missing_usage_is_charged_at_worst_case_and_marked_estimated(
     assert (calls, tokens) == (1, 2)
 
 
+def test_usage_separates_actual_estimated_and_charged_tokens(api, api_module) -> None:
+    """D4 : un pire cas de sécurité n'est jamais présenté comme mesuré."""
+    principal_id = Principal(
+        user_id="local-dev",
+        tenant_id="local",
+        roles=frozenset({"admin", "analyst"}),
+    ).audit_id
+    api_module.usage_budget.record_tokens(
+        principal_id, 100, 50, usage_estimated=False
+    )
+    api_module.usage_budget.record_tokens(
+        principal_id, 2, 0, usage_estimated=True
+    )
+
+    payload = api.get("/api/usage").json()
+
+    assert payload["tokens_reported"] == 150
+    assert payload["tokens_estimated"] == 2
+    assert payload["tokens_total"] == 152
+    accounting = payload["accounting"]
+    assert accounting["reported_tokens"] == 150
+    assert accounting["estimated_tokens"] == 2
+    assert accounting["charged_tokens"] == 152
+    assert "pas une consommation mesurée" in accounting["estimated_source"]
+    assert payload["remaining"]["tokens"] == (
+        payload["limits"]["tokens"] - 152
+    )
+
+    stats = api.get("/api/stats").json()
+    assert stats["llm_usage"]["tokens_reported"] == 150
+    assert stats["llm_usage"]["tokens_estimated"] == 2
+    assert stats["llm_usage"]["remaining"]["tokens"] == payload["remaining"]["tokens"]
+
+
 def test_monitoring_query_limits_are_bounded(api) -> None:
     assert api.get("/api/runs?limit=501").status_code == 422
     assert api.get("/api/spans?limit=501").status_code == 422

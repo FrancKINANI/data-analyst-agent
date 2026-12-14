@@ -138,13 +138,14 @@ class DailyUsageBudget:
         """Usage du jour, en distinguant tokens rapportés et tokens estimés."""
         with self._connect() as connection:
             calls, tokens, estimated = self._usage(connection, principal_id)
+        reported = max(tokens - estimated, 0)
         return {
             "date": self._today(),
             "principal_id": principal_id,
             "calls": calls,
             "tokens_total": tokens,
             "tokens_estimated": estimated,
-            "tokens_reported": max(tokens - estimated, 0),
+            "tokens_reported": reported,
             "limits": {
                 "calls": self.daily_call_limit,
                 "tokens": self.daily_token_limit,
@@ -152,6 +153,27 @@ class DailyUsageBudget:
             "remaining": {
                 "calls": max(self.daily_call_limit - calls, 0),
                 "tokens": max(self.daily_token_limit - tokens, 0),
+            },
+            # D4 : ne jamais présenter un pire cas de sécurité comme une
+            # consommation mesurée. Le budget est débité du total, dont une
+            # partie seulement est rapportée par le fournisseur.
+            "accounting": {
+                "reported_tokens": reported,
+                "reported_source": "usage renvoyé par le fournisseur",
+                "estimated_tokens": estimated,
+                "estimated_source": (
+                    "pire cas réservé quand le fournisseur ne renvoie pas "
+                    "d'usage : ce n'est pas une consommation mesurée"
+                ),
+                "charged_tokens": tokens,
+                "charged_note": (
+                    "tokens débités du budget ; ils incluent les estimations, "
+                    "donc charged_tokens n'est pas la consommation réelle"
+                ),
+                "remaining_note": (
+                    "restant calculé sur le total débité : il peut sous-estimer "
+                    "le disponible réel après une estimation"
+                ),
             },
         }
 

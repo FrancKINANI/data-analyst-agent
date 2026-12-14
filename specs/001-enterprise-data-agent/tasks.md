@@ -5,10 +5,14 @@
 **Tests** : harnais pytest livré le 2026-12-11 (T017–T020) ; les critères de validation manuelle restent dans quickstart.md.
 
 **Périmètre** : cette liste trace le premier incrément Olist et ses extensions
-livrées jusqu'au 2026-12-13; elle ne représente pas l’ensemble des travaux de
-la vision de l’espace conversationnel de science des données. Les exigences produit FR-011 à FR-017
-restent futures et sont séquencées dans
+livrées jusqu'au 2026-12-14 (dont la phase 9, feature 003) ; elle ne représente
+pas l’ensemble des travaux de la vision de l’espace conversationnel de science
+des données. Les exigences produit FR-011 à FR-017 restent futures et sont
+séquencées dans
 [`docs/architecture/architecture-roadmap.md`](../../docs/architecture/architecture-roadmap.md).
+La section « Backlog restant au 2026-12-14 » reprend les travaux que
+`implementation-status.md` et la roadmap déclarent non livrés : elle existe pour
+que cette liste ne donne pas l’impression d’un périmètre terminé.
 Ne pas déduire leur livraison de tâches cochées dans les phases historiques.
 
 ## Phase 1 : préparation commune
@@ -283,6 +287,59 @@ bornée aux sources autorisées (ADR-004, docs/knowledge/semantic-layer.md).
   l'écran n'avait donc aucun effet. Un test DB vérifie `top=3` et `top=50`.
 - Non livré et assumé : reprise de la conversation après rechargement de page,
   types de graphiques autres que `bar`, export.
+
+## Phase 9 : feature 003 — véracité analytique et contrat de réponse (2026-12-14)
+
+**But** : rendre le contrat de réponse et le catalogue cohérents avec ce qui est
+réellement calculable. Source de statut :
+[`docs/architecture/implementation-status.md`](../../docs/architecture/implementation-status.md).
+
+- [x] T031 [P] Qualifier les variations relatives (base faible, base nulle, signe, mois manquants, couverture partielle) dans `analysis/variation_qualification.py`, seuils par indicateur et configurables
+- [x] T032 [P] Afficher base et valeurs absolues à côté de chaque pourcentage dans les parcours de comparaison et de décomposition
+- [x] T033 Ancrer les suggestions de dialogue dans le registre et refuser explicitement une mesure combinée non définie (`converse.py`)
+- [x] T034 [P] Séparer définition canonique et calcul effectif dans `evidence` (`canonical_definition`, `effective_calculation`), sans réécrire `measures.json`
+- [x] T035 Uniformiser la métadonnée `capability` sur `/api/ask`, `/api/revenue/compare`, `/api/revenue/drivers` et l'inscrire dans le run
+- [x] T036 [P] Défaut historique de `order_count` : toute la couverture, exposée avec définition et exclusions
+- [x] T037 [P] Distinguer usage réel, usage estimé et tokens débités ; exposer le restant
+- [x] T038 [P] Formaliser `kind=conversation` et la métadonnée de capacité dans ADR-018 ; corriger la docstring du registre
+- [x] T039 [P] Amendrer ADR-008 (preuve, variation, capacité) et mettre à jour capacités, métriques, évaluation, sécurité, roadmap, statut
+- [x] T040 [P] Tests de régression N1, N2, N3, N6, D3, D4 et contrat du catalogue
+- [x] T041 Valider visuellement les états réponse, erreur et supervision remplie avec un navigateur piloté, puis archiver les captures (D5) — `docs/validation/screenshots/feature-003/`, reproductible via `web/scripts/browser-validation.mjs`
+- [ ] T042 Rejouer les scénarios N1–N3 avec le fournisseur réel et archiver les réponses brutes
+- [ ] T043 Reconcilier les nouveaux champs de preuve avec l'évaluation déterministe (`evidence.canonical_definition`, `effective_calculation`)
+
+## Backlog restant au 2026-12-14
+
+Cette liste reprend **uniquement** ce que les documents de statut et la roadmap
+déclarent non livré. Elle ne crée aucune phase et ne coche rien par analogie.
+
+### Phase 0 — fiabilité
+
+- [x] D5 : captures navigateur des états réponse, erreur et supervision remplie, archivées dans `docs/validation/` (fournisseur factice ; vrai fournisseur encore à rejouer, T042)
+- [ ] Rejouer les captures avec le vrai fournisseur et vérifier que les états restent identiques
+- [ ] Étendre le test de redémarrage PostgreSQL aux accès concurrents (N5 n'a été mesuré que séquentiellement)
+
+### Incrément 5 — preuves et modèle réel
+
+- [ ] Rejouer une campagne avec le vrai fournisseur et archiver les réponses brutes (SQL, traces, latences, jetons) hors dépôt
+- [ ] Mesurer la stabilité des suivis relatifs sur trois formulations répétées (D1 reste non reproduit, pas prouvé stable)
+- [ ] Comparer les nouveaux champs de preuve (`canonical_definition`, `effective_calculation`, `change.qualification`) à l'oracle SQL dans le harnais d'évaluation
+
+### Incrément 6 — interface
+
+- [ ] Niveau 3 de persistance : lister et reprendre une conversation après rechargement
+- [ ] Niveau 4 de persistance : renommer, archiver, exporter, supprimer
+- [ ] Types de graphiques au-delà de `bar` (courbes, nuages de points, histogrammes) dans le catalogue ADR-012
+- [ ] Export CSV/PNG et partage des cartes
+
+### Vision produit (ADR-016) — non commencé
+
+- [ ] Espaces de travail : objectif, état structuré, tâches, décisions, hypothèses, reprise
+- [ ] Cycle de science des données : formulation, référence, entraînement, validation, artefacts
+- [ ] Base documentaire avec ingestion, permissions et citations (RAG)
+- [ ] Exécution Python isolée et bac à sable (ADR-017)
+- [ ] Text-to-SQL contrôlé : les six conditions d'ADR-005 ne sont pas satisfaites
+- [ ] Déploiement entreprise : OIDC, rôle PostgreSQL dédié, second pack, TLS et sauvegarde
 
 ## Dépendances et ordre d’exécution
 

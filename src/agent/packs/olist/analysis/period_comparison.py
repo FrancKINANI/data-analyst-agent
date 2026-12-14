@@ -30,6 +30,7 @@ class PeriodSummary:
     comparable_revenue: float
     comparable_orders: int
     partial_months: tuple[str, ...] = ()
+    missing_months: tuple[str, ...] = ()
     rows: tuple[Mapping[str, Any], ...] = field(default_factory=tuple)
 
     @property
@@ -89,9 +90,11 @@ def summarise(
     comparable_revenue = 0.0
     comparable_orders = 0
     partial: list[str] = []
+    present: set[str] = set()
 
     for row in rows:
         month = str(row["mois"])
+        present.add(month)
         month_revenue = float(row["revenu_produits"] or 0)
         month_freight = float(row["fret"] or 0)
         month_orders = int(row["commandes"] or 0)
@@ -118,8 +121,23 @@ def summarise(
         comparable_revenue=round(comparable_revenue, 2),
         comparable_orders=comparable_orders,
         partial_months=tuple(partial),
+        missing_months=_missing_months(start, end, present),
         rows=tuple(rows),
     )
+
+
+def _missing_months(start: date, end: date, present: set[str]) -> tuple[str, ...]:
+    """Mois de la période sans aucune ligne : trou de couverture, pas un zéro."""
+    known = {_month_key(month) for month in present}
+    missing: list[str] = []
+    year, month = start.year, start.month
+    while (year, month) <= (end.year, end.month):
+        if (year, month) not in known:
+            missing.append(f"{year:04d}-{month:02d}")
+        month += 1
+        if month > 12:
+            year, month = year + 1, 1
+    return tuple(missing)
 
 
 def compare(base: PeriodSummary, current: PeriodSummary) -> PeriodComparison:

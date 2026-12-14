@@ -398,14 +398,64 @@ def test_step_records_the_selected_order_count_capability(make_llm) -> None:
     assert state.data["capability"]["name"] == "order_count"
 
 
-def test_order_count_missing_period_offers_history_or_period() -> None:
+def test_order_count_without_a_period_defaults_to_the_full_coverage() -> None:
+    """D3 : pas de période explicite → tout l'historique, et c'est signalé."""
     result = parse_interpretation(payload(capability="order_count"))
 
-    assert isinstance(result, Clarification)
-    assert "total historique" in result.question
-    assert schema.COVERAGE_START.isoformat() in result.question
-    assert schema.COVERAGE_END.isoformat() in result.question
-    assert "période précise" in result.question
+    assert isinstance(result, OrderCountRequest)
+    assert result.default_period is True
+    assert result.start == schema.COVERAGE_START
+    assert result.end == schema.COVERAGE_END
+    request = result.to_request()
+    assert request["default_period"] is True
+    assert request["start"] == schema.COVERAGE_START.isoformat()
+    assert request["end"] == schema.COVERAGE_END.isoformat()
+
+
+def test_order_count_with_an_explicit_period_does_not_use_the_default() -> None:
+    result = parse_interpretation(
+        payload(
+            capability="order_count",
+            start_date="2017-01-01",
+            end_date="2017-12-31",
+        )
+    )
+
+    assert isinstance(result, OrderCountRequest)
+    assert result.default_period is False
+    assert result.start.isoformat() == "2017-01-01"
+
+
+def test_order_count_out_of_coverage_is_refused() -> None:
+    with pytest.raises(ToolInputError, match="hors couverture"):
+        parse_interpretation(
+            payload(
+                capability="order_count",
+                start_date="2019-01-01",
+                end_date="2019-12-31",
+            )
+        )
+
+
+def test_temporal_followup_keeps_its_explicit_period(make_llm) -> None:
+    """D3 : un suivi réécrit avec une période n'active pas le défaut historique."""
+    llm = make_llm(
+        payload=payload(
+            capability="order_count",
+            start_date="2017-10-01",
+            end_date="2017-12-31",
+        )
+    )
+    state = RunState(
+        question="et le trimestre précédent ?",
+        data={"rewritten_question": "combien de commandes au T4 2017 ?"},
+    )
+
+    QuestionInterpreterStep(llm=llm).run(state)
+
+    assert state.data["order_count_request"]["default_period"] is False
+    assert state.data["order_count_request"]["start"] == "2017-10-01"
+    assert llm.calls[0][1] == "combien de commandes au T4 2017 ?"
 
 
 def test_drivers_top_is_validated_and_kept() -> None:

@@ -26,6 +26,10 @@ from agent.packs.olist.analysis.period_comparison import (
     compare,
     summarise,
 )
+from agent.packs.olist.analysis.variation_qualification import (
+    VariationQualification,
+    qualify_variation,
+)
 from agent.packs.olist.tools import get_monthly_revenue
 
 
@@ -53,6 +57,7 @@ class RevenueComparison:
     traces: tuple[Mapping[str, Any], ...]
     answer: str
     warnings: tuple[str, ...]
+    qualification: VariationQualification
 
     def to_dict(self) -> dict[str, Any]:
         definition = get_measure("revenue")
@@ -87,6 +92,9 @@ class RevenueComparison:
                 "relative_percent": self.comparison.relative_change,
                 "direction": self.comparison.direction,
                 "comparable": self.comparison.comparable,
+                # N1 : le pourcentage est conservé tel quel ; sa lecture est
+                # qualifiée séparément (base faible, mois manquants, couverture).
+                "qualification": self.qualification.to_dict(),
             },
             "answer": self.answer,
             "warnings": list(self.warnings),
@@ -126,11 +134,24 @@ def compare_revenue_periods(
         current_result.rows,
     )
     comparison = compare(base_summary, current_summary)
+    qualification = qualify_variation(
+        metric="revenue",
+        base_value=base_summary.comparable_revenue,
+        current_value=current_summary.comparable_revenue,
+        relative_percent=comparison.relative_change,
+        base_missing_months=base_summary.missing_months,
+        current_missing_months=current_summary.missing_months,
+        base_partial_months=base_summary.partial_months,
+        current_partial_months=current_summary.partial_months,
+    )
 
     warnings = list(base_result.warnings) + list(current_result.warnings)
     warnings += list(comparison.warnings)
+    warnings += [note for note in qualification.notes if note not in warnings]
 
-    answer = _render_answer(base_summary, current_summary, comparison, status_filter)
+    answer = _render_answer(
+        base_summary, current_summary, comparison, status_filter, qualification
+    )
 
     return RevenueComparison(
         base=base_summary,
@@ -140,6 +161,7 @@ def compare_revenue_periods(
         traces=(base_result.trace, current_result.trace),
         answer=answer,
         warnings=tuple(dict.fromkeys(warnings)),
+        qualification=qualification,
     )
 
 
@@ -154,13 +176,16 @@ def _render_answer(
     current: PeriodSummary,
     comparison: PeriodComparison,
     status_filter: str | None,
+    qualification: VariationQualification,
 ) -> str:
-    """Assemble la réponse : valeur, définition, filtres, limites."""
-    excluded = "aucun (tous statuts inclus)"
-    if status_filter is None:
-        excluded = ", ".join(schema.EXCLUDED_STATUSES)
-    else:
-        excluded = f"seul le statut {status_filter!r} est retenu"
+    """Assemble la réponse : valeurs absolues, variation, définition, filtres.
+
+    La variation relative est toujours accompagnée des deux montants absolus,
+    et sa portée analytique est dite explicitement (N1). La définition citée
+    reste la définition de référence : un filtre d'exécution ne la réécrit pas
+    (N3).
+    """
+    definition = get_measure("revenue")
 
     lines = [
         (
@@ -168,19 +193,51 @@ def _render_answer(
             f"({base.start} → {base.end}) à {_brl(current.comparable_revenue)} "
             f"({current.start} → {current.end}), soit {_brl(abs(comparison.absolute_change))} "
             f"de {comparison.direction} ({_pct(comparison.relative_change)})."
-        ),
-        "",
-        f"Définition ({get_measure('revenue').cite()}) : {get_measure('revenue').definition}.",
-        f"Devise : {schema.CURRENCY}.",
-        f"Statuts : {excluded}.",
-        f"Commandes : {base.comparable_orders} puis {current.comparable_orders}.",
+        )
     ]
+
+    if qualification.flags:
+        lines.append(
+            "Lecture de la variation : "
+            + ("non significative en l'état" if not qualification.analytically_significant else "significative")
+            + " — "
+            + " ".join(qualification.notes)
+        )
+
+    lines.extend(
+        [
+            "",
+            f"Définition de référence ({definition.cite()}) : {definition.definition}.",
+        ]
+    )
+    if status_filter is None:
+        lines.append(
+            "Filtre effectif de cette exécution : filtre par défaut de la mesure "
+            "(" + ", ".join(schema.EXCLUDED_STATUSES) + " exclus)."
+        )
+    else:
+        lines.append(
+            f"Filtre effectif de cette exécution : seul le statut {status_filter!r} "
+            "est retenu ; la définition de référence n'est ni modifiée ni "
+            "applicable telle quelle à cette population."
+        )
+
+    lines.extend(
+        [
+            f"Devise : {schema.CURRENCY}.",
+            f"Commandes : {base.comparable_orders} puis {current.comparable_orders}.",
+        ]
+    )
 
     if base.partial_months or current.partial_months:
         partials = sorted(set(base.partial_months) | set(current.partial_months))
         lines.append(
             "Mois incomplets exclus du total comparable : " + ", ".join(partials) + "."
         )
+
+    missing = sorted(set(base.missing_months) | set(current.missing_months))
+    if missing:
+        lines.append("Mois sans aucune commande : " + ", ".join(missing) + ".")
 
     lines.append("Limites : " + " ".join(schema.KNOWN_LIMITATIONS))
     return "\n".join(lines)
@@ -229,6 +286,8 @@ class RevenueComparisonStep:
             attributes={
                 "relative_percent": result.comparison.relative_change,
                 "comparable": result.comparison.comparable,
+                "variation_flags": list(result.qualification.flags),
+                "variation_significant": result.qualification.analytically_significant,
                 "rows": result.base.months + result.current.months,
             },
         )

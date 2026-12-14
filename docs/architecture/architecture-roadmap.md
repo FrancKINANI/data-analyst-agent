@@ -174,10 +174,15 @@ validation de bout en bout. **N4 et N5 sont corrigés et vérifiés le 2026-12-1
 (capacité exposée dans la supervision ; panne de base en `503` avec message sûr,
 sans fuite du pilote). **D2 était déjà couvert** par la traduction
 `failure.kind` → `503/504/502`, et **D1 n'a pas été reproduit** : l'étape
-déterministe `resolve_temporal_followup` répond correctement en 0,2 s. Restent
-ouverts : D3 (décision produit sur la valeur par défaut ou la demande de
-précision), D4 et D5 (politique de budget, revue visuelle), N1, N2, N3
-(qualification des réponses) et N6 (contrat du champ `capability`, à trancher
-avant toute uniformisation). Établir ensuite une référence du comportement
-conversationnel général avant de formaliser le contrat de persistance des
-espaces de travail.
+déterministe `resolve_temporal_followup` répond correctement en 0,2 s.
+
+**Feature 003 (2026-12-14)** : N1, N2, N3, N6, D3 et D4 sont traités et
+couverts par des tests déterministes ; `kind=conversation` est formalisé par
+ADR-018. Cela ne clôt **aucune phase** : les preuves sont des contrats, pas une
+campagne avec le fournisseur réel. D5 (validation visuelle des états réponse,
+erreur et supervision remplie) reste ouvert, faute de navigateur piloté dans
+l'environnement de travail.
+
+Établir ensuite une référence du comportement conversationnel général avec le
+vrai fournisseur avant de formaliser le contrat de persistance des espaces de
+travail.

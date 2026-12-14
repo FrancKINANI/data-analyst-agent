@@ -38,6 +38,7 @@ autres documents. Une décision est jugée :
 | 014 | Supervision maison | solide | `parent_id` non propagé (limite connue) |
 | 016 | Espace conversationnel de science des données | accepté comme direction cible 2026-12-13 | étend le périmètre produit; aucun espace de travail n’est présenté comme livré |
 | 017 | Exécution contrôlée de travaux de science des données | accepté comme frontière cible 2026-12-13 | bac à sable, artefacts et apprentissage automatique restent planifiés |
+| 018 | Registre des capacités et `kind=conversation` | accepté 2026-12-14 | formalise un type déjà présent ; typage et métadonnée testés sur les trois endpoints |
 
 ## 3. Révisions ratifiées
 

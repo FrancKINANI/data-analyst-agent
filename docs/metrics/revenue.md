@@ -57,6 +57,28 @@ périodes et filtres (SC-001).
 | Mois partiels en début et fin de couverture | signalés comme non comparables |
 | Devise BRL supposée | indiquée dans la réponse |
 
+## Qualification de la variation (N1)
+
+Une variation relative est toujours affichée à côté des deux montants absolus.
+Une variation juste peut ne pas être lisible : c'est le cas quand la base est
+faible, nulle, négative, ou quand un mois de la période ne contient aucune
+commande.
+
+**Seuil initial Olist** : une base comparable inférieure à **100 000,00 BRL** est
+signalée « base faible ». Justification : fin 2016, la base trimestrielle tombait
+à **44 518,20 BRL** (aucune commande en novembre 2016), contre **733 398,94 BRL**
+au plus petit trimestre complet de 2017. 100 000 BRL marque une base inférieure à
+~14 % de ce trimestre de référence ; un pourcentage à quatre chiffres y décrit un
+trou de couverture, pas une croissance.
+
+- Ce seuil est **propre au revenu** : aucun seuil universel n'est appliqué aux
+autres indicateurs.
+- Il est surchargeable sans code : `VARIATION_MIN_BASE_REVENUE_BRL`.
+- La formule reste `SUM(order_items.price)` ; la qualification ne modifie ni le
+  calcul ni `measures.json`.
+- Drapeaux produits : `low_base`, `zero_base`, `negative_base`, `sign_change`,
+  `missing_months`, `partial_coverage`.
+
 ## Décomposition (US2)
 
 Une décomposition par catégorie ou par État doit conserver le total de la période

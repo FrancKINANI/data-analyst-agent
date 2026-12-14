@@ -27,10 +27,17 @@ Quatre types (`KINDS` dans `core/capabilities.py`) :
 | `conversation` | réponse en langage naturel, sans exécution analytique | `DialogueStep` |
 
 Le type `conversation` a été introduit le 2026-12-13 avec le parcours `converse`,
-conformément à la cible d'ADR-016. Le registre accepte
-donc quatre types, alors que la règle « aucun nouveau `kind` sans ADR » (§6)
-n'a pas encore fait l'objet d'un amendement dédié : c'est une décision à
-consigner, pas un acquis silencieux.
+conformément à la cible d'ADR-016, et **formalisé par ADR-018 le 2026-12-14**.
+Il décrit ce que `converse` fait réellement : une réponse en langage naturel
+ancrée dans le registre, sans calcul, sans SQL et sans graphique. Il n'implique
+ni espace de travail, ni mémoire longue, ni plan multi-étapes : la vision
+d'ADR-016 reste une direction, pas un état livré.
+
+Chaque réponse qui nomme une capacité porte la même métadonnée (ADR-018) :
+`name`, `kind`, `source_id`, `measures`, `dimension`, `executable`, `arguments`.
+Elle est produite par `capability_metadata()` dans `src/api/main.py`, exposée par
+`/api/ask`, `/api/revenue/compare` et `/api/revenue/drivers`, et inscrite dans le
+run persisté.
 
 ## 2. Qui décide quoi
 
@@ -55,12 +62,18 @@ Les arguments optionnels portent un `?` dans `inputs` et dans le prompt.
 | `list_capabilities` | discovery | aucun | `CapabilityStep` | — |
 | `revenue_comparison` | analysis | `base_start`, `base_end`, `current_start`, `current_end`, `status_filter?` | `RevenueComparisonStep` | `revenue` |
 | `revenue_drivers` | analysis | mêmes périodes, `dimension?`, `top?` | `RevenueDriversStep` | `revenue` |
-| `order_count` | analysis | `start_date`, `end_date`, `status_filter?` | `OrderCountStep` | `order_count` |
+| `order_count` | analysis | `start_date?`, `end_date?`, `status_filter?` | `OrderCountStep` | `order_count` |
 | `converse` | conversation | aucun argument analytique | `DialogueStep` | — |
 
 Le format de réponse est celui d'ADR-008 (`response`, `evidence`, `result`,
 `trace`, `limitations_globales`) ; les capacités analytiques y ajoutent
 `charts` / `visualization` quand un graphique est justifié (`docs/ui.md`).
+
+`order_count` sans période ni contexte temporel actif prend **toute la
+couverture disponible** (`COVERAGE_START` → `COVERAGE_END`) et l'indique dans la
+réponse, avec la définition, les exclusions de statut par défaut et la règle
+« une commande sans ligne d'article n'est pas comptée ». Une période explicite
+ou un suivi réécrit reste prioritaire.
 
 ## 4. Ce que la sélection ne peut pas faire
 
@@ -144,7 +157,9 @@ Dans `workflows/interpret_question.py` :
   renvoyer la requête typée correspondante.
 
 Un argument absent qui empêche de répondre donne une **clarification**, pas une
-valeur par défaut inventée.
+valeur par défaut inventée. Exception documentée : `order_count` sans période
+utilise toute la couverture disponible, parce que c'est un défaut explicite du
+domaine (bornes connues, signalées dans la réponse), pas une période devinée.
 
 ### 5.7 L'API
 
@@ -173,8 +188,13 @@ graphique (`charts: []`, pas de graphique improvisé).
 ## 6. Règles à ne pas contourner
 
 - **Aucun SQL dans la couche capacité** : elle choisit et valide, l'outil exécute.
-- **Aucun nouveau `kind` sans ADR** : les quatre types sont un contrat public ;
-  l'ajout de `conversation` reste à formaliser (voir §1).
+- **Aucun nouveau `kind` sans ADR** : les quatre types sont un contrat public
+  (ADR-018) ; en ajouter un exige un ADR, un test de contrat et une mise à jour
+  de ce document.
+- **Aucune suggestion non exécutable** : le dialogue ne propose que des actions
+  du catalogue. Une suggestion qui nomme une mesure indisponible ou combine deux
+  mesures est écartée, et une mesure combinée demandée explicitement reçoit une
+  note qui dit qu'elle n'est pas définie (N2).
 - **Les noms sont stables** : ils apparaissent dans les conversations, les
   traces et les tests.
 - **Refuser plutôt que deviner** : une question qui ne correspond à aucune
@@ -187,6 +207,9 @@ graphique (`charts: []`, pas de graphique improvisé).
 ```bash
 pytest tests/test_capabilities.py tests/test_interpret_question.py tests/test_api.py -m "not db"
 curl -s localhost:8000/api/capabilities | jq '.selectable[].name'
+curl -s -H 'Content-Type: application/json' \
+  -d '{"base_start":"2017-01-01","base_end":"2017-03-31","current_start":"2018-01-01","current_end":"2018-03-31"}' \
+  localhost:8000/api/revenue/compare | jq '.capability'
 ```
 
 La seconde commande doit lister exactement le catalogue du tableau §3.

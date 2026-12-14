@@ -273,13 +273,15 @@ def test_ask_can_select_order_count(
 
 
 @pytest.mark.db
-def test_ask_asks_for_a_missing_period(api, monkeypatch, make_llm) -> None:
+def test_ask_defaults_a_missing_period_to_the_full_coverage(
+    api, monkeypatch, make_llm
+) -> None:
+    """D3 : « le total des commandes » doit répondre, pas demander une période."""
     fake = make_llm(
         payload={
             "capability": "order_count",
             "clarification_required": False,
-            "start_date": "2017-01-01",
-            "reasoning": "fin manquante",
+            "reasoning": "total historique",
         }
     )
     monkeypatch.setattr(
@@ -290,10 +292,14 @@ def test_ask_asks_for_a_missing_period(api, monkeypatch, make_llm) -> None:
 
     assert response.status_code == 200, response.text
     payload = response.json()
-    assert payload["status"] == "needs_input"
-    assert "période du décompte" in payload["question"]
-    assert "total historique" in payload["question"]
-    assert "période précise" in payload["question"]
+    assert payload["status"] == "done"
+    assert payload["result"]["valeurs_annexes"]["default_period"] is True
+    assert payload["evidence"]["filters_applied"]["period"].startswith(
+        schema.COVERAGE_START.isoformat()
+    )
+    assert schema.COVERAGE_END.isoformat() in payload["response"]
+    assert "order_count v1" in payload["response"]
+    assert "n'est pas comptée" in payload["response"]
 
 
 @pytest.mark.db
@@ -359,8 +365,12 @@ def test_ask_can_select_schema_introspection(api, monkeypatch, make_llm, olist_d
     assert payload["status"] == "done"
     assert payload["capability"] == {
         "name": "describe_schema",
+        "kind": "inspection",
         "source_id": "olist_postgres",
-        "table": "olist.orders",
+        "measures": [],
+        "dimension": None,
+        "executable": True,
+        "arguments": {"source_id": "olist_postgres", "table": "olist.orders"},
     }
     assert "Métadonnées uniquement" in payload["response"]
     assert payload["evidence"]["capability"] == "describe_schema"
@@ -483,3 +493,263 @@ def test_drivers_route_passes_top_to_the_workflow(api, monkeypatch) -> None:
     assert response.status_code == 200, response.text
     assert seen["top"] == 7
     assert seen["dimension"] == "category"
+
+    # N6 : la capacité est exposée au même format que sur /api/ask.
+    capability = response.json()["capability"]
+    assert capability["name"] == "revenue_drivers"
+    assert capability["kind"] == "analysis"
+    assert capability["measures"] == ["revenue"]
+    assert capability["dimension"] == "category"
+    assert capability["executable"] is False
+
+
+# ---------------------------------------------------------------------------
+# N6 : métadonnée `capability` identique sur les trois endpoints
+# ---------------------------------------------------------------------------
+
+
+def test_revenue_compare_exposes_the_same_capability_metadata(api, monkeypatch) -> None:
+    from agent.core.orchestration.step import StepOutcome
+
+    class RecordingStep:
+        name = "revenue_comparison"
+
+        def run(self, state):
+            state.data["comparison"] = {
+                "metric": "revenue",
+                "metric_version": 1,
+                "definition": schema.MEASURES["revenue"],
+                "currency": "BRL",
+                "status_filter": None,
+                "base": {
+                    "label": "base",
+                    "start": "2017-01-01",
+                    "end": "2017-03-31",
+                    "revenue": 100.0,
+                    "comparable_revenue": 100.0,
+                    "freight": 0.0,
+                    "orders": 1,
+                    "partial_months": [],
+                },
+                "current": {
+                    "label": "current",
+                    "start": "2018-01-01",
+                    "end": "2018-03-31",
+                    "revenue": 150.0,
+                    "comparable_revenue": 150.0,
+                    "freight": 0.0,
+                    "orders": 1,
+                    "partial_months": [],
+                },
+                "change": {
+                    "absolute": 50.0,
+                    "relative_percent": 50.0,
+                    "direction": "hausse",
+                    "comparable": True,
+                },
+                "answer": "comparaison factice",
+                "warnings": [],
+                "traces": [],
+            }
+            state.data["next"] = None
+            return StepOutcome(state)
+
+    import api.main as module
+
+    monkeypatch.setattr(module, "RevenueComparisonStep", lambda: RecordingStep())
+
+    response = api.post(
+        "/api/revenue/compare",
+        json={
+            "base_start": "2017-01-01",
+            "base_end": "2017-03-31",
+            "current_start": "2018-01-01",
+            "current_end": "2018-03-31",
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    capability = response.json()["capability"]
+    assert capability == {
+        "name": "revenue_comparison",
+        "kind": "analysis",
+        "source_id": "olist_postgres",
+        "measures": ["revenue"],
+        "dimension": None,
+        "executable": False,
+        "arguments": {},
+    }
+
+
+# ---------------------------------------------------------------------------
+# N3 : définition canonique et calcul effectif sont distincts
+# ---------------------------------------------------------------------------
+
+
+def test_canceled_only_filter_does_not_rewrite_the_canonical_definition(
+    api, monkeypatch, make_llm
+) -> None:
+    """Régression N3 : formule canonique intacte, filtre effectif explicite."""
+    from agent.core.types import ToolResult
+    from agent.packs.olist.workflows import revenue_change as workflow
+
+    def month(key: str, revenue: float) -> dict:
+        return {"mois": key, "revenu_produits": revenue, "fret": 0.0, "commandes": 1}
+
+    def fake_monthly(start, end, status_filter=None, **kwargs):
+        rows = (
+            [month("2017-01-01", 4_000.0), month("2017-02-01", 4_000.0), month("2017-03-01", 5_019.73)]
+            if str(start).startswith("2017")
+            else [month("2018-01-01", 9_000.0), month("2018-02-01", 9_000.0), month("2018-03-01", 9_000.0)]
+        )
+        return ToolResult(
+            tool="get_monthly_revenue",
+            rows=rows,
+            trace={
+                "tool": "get_monthly_revenue",
+                "sql_generated": "SELECT 1",
+                "row_count": len(rows),
+                "execution_time_ms": 1,
+            },
+        )
+
+    monkeypatch.setattr(workflow, "get_monthly_revenue", fake_monthly)
+    fake = make_llm(
+        payload={
+            "capability": "revenue_comparison",
+            "clarification_required": False,
+            "base_start": "2017-01-01",
+            "base_end": "2017-03-31",
+            "current_start": "2018-01-01",
+            "current_end": "2018-03-31",
+            "status_filter": "canceled",
+            "reasoning": "commandes annulées seulement",
+        }
+    )
+    monkeypatch.setattr(
+        "agent.core.llm.OpenAICompatibleLLM.from_env", classmethod(lambda cls: fake)
+    )
+
+    response = api.post(
+        "/api/ask",
+        json={"question": "compare le revenu du T1 2017 et du T1 2018, annulées seulement"},
+    )
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    evidence = payload["evidence"]
+
+    # La définition de référence n'est pas réécrite par le filtre d'exécution.
+    assert evidence["formula"] == "SUM(order_items.price)"
+    assert evidence["definition"] == schema.MEASURES["revenue"]
+    assert evidence["canonical_definition"]["default_filters"]["exclude_status"] == [
+        "canceled",
+        "unavailable",
+    ]
+    assert "canceled" in evidence["canonical_definition"]["text"]
+
+    effective = evidence["effective_calculation"]
+    assert effective["status_filter"] == "canceled"
+    assert "restreinte au statut 'canceled'" in effective["status_scope"]
+    assert "exclus" not in effective["status_scope"]
+    assert effective["formula_applied"] == (
+        "SUM(order_items.price) WHERE orders.status = 'canceled'"
+    )
+    assert effective["status_exclusions"]
+    assert "canceled" not in effective["status_exclusions"]
+    assert any("diffère du filtre" in item for item in effective["limitations"])
+
+    # Le texte distingue la référence du filtre effectif, sans contradiction.
+    assert "Définition de référence" in payload["response"]
+    assert "seul le statut 'canceled' est retenu" in payload["response"]
+    assert "la définition de référence n'est ni modifiée ni applicable" in payload[
+        "response"
+    ]
+    assert any(
+        "diffère du filtre" in warning for warning in evidence["limitations"]
+    )
+
+    # N6 : la capacité analytique expose la même métadonnée que les autres.
+    assert payload["capability"]["name"] == "revenue_comparison"
+    assert payload["capability"]["kind"] == "analysis"
+    assert payload["capability"]["measures"] == ["revenue"]
+    assert payload["capability"]["dimension"] is None
+
+
+# ---------------------------------------------------------------------------
+# D3 : total historique par défaut, exposé comme tel
+# ---------------------------------------------------------------------------
+
+
+def test_order_count_payload_exposes_the_default_coverage(api, monkeypatch, make_llm) -> None:
+    from agent.core.orchestration.step import StepOutcome
+    from agent.packs.olist.workflows import order_count as order_count_module
+
+    seen: dict = {}
+
+    class RecordingOrderCountStep:
+        name = "order_count"
+
+        def __init__(self, dsn=None):
+            self.dsn = dsn
+
+        def run(self, state):
+            request = state.data["order_count_request"]
+            seen.update(request)
+            state.data["order_count"] = {
+                "metric": "order_count",
+                "metric_version": 1,
+                "definition": schema.MEASURES["order_count"],
+                "unit": "commandes",
+                "status_filter": None,
+                "period": {
+                    "start": request["start"],
+                    "end": request["end"],
+                    "default": request["default_period"],
+                },
+                "value": 99_441,
+                "answer": (
+                    "Aucune période n'ayant été précisée, le décompte porte sur "
+                    "toute la couverture disponible."
+                ),
+                "warnings": [],
+                "traces": [],
+            }
+            state.data["next"] = None
+            return StepOutcome(state)
+
+    monkeypatch.setattr(
+        order_count_module, "OrderCountStep", RecordingOrderCountStep
+    )
+    fake = make_llm(
+        payload={
+            "capability": "order_count",
+            "clarification_required": False,
+            "reasoning": "total historique",
+        }
+    )
+    monkeypatch.setattr(
+        "agent.core.llm.OpenAICompatibleLLM.from_env", classmethod(lambda cls: fake)
+    )
+
+    response = api.post("/api/ask", json={"question": "le total des commandes"})
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert seen["default_period"] is True
+    assert seen["start"] == schema.COVERAGE_START.isoformat()
+    assert seen["end"] == schema.COVERAGE_END.isoformat()
+    assert payload["result"]["valeurs_annexes"]["default_period"] is True
+    assert payload["result"]["valeurs_annexes"]["coverage"] == {
+        "start": schema.COVERAGE_START.isoformat(),
+        "end": schema.COVERAGE_END.isoformat(),
+    }
+    assert payload["evidence"]["filters_applied"]["period"].endswith(
+        "(couverture complète : aucune période précisée)"
+    )
+    assert payload["evidence"]["canonical_definition"]["measure"] == "order_count"
+    assert payload["evidence"]["effective_calculation"]["status_exclusions"] == [
+        "canceled",
+        "unavailable",
+    ]
+    assert "toute la couverture disponible" in payload["response"]

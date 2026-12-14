@@ -30,6 +30,7 @@ class OrderCount:
     answer: str
     warnings: tuple[str, ...]
     traces: tuple[Mapping[str, Any], ...]
+    default_period: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         definition = get_measure("order_count")
@@ -43,6 +44,9 @@ class OrderCount:
             "period": {
                 "start": self.start.isoformat(),
                 "end": self.end.isoformat(),
+                # D3 : la période vient du défaut « couverture complète », pas
+                # d'une question de l'utilisateur.
+                "default": self.default_period,
             },
             "value": self.count,
             "answer": self.answer,
@@ -57,6 +61,7 @@ def count_orders(
     *,
     status_filter: Any = None,
     dsn: str | None = None,
+    default_period: bool = False,
 ) -> OrderCount:
     """Compte les commandes d'une période avec la définition officielle."""
     result = get_order_count(start, end, status_filter, dsn=dsn)
@@ -80,12 +85,25 @@ def count_orders(
             f"Du {start_date} au {end_date}, {count} commande"
             f"{'s' if count > 1 else ''} distincte"
             f"{'s' if count > 1 else ''} avec au moins une ligne d'article."
-        ),
-        "",
-        f"Définition ({definition.cite()}) : {definition.definition}.",
-        status_text,
-        "Limites : " + " ".join(schema.KNOWN_LIMITATIONS),
+        )
     ]
+    if default_period:
+        lines.append(
+            "Aucune période n'ayant été précisée, le décompte porte sur toute "
+            f"la couverture disponible ({schema.COVERAGE_START} → "
+            f"{schema.COVERAGE_END})."
+        )
+    lines.extend(
+        [
+            "",
+            f"Définition ({definition.cite()}) : {definition.definition}.",
+            status_text,
+            "Une commande sans ligne d'article n'est pas comptée : elle ne "
+            "contribue à aucun montant et le décompte reste réconciliable "
+            "avec les totaux.",
+            "Limites : " + " ".join(schema.KNOWN_LIMITATIONS),
+        ]
+    )
 
     return OrderCount(
         start=start_date,
@@ -95,6 +113,7 @@ def count_orders(
         answer="\n".join(lines),
         warnings=tuple(result.warnings),
         traces=(result.trace,),
+        default_period=default_period,
     )
 
 
@@ -127,6 +146,7 @@ class OrderCountStep:
                 request["end"],
                 status_filter=request.get("status_filter"),
                 dsn=self.dsn,
+                default_period=bool(request.get("default_period")),
             )
         except ToolInputError as error:
             return StepOutcome(state, Outcome.FAILED, message=str(error))
@@ -141,5 +161,6 @@ class OrderCountStep:
                 "count": result.count,
                 "start": result.start.isoformat(),
                 "end": result.end.isoformat(),
+                "default_period": result.default_period,
             },
         )
