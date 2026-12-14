@@ -147,3 +147,22 @@ preuves. ADR-001 est historique sur le périmètre global, ADR-013 décrit le
 prototype de mémoire, et `plan.md` / `tasks.md` restent des documents du premier
 incrément. Le statut actuel et la cible sont canoniquement séparés dans
 `implementation-status.md` et `architecture-roadmap.md`.
+
+## 8. Corrections documentaires — 2026-12-14
+
+Ces corrections ne rouvrent aucune décision et ne ratifient rien. Elles
+suppriment des affirmations devenues fausses et consignent ce qui reste à
+trancher.
+
+| Document | Écart constaté | Correction appliquée |
+|---|---|---|
+| `docs/capabilities.md` | « trois types » alors que `KINDS` en compte quatre depuis l'ajout de `conversation` | table et règle mises à jour; la formalisation de ce quatrième type est déclarée en attente |
+| `docs/capabilities.md` | `converse` absent du catalogue livré | ligne ajoutée avec le type `conversation` |
+| `implementation-status.md` | « persistance des conversations » présentée comme acquise | scindée en quatre niveaux : écriture serveur, lecture API, liste/reprise dans l'interface, cycle de vie |
+| `repository-audit-2026-12-13.md` | périmètre annoncé aux ADR-001 à ADR-015 | étendu aux ADR-016 et ADR-017; commit audité, contrôles exécutés et non-exécutés ajoutés |
+| `docs/validation/e2e-2026-12-13.md` | répertoire de preuves brutes présenté comme conservé | requalifié : non archivé, le rapport fait trace |
+| ADR-008 | exemple de message de couverture « sept 2016 — août 2018 » | non modifié : texte illustratif; la couverture effective est lue dans `schema.py` (`2016-09-04` → `2018-10-17`) et le champ `capability` n'est pas défini par l'ADR (constat N6) |
+
+ADR-008 reste donc le contrat de forme; les deux points ouverts sont l'ajout ou
+le retrait de `capability` (N6) et la qualification de la formule quand un
+`status_filter` est fourni (N3).

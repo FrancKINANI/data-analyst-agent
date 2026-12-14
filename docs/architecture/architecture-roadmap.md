@@ -173,5 +173,9 @@ Commencer par les travaux de fiabilité de la phase 0 issus du rapport de
 validation de bout en bout. D1 et D2 sont des défauts circonscrits et
 observables; D3 exige une décision produit sur la valeur par défaut ou la
 demande de précision; D4 et D5 nécessitent une politique de budget et des
-preuves visuelles. Établir ensuite une référence du comportement conversationnel
-général avant de formaliser le contrat de persistance des espaces de travail.
+preuves visuelles. La deuxième passe du 2026-12-14 (§11 du rapport) ajoute deux
+points à traiter avec eux : le rétablissement du pool PostgreSQL après un
+redémarrage (N5, à instruire avec D2) et la cohérence du champ `capability`
+(N6, à trancher avant d'exposer la capacité dans la supervision, N4). Établir
+ensuite une référence du comportement conversationnel général avant de formaliser
+le contrat de persistance des espaces de travail.

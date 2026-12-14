@@ -25,6 +25,7 @@ tenu dans `implementation-status.md`.
 | 13 | `data-context-and-relationships.md` | Comment décrire le schéma, les grains, les jointures, la multiplication des lignes et la provenance ? |
 | 14 | `mgh-note.md` | MGH change-t-elle ADR-005 ou l'orchestration actuelle ? (note non normative) |
 | 15 | `../capabilities.md` | Quelles capacités peuvent être choisies aujourd'hui, et comment en ajouter une ? |
+| 16 | `../validation/e2e-2026-12-13.md` | Qu'a mesuré la campagne réelle, quels défauts (D1–D5, N1–N6) restent ouverts ? |
 
 ## Légende des statuts
 

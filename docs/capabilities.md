@@ -1,6 +1,7 @@
 # Catalogue de capacités
 
-> **Statut : livré le 2026-12-12.** Source de vérité :
+> **Statut : livré le 2026-12-12; révisé le 2026-12-14** pour le quatrième type
+> (`conversation`) et la capacité `converse`. Source de vérité :
 > `src/agent/core/capabilities.py` (capacités du cœur) et
 > `src/agent/packs/olist/__init__.py` (capacités analytiques du pack Olist).
 > Ce document est un reflet : si les deux divergent, le code a raison.
@@ -16,13 +17,20 @@ droit de choisir, et rien d'autre :
 - une sélection hors catalogue est **refusée** avec la liste des choix possibles,
   jamais devinée.
 
-Trois types (`KINDS` dans `core/capabilities.py`) :
+Quatre types (`KINDS` dans `core/capabilities.py`) :
 
 | Type | Sens | Exécution |
 |---|---|---|
 | `inspection` | introspection de schéma bornée | `CapabilityStep` |
 | `discovery` | ce que le registre contient déjà | `CapabilityStep` |
 | `analysis` | parcours analytique existant | une étape dédiée, pas `CapabilityStep` |
+| `conversation` | réponse en langage naturel, sans exécution analytique | `DialogueStep` |
+
+Le type `conversation` a été introduit le 2026-12-13 avec le parcours `converse`,
+conformément à la cible d'ADR-016. Le registre accepte
+donc quatre types, alors que la règle « aucun nouveau `kind` sans ADR » (§6)
+n'a pas encore fait l'objet d'un amendement dédié : c'est une décision à
+consigner, pas un acquis silencieux.
 
 ## 2. Qui décide quoi
 
@@ -48,6 +56,7 @@ Les arguments optionnels portent un `?` dans `inputs` et dans le prompt.
 | `revenue_comparison` | analysis | `base_start`, `base_end`, `current_start`, `current_end`, `status_filter?` | `RevenueComparisonStep` | `revenue` |
 | `revenue_drivers` | analysis | mêmes périodes, `dimension?`, `top?` | `RevenueDriversStep` | `revenue` |
 | `order_count` | analysis | `start_date`, `end_date`, `status_filter?` | `OrderCountStep` | `order_count` |
+| `converse` | conversation | aucun argument analytique | `DialogueStep` | — |
 
 Le format de réponse est celui d'ADR-008 (`response`, `evidence`, `result`,
 `trace`, `limitations_globales`) ; les capacités analytiques y ajoutent
@@ -164,7 +173,8 @@ graphique (`charts: []`, pas de graphique improvisé).
 ## 6. Règles à ne pas contourner
 
 - **Aucun SQL dans la couche capacité** : elle choisit et valide, l'outil exécute.
-- **Aucun nouveau `kind` sans ADR** : les trois types sont un contrat public.
+- **Aucun nouveau `kind` sans ADR** : les quatre types sont un contrat public ;
+  l'ajout de `conversation` reste à formaliser (voir §1).
 - **Les noms sont stables** : ils apparaissent dans les conversations, les
   traces et les tests.
 - **Refuser plutôt que deviner** : une question qui ne correspond à aucune

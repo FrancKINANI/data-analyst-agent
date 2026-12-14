@@ -83,6 +83,10 @@ comme un résultat mesuré.
 
 ## Ce qui n’est pas évalué aujourd’hui
 
+- Collaboration conversationnelle : intention, rétention du contexte, qualité
+  des clarifications, suggestions, cohérence multi-tours et satisfaction ne sont
+  ni instrumentées ni notées ; seules des observations qualitatives existent.
+- Humour, ton et personnalité : volontairement hors barème.
 - Recherche documentaire, rappel@k ou précision de citations : aucune
   récupération documentaire n’est livrée.
 - Coût de modèle dans le CI : non mesuré. Le coût n’est calculé que dans l’essai
@@ -122,3 +126,27 @@ Les critères de sortie proposés par phase figurent dans la
 scénarios multi-étapes, d’espace de travail, documentaires ou de reproductibilité ne sont
 pas implémentés, ils restent des critères futurs et ne sont pas inclus dans le
 statut des évaluations livrées.
+
+## 5. Collaboration conversationnelle — définie, non instrumentée
+
+La vision produit définit des scénarios de conversation (réponse sans outil,
+clarification, planification, contestation d’une hypothèse, continuité,
+reprise). Aucun harnais ne les note aujourd’hui. Les critères ci-dessous sont
+donc des définitions de mesure, pas des résultats ; ils devront être étiquetés
+avant exécution pour éviter de juger après coup.
+
+| Critère | Définition mesurable | Recueil | Statut |
+|---|---|---|---|
+| Compréhension de l’intention | Part des tours où la capacité (ou la clarification) observée correspond à l’étiquette attendue, sur un jeu d’au moins 30 questions dont 10 non analytiques | Étiquettes écrites avant exécution ; comparaison automatique | Non instrumenté ; les tests `llm` couvrent 3 cas analytiques |
+| Rétention du contexte | Part des suivis dont la période, la dimension et les filtres réécrits correspondent à l’attendu, sur trois formulations répétées | Réécriture comparée à une référence ; répétition pour la stabilité | Non chiffré ; D1 du rapport E2E signale une instabilité |
+| Qualité de la clarification | (a) part des clarifications suivies d’un tour réussi ; (b) part des clarifications inutiles, c’est-à-dire portant sur une question que le catalogue permettait de traiter ; (c) note humaine 1–5 de spécificité | Journal des tours + grille humaine | Non mesuré ; observations qualitatives seulement |
+| Pertinence des suggestions | Part des suggestions suivies d’une action de l’utilisateur, et respect du plafond d’une suggestion par réponse | Journal des suggestions + clics | Non mesuré |
+| Taux d’outils non nécessaires | Part des tours étiquetés « conversation » ayant déclenché au moins un outil de données | Spans `step.*` et traces d’outils par exécution | Mesurable sans nouveau code ; non mesuré |
+| Cohérence conversationnelle | Part des incohérences détectées entre tours (valeur, filtre, définition, unité) sur un script multi-tours | Vérification des champs structurés + revue | Non mesuré |
+| Contrôle et satisfaction | Taux d’achèvement de la tâche, nombre de tours jusqu’à la réponse, abandons, retour explicite utile/inutile | Instrumentation produit + panel humain | Non mesuré |
+
+Règles d’interprétation : aucun score agrégé unique ; la latence et le coût se
+mesurent séparément ; l’humour et le ton ne sont pas notés, car ils ne
+constituent pas une exigence. Les latences et jetons observés lors de la
+campagne du 2026-12-13 (médiane 13,7 s, 8–57 s) donnent un ordre de grandeur,
+pas une mesure de qualité conversationnelle.

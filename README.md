@@ -80,6 +80,13 @@ centralisés dans [la référence d’implémentation](docs/architecture/impleme
   et un déploiement de production complet ne sont pas fournis.
 - **Visualisations** : l’API peut fournir des spécifications déclaratives ; les
   types de graphiques pris en charge par l’interface restent limités.
+- **Cycle de vie des conversations** : les messages sont conservés côté serveur
+  et relus par `/api/conversations/{thread_id}`, mais l’interface ne liste pas
+  les conversations, ne les reprend pas après rechargement et ne permet ni
+  renommage, ni archivage, ni export, ni suppression (voir le
+  [registre](docs/architecture/implementation-status.md#persistance-des-conversations--quatre-niveaux-distincts)).
+- **Espaces de travail persistants** : objectifs, tâches, décisions et liens
+  d’artefacts restent une cible d’ADR-016.
 
 Ce dépôt est un prototype de développement, pas une distribution prête à exposer
 sur Internet. Voir [docs/security.md](docs/security.md) avant toute exposition

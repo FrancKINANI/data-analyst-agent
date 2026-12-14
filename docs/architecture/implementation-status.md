@@ -1,10 +1,12 @@
 # Référence de statut d’implémentation
 
-**Référence canonique des statuts au 2026-12-13.** Les documents d’architecture,
-le README et la roadmap résument ce fichier. `implemented` signifie que le
-parcours est réalisé et qu’un test correspondant existe. `partial` indique une
-capacité utilisable dont une partie importante du périmètre manque. `planned`
-désigne une capacité non livrée. La présence d’un module seule ne suffit pas.
+**Référence canonique des statuts au 2026-12-13, révisée le 2026-12-14** pour la
+persistance des conversations et les constats de la deuxième passe E2E. Les
+documents d’architecture, le README et la roadmap résument ce fichier.
+`implemented` signifie que le parcours est réalisé et qu’un test correspondant
+existe. `partial` indique une capacité utilisable dont une partie importante du
+périmètre manque. `planned` désigne une capacité non livrée. La présence d’un
+module seule ne suffit pas.
 
 Les tests sont des preuves présentes dans le dépôt, pas une affirmation qu’ils
 ont tous été relancés pendant cette revue documentaire. Le dépôt comportait déjà
@@ -31,14 +33,35 @@ distinguées des preuves E2E et ne sont pas réputées validées en intégration
 | Évaluation avec modèle réel | partial | `tests/test_llm_evaluation.py` | tests `llm` activés à la demande | 3 cas ; clé fournisseur et DSN requis ; latence/jetons mesurés ; coût seulement si tarifs fournis ; non exécuté en CI | 2026-12-12 |
 | Interface Next.js et visualisations | partial | `web/src/app/`, `web/src/components/`, `src/agent/core/visualizations.py` | `web/src/app/api/[...path]/route.test.ts`, `web/src/lib/chart.test.ts`, `web/src/lib/view.test.ts`, workflow CI lint/test/build | états d’inactivité, de chargement, vide, d’erreur et tronqué rendus ; catalogue fermé et état API lus en direct ; pas de reprise de conversation après rechargement, un seul type de graphique, aucun export ; calculs côté serveur | 2026-12-13 |
 | Authentification API locale et isolation | implemented | `src/api/security.py`, `src/api/main.py`, `src/agent/core/conversation/store.py` | `tests/test_api_security.py`, `tests/test_conversations_api.py` | jeton statique/local, pas d’OIDC ni d’autorisation métier/documentaire complète | 2026-12-12 |
-| Dialogue général ancré dans le registre | partial (arbre de travail du 2026-12-13, validation intégrée en attente) | `src/agent/packs/olist/workflows/converse.py`, API et interpréteur modifiés | `tests/test_converse.py` présent; le test de bout en bout ne l'a pas évalué | contexte Olist borné; pas d'historique général complet confirmé, d'objectif d’espace de travail ou de continuité de projet | 2026-12-13 |
-| Historique conversationnel durable et résumé | implemented (prototype local) | `src/agent/core/conversation/`, SQLite | `tests/test_conversation_store.py`, `tests/test_summary.py`, routes API | résumé dérivé; suivi relatif instable en D1; lifecycle UI et rétention incomplets | 2026-12-13 |
+| Dialogue général ancré dans le registre | partial (commité le 2026-12-13; tests unitaires seulement, pas de validation E2E) | `src/agent/packs/olist/workflows/converse.py`, API et interpréteur modifiés | `tests/test_converse.py` | contexte Olist borné; pas d'historique général complet confirmé, d'objectif d’espace de travail ou de continuité de projet | 2026-12-14 |
+| Mémoire conversationnelle côté serveur et résumé | implemented (prototype local) | `src/agent/core/conversation/`, SQLite | `tests/test_conversation_store.py`, `tests/test_summary.py`, routes API | couvre les niveaux 1 et 2 de la section « Persistance des conversations » ; résumé dérivé; suivi relatif instable en D1; liste, reprise, rétention et cycle de vie non livrés | 2026-12-14 |
 | Espaces de travail et état de projet structuré | planned | Aucun domaine d’espace de travail ni de gestion des membres | Aucun | objectifs, tâches, décisions, hypothèses, reprise, promotion et liens d'artefacts non implémentés | 2026-12-13 |
 | Python et exécution isolée pour la science des données | planned | Aucun environnement d’exécution pour les tâches Python | Aucun | pas de bac à sable ni d'isolation de processus; ne pas exécuter du code arbitraire dans l'API | 2026-12-13 |
 | Visualisations extensibles et artefacts persistés | partial | `src/agent/core/visualizations.py`, composants web | tests de graphiques et d’interface | visualisation déclarative limitée; interface à un type; aucun artefact ou lignage durable des espaces de travail | 2026-12-13 |
 | Cycle de vie de l’apprentissage automatique et des modèles | planned | Aucun | Aucun | formulation, référence de base, entraînement, validation, expériences et stockage non implémentés | 2026-12-13 |
 | Base de connaissances avec récupération et contrôle d’accès | planned | documents de conception `docs/knowledge/`; aucun processus applicatif | Aucun test de récupération | ingestion, index, vérification préalable des permissions, citations et évaluation non implémentés | 2026-12-13 |
 | Préparation à l’entreprise, sources multiples et déploiement | planned | — | aucun test de déploiement ou de second domaine | rôle PostgreSQL dédié, OIDC, contrôles d’accès documentaires, second pack, sauvegarde/TLS/audit opérationnel restent à construire | 2026-12-12 |
+
+## Persistance des conversations : quatre niveaux distincts
+
+« Les messages sont conservés » ne suffit pas à déclarer la conversation
+persistante. Les quatre niveaux ci-dessous sont indépendants ; seul le premier
+est une condition nécessaire, pas une preuve de l’expérience complète.
+
+| Niveau | Ce que l’utilisateur obtient | Preuve | Statut |
+|---|---|---|---|
+| 1. Écriture serveur | Les tours sont enregistrés dans SQLite et relus pour la réécriture des suivis et le résumé | `tests/test_conversation_store.py`, `tests/test_conversations_api.py`, `tests/test_summary.py` | implemented (prototype local) |
+| 2. Lecture par l’API | `GET /api/conversations/{thread_id}` renvoie les tours, le résumé et l’identifiant, isolés par principal | `tests/test_conversations_api.py` | implemented |
+| 3. Liste et reprise dans l’interface | Retrouver ses conversations après rechargement et reprendre le fil | Aucun test ; `web/src` ne liste ni ne recharge de fil | planned |
+| 4. Cycle de vie | Renommer, archiver, exporter, supprimer, avec conservation et propagation | Aucun test, aucun endpoint | planned |
+
+Conséquences à ne pas masquer : l’historique survit au redémarrage du serveur et
+reste lisible par un client qui connaît le `thread_id`, mais un utilisateur qui
+recharge l’interface perd le fil affiché, et aucune conversation ne peut être
+retrouvée, renommée, exportée ou supprimée depuis le produit. L’interface ne
+crée pas non plus de conversation nommée : `thread_id` est choisi côté client au
+premier message (`docs/ui.md`). La phase 1 de la
+[feuille de route](architecture-roadmap.md) porte les niveaux 3 et 4.
 
 ## Frontières importantes
 
@@ -55,9 +78,8 @@ distinguées des preuves E2E et ne sont pas réputées validées en intégration
   experts.
 - Les espaces de travail et l'exécution en science des données décrits par
   l'architecture cible ne sont pas opérationnels. Une capacité `converse`
-  présente dans l'arbre de travail ne
-  prouve ni historique général complet, ni continuité de projet, ni exécution
-  Python analytique.
+  enregistrée ne prouve ni historique général complet, ni continuité de projet,
+  ni exécution Python analytique.
 
 ## Défauts E2E reportés le 2026-12-13
 
@@ -67,6 +89,25 @@ absence de période par défaut ou de choix guidé pour un décompte général; 
 budget vite atteint et usage parfois estimé; D5: états de réponse, erreur et
 supervision complète non vérifiés visuellement. Aucun de ces points n'est marqué
 résolu par cette évolution documentaire.
+
+## Constats de la deuxième passe — 2026-12-14
+
+Même rapport, §11. Ces points sont documentés, non corrigés; chacun attend une
+décision ou un incrément.
+
+- **N1** : une variation sur base faible (`+5 305,04 %` sur `44 518,20 BRL`) est
+  affichée sans être qualifiée comme telle.
+- **N2** : l’agent peut proposer une mesure combinée (prix + frais de port)
+  qu’aucune capacité ne calcule. Cohérence produit.
+- **N3** : `evidence.formula` (définition de référence) contredit
+  `filters_applied.status` quand un `status_filter` est fourni.
+- **N4** : `GET /api/runs` n’expose pas la capacité sélectionnée ; la supervision
+  ne peut pas l’afficher.
+- **N5** : `PoolTimeout` (30 s) après un redémarrage de PostgreSQL, sans
+  rétablissement observé du pool. Fiabilité, phase 0.
+- **N6** : le champ `capability` existe dans les réponses de `/api/ask` mais pas
+  dans celles de `/api/revenue/compare` et `/api/revenue/drivers`, et ADR-008 ne
+  le définit pas.
 
 ## Incohérences relevées
 

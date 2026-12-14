@@ -7,10 +7,20 @@ système, des responsabilités des composants, des flux de données, de la
 feuille de route et du registre de statut, des documents sur les connaissances,
 de la sécurité et de l’évaluation, de la spécification fonctionnelle, du plan
 d’implémentation, de la liste de tâches, du modèle conceptuel de données, des
-ADR-001 à ADR-015 et du rapport de validation de bout en bout du 2026-12-13.
+ADR-001 à ADR-017 et du rapport de validation de bout en bout du 2026-12-13.
 Comparaison de ces affirmations avec l’arborescence source et les modifications
 présentes dans l’arbre de travail. Il s’agit d’un audit documentaire; il ne
 signifie pas que la suite complète de tests a été relancée.
+
+**Traçabilité.** Commit audité : `2a4fa7e` (`main`), le 2026-12-13. Les
+modifications non validées décrites ci-dessous ont depuis été commitées
+(`594cd54`, `6d79ace`, `2a4fa7e`); l’audit n’a pas été rejoué après ces commits.
+La révision documentaire du 2026-12-14 a exécuté, sur ce même commit,
+`PYTHONPATH=src pytest -m "not db"` : 334 réussis, 36 désélectionnés, 2 `xfail`
+(`guard.py`, limites connues). Aucun test `db`, `llm` ou d’interface n’a été
+relancé ce jour-là; aucun test de charge ni de concurrence. Cet audit est
+reproductible en relisant les mêmes fichiers au même commit; il ne se rejoue pas
+comme une campagne E2E.
 
 L’arbre de travail contient déjà des modifications utilisateur au code
 applicatif, aux tests, au README et à la documentation de l’interface. Il
@@ -44,6 +54,13 @@ Le rapport n’a trouvé aucune preuve justifiant une architecture multi-agent e
 recommande de corriger D1 et D2 avant d’étendre l’orchestration. Ces constats
 demeurent ouverts jusqu’à ce qu’une implémentation ultérieure et son rapport de
 validation les clôturent.
+
+La deuxième passe du 2026-12-14 (même rapport, §11) ajoute six constats N1 à N6
+— variation sur base faible non qualifiée, mesure combinée proposée sans outil,
+formule de référence contredisant le filtre appliqué, capacité absente de la
+supervision, pool non rétabli après redémarrage de PostgreSQL, champ
+`capability` inégalement présent — sans clore D1 à D5. Aucune correction n’y a
+été appliquée.
 
 ## Orientations architecturales
 

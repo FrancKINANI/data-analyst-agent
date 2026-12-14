@@ -58,8 +58,9 @@ qu’aux entrées et sorties autorisées par son octroi d’exécution.
 Le dépôt contient actuellement un pack Olist PostgreSQL, un serveur dorsal
 FastAPI, une interface Next.js, une persistance SQLite locale pour les
 conversations, les exécutions et les budgets, ainsi qu’une télémétrie locale
-JSONL. L’arbre de travail contient aussi un parcours conversationnel. Le
-rapport de validation de bout en bout vérifie le parcours analytique borné.
+JSONL. Un parcours conversationnel (`converse`) est désormais commité : il est
+couvert par des tests unitaires et n’a pas été validé par la campagne de bout en
+bout. Celle-ci vérifie le parcours analytique borné.
 Il n’existe pas encore de domaine d’espaces de travail, d’adhésion à un projet,
 de bac à sable Python général, de cycle de vie des artefacts de modèles, de
 récupération documentaire ni de fédération d’identité de production. Les boîtes
