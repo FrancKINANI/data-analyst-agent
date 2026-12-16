@@ -21,6 +21,12 @@ docs/diagrams/*.html
 # Réponses brutes des campagnes de validation avec le vrai fournisseur (hors dépôt)
 data/validation-*/
 
+# Outils locaux (skills, config éditeur) : non versionnés, réinstallés localement
+.agent/
+.agents/
+.specify/
+.vscode/
+
 # Artefacts de monitoring local (runs, traces, conversations, budget)
 data/runs.sqlite3
 data/spans.jsonl

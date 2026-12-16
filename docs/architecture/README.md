@@ -10,22 +10,23 @@ tenu dans `implementation-status.md`.
 
 | # | Document | Question à laquelle il répond |
 |---|---|---|
-| 1 | `../product-vision.md` | Quel produit et quels parcours sont visés ? |
-| 2 | `repository-audit-2026-12-13.md` | Que démontre le dépôt, qu'est-ce qui est obsolète ou ouvert ? |
-| 3 | `implementation-status.md` | Quel est le statut réel, avec code, tests, limites et date de vérification ? |
-| 4 | `system-context.md` | Qui utilise le système, quels systèmes externes, quelles frontières ? |
-| 5 | `system-architecture.md` | Quelles couches, quels composants, quels invariants ? |
-| 6 | `component-responsibilities.md` | Que fait chaque composant, que ne doit-il pas faire ? |
-| 7 | `data-flows.md` | Comment une question devient une réponse prouvée, et comment le travail reprend ? |
-| 8 | `trust-boundaries.md` | Qu'est-ce qui est fiable, qu'est-ce qui ne l'est pas, et où l'approbation est requise ? |
-| 9 | `../security.md` | Quelles protections sont opérationnelles et quelles limites demeurent ? |
-| 10 | `../../specs/001-enterprise-data-agent/data-model.md` | Quels liens conceptuels et quelles données font autorité ? |
-| 11 | `architecture-roadmap.md` | Dans quel ordre construire, avec quels critères de sortie ? |
-| 12 | `adr-review.md` | Quelles décisions sont ratifiées, historiques ou encore ouvertes ? |
-| 13 | `data-context-and-relationships.md` | Comment décrire le schéma, les grains, les jointures, la multiplication des lignes et la provenance ? |
-| 14 | `mgh-note.md` | MGH change-t-elle ADR-005 ou l'orchestration actuelle ? (note non normative) |
-| 15 | `../capabilities.md` | Quelles capacités peuvent être choisies aujourd'hui, et comment en ajouter une ? |
-| 16 | `../validation/e2e-2026-12-13.md` | Qu'a mesuré la campagne réelle, quels défauts (D1–D5, N1–N6) restent ouverts ? |
+| 1 | `constitution.md` | Quels principes ratifiés gouvernent le projet, et où sont-ils amendés ? |
+| 2 | `../product-vision.md` | Quel produit et quels parcours sont visés ? |
+| 3 | `repository-audit-2026-12-13.md` | Que démontre le dépôt, qu'est-ce qui est obsolète ou ouvert ? |
+| 4 | `implementation-status.md` | Quel est le statut réel, avec code, tests, limites et date de vérification ? |
+| 5 | `system-context.md` | Qui utilise le système, quels systèmes externes, quelles frontières ? |
+| 6 | `system-architecture.md` | Quelles couches, quels composants, quels invariants ? |
+| 7 | `component-responsibilities.md` | Que fait chaque composant, que ne doit-il pas faire ? |
+| 8 | `data-flows.md` | Comment une question devient une réponse prouvée, et comment le travail reprend ? |
+| 9 | `trust-boundaries.md` | Qu'est-ce qui est fiable, qu'est-ce qui ne l'est pas, et où l'approbation est requise ? |
+| 10 | `../security.md` | Quelles protections sont opérationnelles et quelles limites demeurent ? |
+| 11 | `../../specs/001-enterprise-data-agent/data-model.md` | Quels liens conceptuels et quelles données font autorité ? |
+| 12 | `architecture-roadmap.md` | Dans quel ordre construire, avec quels critères de sortie ? |
+| 13 | `adr-review.md` | Quelles décisions sont ratifiées, historiques ou encore ouvertes ? |
+| 14 | `data-context-and-relationships.md` | Comment décrire le schéma, les grains, les jointures, la multiplication des lignes et la provenance ? |
+| 15 | `mgh-note.md` | MGH change-t-elle ADR-005 ou l'orchestration actuelle ? (note non normative) |
+| 16 | `../capabilities.md` | Quelles capacités peuvent être choisies aujourd'hui, et comment en ajouter une ? |
+| 17 | `../validation/e2e-2026-12-13.md` | Qu'a mesuré la campagne réelle, quels défauts (D1–D5, N1–N6) restent ouverts ? |
 
 ## Légende des statuts
 
