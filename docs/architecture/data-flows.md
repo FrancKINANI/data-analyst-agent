@@ -251,7 +251,11 @@ exécuter du SQL paramétré écrit par le projet sous contrôle de lecture seul
 de délai maximal et de nombre de lignes; calculer et rapprocher les résultats;
 conserver les enregistrements d’exécution et de conversation ainsi que les
 traces; renvoyer le résultat, les preuves et les limites. Le rapport de
-validation de bout en bout signale l’instabilité des suivis de périodes
-relatives (D1) et le statut trompeur des erreurs du fournisseur (D2); ce sont
-des travaux de fiabilité connus, que la conception cible ne résout pas à elle
-seule.
+validation de bout en bout du 2026-12-13 signalait l’instabilité des suivis de
+périodes relatives (D1) et le statut trompeur des erreurs du fournisseur (D2).
+**D2 est corrigé** : `failure.kind` produit `503/504/502`. **D1 reste ouvert** :
+le résolveur déterministe est vérifié (37 tests sans réseau) et le repli LLM a
+été mesuré le 2026-12-16 à **24 essais corrects sur 36** (principal en HTTP 503,
+7 clarifications inattendues, 2 décalages faux, 3 ambiguïtés non clarifiées) ;
+la stabilité n’est pas acquise et le modèle principal reste non mesuré. Voir
+[`validation/temporal-followup-2026-12-16.md`](../validation/temporal-followup-2026-12-16.md).

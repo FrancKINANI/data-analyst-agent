@@ -15,7 +15,6 @@ comme opérationnel sur la seule base d'une formule écrite.
 | Statut | Signification |
 |---|---|
 | `defined` | formule rédigée, pas encore validée par le porteur du projet |
-| `requires validation` | formule dérivable, mais une question métier reste ouverte ; aucun outil |
 | `validated` | définition approuvée, outil pas encore livré |
 | `implemented` | calculé par un outil, couvert par des tests, citable dans une réponse |
 | `unavailable` | la donnée nécessaire n'existe pas ; l'indicateur ne doit pas être calculé |
@@ -32,7 +31,7 @@ Un indicateur `implemented` est nécessairement `validated`. Un indicateur
 | `freight` | Olist | `implemented` | `SUM(order_items.freight_value)` | ligne d'article | mêmes exclusions que `revenue` | BRL |
 | `order_count` | Olist | `implemented` | `COUNT(DISTINCT order_items.order_id)` | commande avec ligne d'article | mêmes exclusions que `revenue` | nombre |
 | `payments_total` | Olist | `validated` | `SUM(payments.payment_value)` | paiement | aucun | BRL |
-| `average_ticket` | Olist | `requires validation` | `revenue / COUNT(DISTINCT eligible order_id)` | commande | mêmes exclusions que `revenue` | BRL |
+| `average_ticket` | Olist | `defined` | `revenue / COUNT(DISTINCT eligible order_id)` | commande | mêmes exclusions que `revenue` | BRL |
 
 ### Notes Olist
 
@@ -51,7 +50,7 @@ Un indicateur `implemented` est nécessairement `validated`. Un indicateur
   deux points restent à valider par le porteur du projet : (a) le panier moyen
   inclut-il les commandes sans ligne d'article ? (b) quelles commandes sont
   « éligibles » quand le statut varie dans la période ? Tant que ces réponses
-  manquent, l'indicateur reste `requires validation` et aucun outil ne l'expose.
+  manquent, l'indicateur reste `defined` et aucun outil ne l'expose.
 
 ## 4. Indicateurs indisponibles
 

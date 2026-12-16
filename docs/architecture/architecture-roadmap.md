@@ -232,18 +232,11 @@ comparaison contrôlée a démontré un avantage substantiel.
 
 ## Prochain incrément recommandé
 
-Commencer par les travaux de fiabilité de la phase 0 issus du rapport de
-validation de bout en bout. **N4 et N5 sont corrigés et vérifiés le 2026-12-14**
-(capacité exposée dans la supervision ; panne de base en `503` avec message sûr,
-sans fuite du pilote). **D2 était déjà couvert** par la traduction
-`failure.kind` → `503/504/502`, et **D1 n'a pas été reproduit** : l'étape
-déterministe `resolve_temporal_followup` répond correctement en 0,2 s.
-
-**Feature 003 (2026-12-14)** : N1, N2, N3, N6, D3 et D4 sont traités et
-couverts par des tests déterministes ; `kind=conversation` est formalisé par
-ADR-018. Les scénarios N1–N3 ont ensuite été **rejoués sur le vrai
-fournisseur** (T042) et les champs de preuve sont **réconciliés avec l'oracle
-SQL** dans le harnais déterministe (T043) : voir
+La phase 0 est couverte point par point : **N4, N5, D2 et D3 sont corrigés et
+vérifiés** ; **N1, N2, N3 et N6** sont traités par la feature 003 (2026-12-14),
+et `kind=conversation` est formalisé par ADR-018. Les scénarios N1–N3 ont été
+**rejoués sur le vrai fournisseur** (T042) et les champs de preuve sont
+**réconciliés avec l'oracle SQL** dans le harnais déterministe (T043) : voir
 [`validation/e2e-2026-12-14.md`](../validation/e2e-2026-12-14.md). Cela ne clôt
 **aucune phase** : une exécution unique ne mesure pas la stabilité et ne
 remplace pas une campagne conversationnelle étiquetée.
@@ -253,19 +246,28 @@ D5 est capturé deux fois le 2026-12-14 : avec un fournisseur factice
 modèle** (`screenshots/provider-real/`, dialogue, réponse, suivi réécrit,
 graphique, supervision), reproductible par `npm run validate:browser:real`.
 
-La stabilité des suivis relatifs (D1) est mesurée séparément. Le 2026-12-14,
+Le point encore ouvert est la stabilité des suivis relatifs (D1). Le résolveur
+déterministe est vérifié séparément (37 tests sans réseau). Le 2026-12-14,
 9 suivis sur 9 étaient corrects sur trois formulations répétées avec un seul
 modèle (`ultra-550b`) : absence de défaut sur neuf essais, pas une garantie.
-L’extension du 2026-12-16 a exécuté 36 essais (au-delà des décalages
-trimestre/mois/année et de la seconde formulation de contexte) ; tous sont
-passés par le repli `lightning-30b-a3b` car le principal répondait HTTP 503, et
-**24 sur 36 seulement sont corrects** (7 clarifications inattendues, 2
-décalages faux, 3 ambiguïtés résolues silencieusement). Le détail est dans
+L’extension du 2026-12-16 a exécuté 36 essais (décalages trimestre/mois/année et
+seconde formulation de contexte) ; tous sont passés par le repli
+`lightning-30b-a3b` car le principal répondait HTTP 503, et **24 sur 36
+seulement sont corrects** (7 clarifications inattendues, 2 décalages faux,
+3 ambiguïtés résolues silencieusement). Le détail est dans
 [`validation/temporal-followup-2026-12-16.md`](../validation/temporal-followup-2026-12-16.md).
-Le résolveur déterministe reste vérifié séparément (37 tests sans réseau).
+La stabilité du repli n’est donc pas acquise et le modèle principal reste non
+mesuré.
 
-Prochain incrément : fiabiliser le chemin LLM du suivi (ambiguïté signalée
-plutôt que devinée, interprétation des dates explicites et des mois/trimestres,
-décalages faux, délais) puis re-mesurer séparément ; vérifier le modèle
-principal dès qu’il répond ; ensuite seulement formaliser le contrat de
-persistance des espaces de travail.
+Prochain incrément, dans cet ordre :
+
+1. **Fiabiliser le chemin LLM du suivi** (ambiguïté signalée plutôt que devinée,
+   interprétation des dates explicites et des mois/trimestres, décalages faux,
+   délais), puis **re-mesurer séparément** ; vérifier le modèle principal dès
+   qu’il répond. Aucun prompt n’a été modifié tant que cette mesure n’est pas
+   refaite.
+2. **Phase 1 — fondations conversationnelles** : niveaux 3 et 4 de persistance
+   des conversations (liste et reprise dans l’interface, renommage, archivage,
+   suppression).
+3. **Phase 2 — espaces de travail persistants** : le contrat de persistance des
+   espaces de travail ne se formalise qu’après la phase 1.

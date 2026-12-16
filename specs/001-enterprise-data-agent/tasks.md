@@ -5,12 +5,12 @@
 **Tests** : harnais pytest livré le 2026-12-11 (T017–T020) ; les critères de validation manuelle restent dans quickstart.md.
 
 **Périmètre** : cette liste trace le premier incrément Olist et ses extensions
-livrées jusqu'au 2026-12-14 (dont la phase 9, feature 003) ; elle ne représente
-pas l’ensemble des travaux de la vision de l’espace conversationnel de science
-des données. Les exigences produit FR-011 à FR-017 restent futures et sont
-séquencées dans
+livrées jusqu'au 2026-12-16 (dont la phase 9, feature 003, et la feature 004 de
+fiabilité des suivis) ; elle ne représente pas l’ensemble des travaux de la
+vision de l’espace conversationnel de science des données. Les exigences produit
+FR-011 à FR-017 restent futures et sont séquencées dans
 [`docs/architecture/architecture-roadmap.md`](../../docs/architecture/architecture-roadmap.md).
-La section « Backlog restant au 2026-12-14 » reprend les travaux que
+La section « Backlog restant au 2026-12-16 » reprend les travaux que
 `implementation-status.md` et la roadmap déclarent non livrés : elle existe pour
 que cette liste ne donne pas l’impression d’un périmètre terminé.
 Ne pas déduire leur livraison de tâches cochées dans les phases historiques.
@@ -248,7 +248,7 @@ bornée aux sources autorisées (ADR-004, docs/knowledge/semantic-layer.md).
 - [x] T033 [US2] Rendre la décomposition sélectionnable : capacité `revenue_drivers` dans le catalogue fermé, champ `dimension` validé par le registre dans l'interprétation, routage `/api/ask` vers l'étape dédiée
 - [x] T034 [P] Specs de visualisation déclaratifs (ADR-012) : histogramme de comparaison et de contributions, validés côté serveur, exposés dans `charts` sans exécuter de code
 - [x] T035 [P] Mesurer la latence, les jetons et le coût de bout en bout avec le vrai modèle : `tests/test_llm_evaluation.py` (marqueur `llm`, activé à la demande, jamais en CI)
-- [x] T036 Exposer les manques d'exposition de l'audit MGH : capacité `order_count`, clarification sur période manquante, `top` choisi par le modèle, un réessai de validation; tâche d’intégration continue de l’interface et protocole d’expérience bornée
+- [x] T036 Exposer les manques d'exposition de l'audit MGH : capacité `order_count`, clarification sur période manquante, `top` choisi par le modèle, tâche d’intégration continue de l’interface et protocole d’expérience bornée — le réessai de validation avec message d'erreur reste non livré (voir backlog)
 
 ### Note d’exécution — US2 et évaluation (2026-12-12)
 
@@ -276,8 +276,9 @@ bornée aux sources autorisées (ADR-004, docs/knowledge/semantic-layer.md).
 
 - **T042** : les scénarios N1–N3 ont été rejoués sur le vrai fournisseur
   (`nvidia/nemotron-3-ultra-550b-a55b`) et sur Olist complet. Base faible
-  (44 518,20 BRL → +1 547,41 %) qualifiée non significative avec `low_base` et
-  `missing_months` ; comparaison normale significative ; filtre `canceled` seul
+  (44 518,20 BRL → +1 547,41 %) qualifiée « peu interprétable comme tendance en
+  l'état » (`interpretation_reliable` faux) avec `low_base` et `missing_months` ;
+  comparaison normale interprétable ; filtre `canceled` seul
   à 8 561,25 → 13 019,73 BRL, **identiques à l'oracle SQL**, définition
   canonique intacte ; dialogue général ancré (trois suggestions exécutables) ;
   question de mesure combinée refusée en `needs_input` sans chiffre inventé.
@@ -301,6 +302,30 @@ bornée aux sources autorisées (ADR-004, docs/knowledge/semantic-layer.md).
   le socket PostgreSQL par défaut et échouait en `503` sur la CI (d'où l'échec
   du run 49359225333). Il reçoit maintenant la fixture `olist_dsn` comme les
   autres tests de base et repasse, sur Olist complet comme sur la fixture.
+
+### Note d'exécution — feature 004, repli et campagne 2026-12-16
+
+- **Repli modèle** : `LLM_FALLBACK_MODEL` (défaut
+  `nvidia/nemotron-3.5-lightning-30b-a3b`) bascule une seule fois sur 429/5xx,
+  panne réseau ou délai ; pas de repli sur 401/403 ni sur réponse invalide. Les
+  traces consignent le modèle réellement utilisé, le repli et les erreurs des
+  tentatives. Défauts budgétaires rétablis et figés par test :
+  `BUDGET_DAILY_CALLS=100`, `BUDGET_DAILY_TOKENS=250_000`,
+  `BUDGET_WORST_CASE_TOKENS=8_192`.
+- **Résolveur déterministe (D1)** : 37 tests sans réseau, dont le décalage
+  honorant une dimension nouvellement nommée.
+- **Campagne réelle (D1, repli LLM)** : 36 essais, 3 répétitions par couple,
+  matrice trimestre/mois × décalages trimestre/mois/année plus un cas ambigu.
+  Modèle principal `nvidia/nemotron-3-ultra-550b-a55b` en HTTP 503 à chaque
+  appel ; **36/36 essais exécutés via le repli lightning**, résultat **24/36
+  corrects** (7
+  clarifications inattendues, 2 décalages faux, 3 ambiguïtés non clarifiées) ;
+  73 appels, 5 timeouts à 120 s, 68 usages rapportés, 268 206 jetons rapportés,
+  latence médiane 112 468 ms. Détail :
+  [`docs/validation/temporal-followup-2026-12-16.md`](../../docs/validation/temporal-followup-2026-12-16.md).
+- **Aucun prompt modifié** : les échecs sont documentés ; tout correctif exigera
+  une campagne séparée. Les essais `llm` exigent désormais `-m llm` dans
+  `tests/conftest.py`. La stabilité n'est pas acquise et D4 n'est pas clôturé.
 
 ### Note d'exécution — interface (J4, 2026-12-13)
 
@@ -338,7 +363,7 @@ réellement calculable. Source de statut :
 - [x] T042 Rejouer les scénarios N1–N3 avec le fournisseur réel et archiver les réponses brutes — `docs/validation/e2e-2026-12-14.md` ; réponses brutes locales dans `data/validation-2026-12-14/` (ignoré par Git)
 - [x] T043 Reconcilier les nouveaux champs de preuve avec l'évaluation déterministe (`evidence.canonical_definition`, `effective_calculation`) — deux tests `db` dans `tests/test_evaluation.py`, verts sur Olist complet et sur la fixture de CI
 
-## Backlog restant au 2026-12-14
+## Backlog restant au 2026-12-16
 
 Cette liste reprend **uniquement** ce que les documents de statut et la roadmap
 déclarent non livré. Elle ne crée aucune phase et ne coche rien par analogie.
@@ -348,12 +373,18 @@ déclarent non livré. Elle ne crée aucune phase et ne coche rien par analogie.
 - [x] D5 : captures navigateur des états réponse, erreur et supervision remplie, archivées dans `docs/validation/` (fournisseur factice ; le rejeu des scénarios N1–N3 avec le vrai fournisseur est fait, T042)
 - [x] Rejouer les captures avec le vrai fournisseur et vérifier que les états restent identiques — cinq écrans réels dans `docs/validation/screenshots/provider-real/`, reproductibles par `npm run validate:browser:real` ; les états de panne et de retry restent couverts par les fournisseurs factices
 - [ ] Étendre le test de redémarrage PostgreSQL aux accès concurrents (N5 n'a été mesuré que séquentiellement)
+- [ ] Fiabiliser le chemin LLM du suivi temporel (ambiguïté signalée, dates explicites, mois/trimestres nommés, décalages faux, délais) — 24/36 corrects le 2026-12-16 sous repli ; aucun prompt modifié
+- [ ] Re-mesurer les suivis après correctif et mesurer le modèle principal (`nvidia/nemotron-3-ultra-550b-a55b`) dès qu'il répond (HTTP 503 pendant la campagne)
+- [ ] D4 : mesurer le coût USD (tarifs `LLM_PRICE_*` non configurés) et la charge multi-principaux
+- [ ] Réessai de validation avec message d'erreur dans l'interpréteur (manque MGH non livré)
 
 ### Incrément 5 — preuves et modèle réel
 
 - [x] Rejouer une campagne avec le vrai fournisseur et archiver les réponses brutes (SQL, traces, latences, jetons) hors dépôt — 5 scénarios N1–N3, `docs/validation/e2e-2026-12-14.md`
-- [x] Mesurer la stabilité des suivis relatifs sur trois formulations répétées — 9/9 corrects (3 formulations × 3 essais) et contrôle déterministe 3/3, `docs/validation/e2e-2026-12-14.md` ; mesure rejouable par `tests/test_followup_stability.py` (`-m llm`) ; n = 9, un seul modèle
+- [x] Mesurer la stabilité des suivis relatifs sur trois formulations répétées — 9/9 corrects (3 formulations × 3 essais) et contrôle déterministe 3/3, `docs/validation/e2e-2026-12-14.md` ; étendu le 2026-12-16 à 36 essais sous repli : 24/36 corrects, `docs/validation/temporal-followup-2026-12-16.md` ; n = 9 puis 36, modèle principal indisponible
 - [x] Comparer les nouveaux champs de preuve (`canonical_definition`, `effective_calculation`, `change.qualification`) à l'oracle SQL dans le harnais d'évaluation — T043
+- [x] Repli unique vers `LLM_FALLBACK_MODEL` sur indisponibilité fournisseur, avec traces du modèle effectif — feature 004
+- [x] Verrouiller les essais fournisseur réels derrière `-m llm` (`tests/conftest.py`)
 
 ### Incrément 6 — interface
 

@@ -9,8 +9,6 @@ opérationnels. Le périmètre produit est décrit dans la
 
 | Acteur ou système | Interaction et frontière |
 |---|---|
-| Acteur ou système | Interaction et frontière |
-|---|---|
 | Analyste ou praticien des données | Ouvre des conversations générales ou travaille dans un espace de travail; définit les questions, objectifs et approbations. |
 | Collaborateurs de l’espace de travail | Accèdent au contexte et aux artefacts du projet uniquement en vertu d’une adhésion explicite et des règles de l’espace. Le partage est visé, mais la collaboration en production n’est pas implémentée. |
 | Réviseur ou décideur | Consulte les constats, preuves, rapports et limites selon les autorisations de l’espace de travail. |
@@ -59,8 +57,10 @@ Le dépôt contient actuellement un pack Olist PostgreSQL, un serveur dorsal
 FastAPI, une interface Next.js, une persistance SQLite locale pour les
 conversations, les exécutions et les budgets, ainsi qu’une télémétrie locale
 JSONL. Un parcours conversationnel (`converse`) est désormais commité : il est
-couvert par des tests unitaires et n’a pas été validé par la campagne de bout en
-bout. Celle-ci vérifie le parcours analytique borné.
+couvert par des tests unitaires et a été rejoué sur le vrai fournisseur le
+2026-12-14 (scénario N2 : suggestions ancrées dans le registre, mesure combinée
+refusée), sans campagne multi-tours. La campagne de bout en bout du 2026-12-13
+portait sur le parcours analytique borné.
 Il n’existe pas encore de domaine d’espaces de travail, d’adhésion à un projet,
 de bac à sable Python général, de cycle de vie des artefacts de modèles, de
 récupération documentaire ni de fédération d’identité de production. Les boîtes

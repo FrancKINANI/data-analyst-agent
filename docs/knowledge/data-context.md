@@ -198,14 +198,14 @@ Ces questions relèvent du **contexte et des relations des données**.
       "ingestion_script": "src/pipeline/ingest_olist.py",
       "transformations": [
         "Cast timestamps",
-        "Normalize status values",
-        "Drop duplicates on order_id"
+        "Trim et NULLIF sur les colonnes texte",
+        "Aucune déduplication : order_id est la clé primaire"
       ],
       "freshness": {
-        "max_event_timestamp": "2018-08-29",
-        "ingestion_lag_max_hours": 24,
-        "last_ingested": "2026-12-12T10:00:00Z",
-        "comparable_window_end": "2018-08-29"
+        "max_event_timestamp": "2018-10-17",
+        "ingestion_lag_max_hours": null,
+        "last_ingested": null,
+        "comparable_window_end": "2018-09-30"
       },
       "owner": "data-engineering",
       "last_validated": "2026-12-12"
@@ -219,10 +219,10 @@ Ces questions relèvent du **contexte et des relations des données**.
         "Validate order_id exists in olist.orders"
       ],
       "freshness": {
-        "max_event_timestamp": "2018-08-29",
-        "ingestion_lag_max_hours": 24,
-        "last_ingested": "2026-12-12T10:00:00Z",
-        "comparable_window_end": "2018-08-29"
+        "max_event_timestamp": "2018-10-17",
+        "ingestion_lag_max_hours": null,
+        "last_ingested": null,
+        "comparable_window_end": "2018-09-30"
       },
       "owner": "data-engineering",
       "last_validated": "2026-12-12"
@@ -230,6 +230,12 @@ Ces questions relèvent du **contexte et des relations des données**.
   ]
 }
 ```
+
+> **Valeurs de fraîcheur.** `max_event_timestamp` et la couverture sont mesurés
+> sur `olist.orders.purchase_ts` (`2016-09-04` → `2018-10-17`) ;
+> `comparable_window_end` retient le dernier mois complet (`2018-09-30`), les
+> premier et dernier mois de la couverture étant partiels. `last_ingested` et le
+> décalage d'ingestion ne sont pas mesurés dans le dépôt et restent `null`.
 
 ---
 
@@ -247,12 +253,17 @@ Ces questions relèvent du **contexte et des relations des données**.
 
 ## 5. Intégration au système
 
-| Composant | Utilise |
+Cette section décrit une **cible**. Aujourd'hui, la validation des dimensions
+contre le registre et l'agrégation avant jointure dans les parcours existants
+sont livrées ; `measure_dimension_dependencies` et l'endpoint de relations ne
+sont pas implémentés.
+
+| Composant | Utilise (cible) |
 |---|---|
-| `QuestionInterpreterStep` | Vérifie compatibilité mesure↔dimension avant de proposer `revenue_drivers` |
-| `RevenueDriversStep` | Applique règle "agrégation avant jointure" pour la décomposition |
-| Couche sémantique | Expose `measure_dimension_dependencies` dans l'invite du modèle |
-| Catalogue de données | Expose `entity_relationships` via `/api/sources/{id}/relationships` (à créer) |
+| `QuestionInterpreterStep` | Vérifierait la compatibilité mesure↔dimension avant de proposer `revenue_drivers` |
+| `RevenueDriversStep` | Applique déjà la règle « agrégation avant jointure » pour la décomposition |
+| Couche sémantique | Exposerait `measure_dimension_dependencies` dans l'invite du modèle |
+| Catalogue de données | Exposerait `entity_relationships` via `/api/sources/{id}/relationships` (à créer) |
 | Cadre d’évaluation | Vérifie que les décompositions respectent les règles de grain |
 
 ---

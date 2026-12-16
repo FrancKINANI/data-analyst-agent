@@ -36,6 +36,7 @@ autres documents. Une décision est jugée :
 | 012 | Rendu déclaratif | solide | spécifications graphiques simples livrées; couverture partielle |
 | 013 | Conversation augmentée | **révision ratifiée** | mémoire, données, documents séparés |
 | 014 | Supervision maison | solide | `parent_id` non propagé (limite connue) |
+| 015 | Identité API, isolation des locataires et relais navigateur | solide | principal unique par requête, jeton local ; OIDC et rôles métier restent à construire |
 | 016 | Espace conversationnel de science des données | accepté comme direction cible 2026-12-13 | étend le périmètre produit; aucun espace de travail n’est présenté comme livré |
 | 017 | Exécution contrôlée de travaux de science des données | accepté comme frontière cible 2026-12-13 | bac à sable, artefacts et apprentissage automatique restent planifiés |
 | 018 | Registre des capacités et `kind=conversation` | accepté 2026-12-14 | formalise un type déjà présent ; typage et métadonnée testés sur les trois endpoints |
@@ -157,7 +158,7 @@ trancher.
 
 | Document | Écart constaté | Correction appliquée |
 |---|---|---|
-| `docs/capabilities.md` | « trois types » alors que `KINDS` en compte quatre depuis l'ajout de `conversation` | table et règle mises à jour; la formalisation de ce quatrième type est déclarée en attente |
+| `docs/capabilities.md` | « trois types » alors que `KINDS` en compte quatre depuis l'ajout de `conversation` | table et règle mises à jour ; la formalisation de ce quatrième type, encore en attente à cette date, est ensuite assurée par ADR-018 (2026-12-14) |
 | `docs/capabilities.md` | `converse` absent du catalogue livré | ligne ajoutée avec le type `conversation` |
 | `implementation-status.md` | « persistance des conversations » présentée comme acquise | scindée en quatre niveaux : écriture serveur, lecture API, liste/reprise dans l'interface, cycle de vie |
 | `repository-audit-2026-12-13.md` | périmètre annoncé aux ADR-001 à ADR-015 | étendu aux ADR-016 et ADR-017; commit audité, contrôles exécutés et non-exécutés ajoutés |
@@ -166,4 +167,9 @@ trancher.
 
 ADR-008 reste donc le contrat de forme; les deux points ouverts sont l'ajout ou
 le retrait de `capability` (N6) et la qualification de la formule quand un
-`status_filter` est fourni (N3).
+`status_filter` est fourni (N3). **Ces deux points ont depuis été traités par la
+feature 003 (2026-12-14)** : `capability` est uniformisé sur `/api/ask`,
+`/api/revenue/compare` et `/api/revenue/drivers`, et la définition canonique est
+séparée du calcul effectif (`canonical_definition`, `effective_calculation`).
+Voir [`implementation-status.md`](implementation-status.md) et
+[`validation/e2e-2026-12-14.md`](../validation/e2e-2026-12-14.md).

@@ -49,7 +49,7 @@ Ne préfixez jamais ces variables par `NEXT_PUBLIC_`.
 ## Vérifier
 
 ```bash
-npm test        # géométrie des barres et formatage
+npm test        # composants, vues, proxy API et formatage
 npm run lint
 npm run build
 ```

@@ -9,6 +9,15 @@ l'expérience qui gagne ; si elle confirme une piste, un ADR dédié devra être
 **Question** : la *Mismanaged Geniuses Hypothesis* (MGH) change-t-elle quelque
 chose à ADR-005 (SQL généré) et à l'orchestration actuelle de l'agent ?
 
+> **Instantané daté.** Les sections 2 et 8.2 décrivent l'état du dépôt au
+> 2026-12-12. Depuis, plusieurs manques d'exposition qui y sont listés ont été
+> livrés : capacité `order_count` (T036), champ `top` dans l'interprétation,
+> clarification sur période manquante. Le réessai de validation avec message
+> d'erreur, en revanche, n'est pas implémenté (voir la note d'exécution du
+> 2026-12-16 dans `tasks.md`) et reste un candidat. Le reste de l'analyse n'est
+> pas rouvert ; l'état courant est dans
+> [`implementation-status.md`](implementation-status.md).
+
 ---
 
 ## 1. Ce que dit MGH, précisément
