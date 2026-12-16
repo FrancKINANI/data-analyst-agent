@@ -152,6 +152,24 @@ class TracedLLM:
             attributes["cost_usd"] = None
         # Le coût vient de tarifs configurés : c'est une estimation, pas une facture.
         attributes["cost_estimated"] = attributes["cost_usd"] is not None
+        # Le repli interne peut avoir répondu avec un autre modèle que celui
+        # annoncé à l'ouverture de la span.
+        actual_model = getattr(self._inner, "last_model", None)
+        if isinstance(actual_model, str) and actual_model:
+            attributes["model"] = actual_model
+        fallback_used = getattr(self._inner, "last_fallback_used", None)
+        if isinstance(fallback_used, bool):
+            attributes["fallback_used"] = fallback_used
+        attempt_errors = getattr(self._inner, "last_attempt_errors", None)
+        if isinstance(attempt_errors, list) and attempt_errors:
+            attributes["model_attempt_errors"] = [
+                {
+                    "model": str(item.get("model", "")),
+                    "error": str(item.get("error", "")),
+                }
+                for item in attempt_errors
+                if isinstance(item, dict)
+            ]
         return attributes
 
     def _charge_usage(self, usage: dict[str, Any]) -> None:

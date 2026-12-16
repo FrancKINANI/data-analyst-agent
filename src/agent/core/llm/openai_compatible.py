@@ -28,8 +28,13 @@ class OpenAICompatibleLLM:
 
     def __init__(self, config: LLMConfig) -> None:
         self._config = config
-        # Consommation du dernier appel, quand le fournisseur la renvoie.
+        # Consommation du dernier appel réussi, quand le fournisseur la renvoie.
         self.last_usage: dict[str, Any] | None = None
+        # Modèle qui a réellement servi le dernier appel (ou dernier tenté).
+        self.last_model: str | None = None
+        self.last_fallback_used: bool = False
+        # Échecs d'accessibilité avant le succès (ou échec final), sans secret.
+        self.last_attempt_errors: list[dict[str, str]] = []
 
     @classmethod
     def from_env(cls) -> "OpenAICompatibleLLM":
@@ -38,8 +43,13 @@ class OpenAICompatibleLLM:
 
     @property
     def model(self) -> str:
-        """Nom du modèle, pour la télémétrie (jamais la clé)."""
+        """Modèle configuré en principal, pour la télémétrie (jamais la clé)."""
         return self._config.model
+
+    @property
+    def fallback_model(self) -> str | None:
+        """Modèle de repli configuré, sinon `None`."""
+        return self._config.fallback_model
 
     @property
     def provider(self) -> str:
@@ -61,8 +71,44 @@ class OpenAICompatibleLLM:
 
     def complete_json(self, system: str, user: str) -> dict[str, Any]:
         self.last_usage = None
+        self.last_model = None
+        self.last_fallback_used = False
+        self.last_attempt_errors = []
+
+        models = [self._config.model]
+        fallback = self._config.fallback_model
+        if fallback and fallback != self._config.model:
+            models.append(fallback)
+
+        for index, model in enumerate(models):
+            try:
+                result = self._complete_with_model(model, system, user)
+            except (LLMTimeout, LLMUnavailable) as error:
+                # Le modèle principal est indisponible : tenter le repli une
+                # seule fois, sur la même question. Les erreurs d'authentification
+                # ou de réponse invalide ne déclenchent pas de repli.
+                self.last_attempt_errors.append(
+                    {"model": model, "error": str(error)}
+                )
+                self.last_model = model
+                if index + 1 < len(models):
+                    self.last_fallback_used = True
+                    continue
+                raise
+            except Exception:
+                self.last_model = model
+                raise
+            self.last_model = model
+            return result
+
+        # Inatteignable : `models` contient au moins le modèle principal.
+        raise LLMUnavailable("Aucun modèle LLM n'est configuré.")
+
+    def _complete_with_model(
+        self, model: str, system: str, user: str
+    ) -> dict[str, Any]:
         payload = {
-            "model": self._config.model,
+            "model": model,
             "temperature": self._config.temperature,
             "messages": [
                 {"role": "system", "content": system},

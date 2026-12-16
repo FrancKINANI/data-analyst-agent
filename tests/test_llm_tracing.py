@@ -65,6 +65,31 @@ def test_wrapper_records_the_model_when_the_client_exposes_one(tmp_path, make_ll
     assert span["attributes"]["model"] == "modele-test"
 
 
+def test_wrapper_records_the_fallback_model_when_the_client_switches(tmp_path) -> None:
+    path = tmp_path / "spans.jsonl"
+    recorder = SpanRecorder(path)
+
+    class FallbackFake:
+        model = "modele-principal"
+        last_model = "modele-repli"
+        last_fallback_used = True
+        last_attempt_errors = [
+            {"model": "modele-principal", "error": "HTTP 503"}
+        ]
+
+        def complete_json(self, system: str, user: str) -> dict:
+            return VALID
+
+    TracedLLM(FallbackFake(), recorder).complete_json("système", "question")
+
+    [span] = read_spans(path)
+    assert span["attributes"]["model"] == "modele-repli"
+    assert span["attributes"]["fallback_used"] is True
+    assert span["attributes"]["model_attempt_errors"] == [
+        {"model": "modele-principal", "error": "HTTP 503"}
+    ]
+
+
 def test_wrapper_records_actual_token_usage(tmp_path) -> None:
     path = tmp_path / "spans.jsonl"
     recorder = SpanRecorder(path)

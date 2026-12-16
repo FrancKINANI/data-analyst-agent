@@ -11,7 +11,7 @@ Règles de sécurité (`docs/security.md`) :
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Protocol, runtime_checkable
 
 
@@ -63,9 +63,13 @@ class LLMInvalidResponse(LLMError):
 class LLMConfig:
     """Configuration lue dans l'environnement au moment de l'usage."""
 
-    api_key: str
+    # Jamais dans un repr, un log ou une trace d'exception de test.
+    api_key: str = field(repr=False)
     base_url: str = "https://integrate.api.nvidia.com/v1"
     model: str = "nvidia/nemotron-3-ultra-550b-a55b"
+    # Repli optionnel si le modèle principal est indisponible (panne, 429/5xx,
+    # délai dépassé). Une chaîne vide désactive le repli.
+    fallback_model: str | None = "nvidia/nemotron-3.5-lightning-30b-a3b"
     timeout_s: float = 30.0
     temperature: float = 0.0
     # Tarifs facultatifs, par million de tokens. Sans tarif configuré, aucun
@@ -100,10 +104,16 @@ class LLMConfig:
                 return None
             return value if value >= 0 else None
 
+        fallback_raw = os.environ.get("LLM_FALLBACK_MODEL", cls.fallback_model)
+        fallback_model = fallback_raw.strip() if isinstance(fallback_raw, str) else None
+        if not fallback_model:
+            fallback_model = None
+
         return cls(
             api_key=key,
             base_url=os.environ.get("LLM_BASE_URL", cls.base_url).rstrip("/"),
             model=os.environ.get("LLM_MODEL", cls.model),
+            fallback_model=fallback_model,
             timeout_s=float(os.environ.get("LLM_TIMEOUT_S", cls.timeout_s)),
             temperature=float(os.environ.get("LLM_TEMPERATURE", cls.temperature)),
             price_input_per_m=_price("LLM_PRICE_INPUT_PER_M"),

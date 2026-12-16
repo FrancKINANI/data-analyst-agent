@@ -13,7 +13,14 @@ import urllib.request
 
 import pytest
 
-from agent.core.llm.base import LLMConfig, LLMError, LLMNotConfigured
+from agent.core.llm.base import (
+    LLMAuthError,
+    LLMConfig,
+    LLMError,
+    LLMInvalidResponse,
+    LLMNotConfigured,
+    LLMUnavailable,
+)
 from agent.core.llm.openai_compatible import OpenAICompatibleLLM, _parse_json_content
 
 
@@ -61,6 +68,25 @@ def test_config_prefers_llm_api_key_and_reads_environment(monkeypatch) -> None:
     assert config.base_url == "https://example.test/v1"  # barre finale retirée
     assert config.model == "modele-test"
     assert config.timeout_s == 5
+
+
+def test_config_has_a_fallback_model_and_can_disable_it_with_env(monkeypatch) -> None:
+    monkeypatch.setenv("NVIDIA_NIM_API_KEY", "nim-key")
+    monkeypatch.delenv("LLM_FALLBACK_MODEL", raising=False)
+    assert LLMConfig.from_env().fallback_model == "nvidia/nemotron-3.5-lightning-30b-a3b"
+
+    monkeypatch.setenv("LLM_FALLBACK_MODEL", " modele-repli ")
+    assert LLMConfig.from_env().fallback_model == "modele-repli"
+
+    monkeypatch.setenv("LLM_FALLBACK_MODEL", "")
+    assert LLMConfig.from_env().fallback_model is None
+
+
+def test_config_repr_never_contains_the_api_key() -> None:
+    config = LLMConfig(api_key="nvapi-secret-de-repr")
+
+    assert "nvapi-secret-de-repr" not in repr(config)
+    assert "api_key" not in repr(config)
 
 
 def test_config_falls_back_to_nvidia_nim_api_key(monkeypatch) -> None:
@@ -167,3 +193,175 @@ def test_unexpected_envelope_is_an_llm_error(monkeypatch) -> None:
 
     with pytest.raises(LLMError, match="illisible"):
         llm.complete_json("système", "question")
+
+
+# ---------------------------------------------------------------------------
+# Repli quand le modèle principal est indisponible
+# ---------------------------------------------------------------------------
+
+
+def _error_response(request: urllib.request.Request, status: int) -> urllib.error.HTTPError:
+    return urllib.error.HTTPError(
+        request.full_url, status, "Unavailable", {}, io.BytesIO(b'{"detail": "down"}')
+    )
+
+
+def test_primary_unavailable_falls_back_to_secondary_model(monkeypatch) -> None:
+    seen_models: list[str] = []
+
+    def fake_urlopen(request: urllib.request.Request, timeout=None):
+        model = json.loads(request.data or b"{}")["model"]
+        seen_models.append(model)
+        if model == "modele-principal":
+            raise _error_response(request, 503)
+        return _Response(
+            json.dumps(
+                {
+                    "choices": [{"message": {"content": '{"ok": true}'}}],
+                    "usage": {"prompt_tokens": 30, "completion_tokens": 12},
+                }
+            ).encode()
+        )
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    config = LLMConfig(
+        api_key="nvapi-secret",
+        model="modele-principal",
+        fallback_model="modele-repli",
+    )
+    llm = OpenAICompatibleLLM(config)
+
+    result = llm.complete_json("système", "question")
+
+    assert result == {"ok": True}
+    assert seen_models == ["modele-principal", "modele-repli"]
+    assert llm.last_model == "modele-repli"
+    assert llm.last_fallback_used is True
+    assert llm.last_attempt_errors == [
+        {
+            "model": "modele-principal",
+            "error": "Le fournisseur a refusé la requête (HTTP 503).",
+        }
+    ]
+    assert llm.last_usage == {"prompt_tokens": 30, "completion_tokens": 12}
+    assert "nvapi-secret" not in repr(llm.last_attempt_errors)
+
+
+def test_auth_error_does_not_trigger_the_fallback(monkeypatch) -> None:
+    seen_models: list[str] = []
+
+    def fake_urlopen(request: urllib.request.Request, timeout=None):
+        seen_models.append(json.loads(request.data or b"{}")["model"])
+        raise _error_response(request, 401)
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    llm = OpenAICompatibleLLM(
+        LLMConfig(api_key="k", model="principal", fallback_model="repli")
+    )
+
+    with pytest.raises(LLMAuthError):
+        llm.complete_json("système", "question")
+
+    assert seen_models == ["principal"]
+    assert llm.last_fallback_used is False
+    assert llm.last_model == "principal"
+    assert llm.last_attempt_errors == []
+
+
+def test_when_both_models_are_unavailable_the_last_error_is_raised(monkeypatch) -> None:
+    seen_models: list[str] = []
+
+    def fake_urlopen(request: urllib.request.Request, timeout=None):
+        seen_models.append(json.loads(request.data or b"{}")["model"])
+        raise _error_response(request, 503)
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    llm = OpenAICompatibleLLM(
+        LLMConfig(api_key="k", model="principal", fallback_model="repli")
+    )
+
+    with pytest.raises(LLMUnavailable, match="HTTP 503"):
+        llm.complete_json("système", "question")
+
+    assert seen_models == ["principal", "repli"]
+    assert llm.last_model == "repli"
+    assert llm.last_fallback_used is True
+    assert [item["model"] for item in llm.last_attempt_errors] == ["principal", "repli"]
+
+
+def test_fallback_can_be_disabled(monkeypatch) -> None:
+    seen_models: list[str] = []
+
+    def fake_urlopen(request: urllib.request.Request, timeout=None):
+        seen_models.append(json.loads(request.data or b"{}")["model"])
+        raise _error_response(request, 503)
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    llm = OpenAICompatibleLLM(
+        LLMConfig(api_key="k", model="principal", fallback_model=None)
+    )
+
+    with pytest.raises(LLMUnavailable):
+        llm.complete_json("système", "question")
+
+    assert seen_models == ["principal"]
+    assert llm.last_fallback_used is False
+
+
+def test_same_primary_and_fallback_model_is_called_once(monkeypatch) -> None:
+    seen_models: list[str] = []
+
+    def fake_urlopen(request: urllib.request.Request, timeout=None):
+        seen_models.append(json.loads(request.data or b"{}")["model"])
+        raise _error_response(request, 503)
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    llm = OpenAICompatibleLLM(
+        LLMConfig(api_key="k", model="unique", fallback_model="unique")
+    )
+
+    with pytest.raises(LLMUnavailable):
+        llm.complete_json("système", "question")
+
+    assert seen_models == ["unique"]
+    assert llm.last_fallback_used is False
+
+
+def test_timeout_triggers_the_fallback(monkeypatch) -> None:
+    seen_models: list[str] = []
+
+    def fake_urlopen(request: urllib.request.Request, timeout=None):
+        model = json.loads(request.data or b"{}")["model"]
+        seen_models.append(model)
+        if model == "principal":
+            raise TimeoutError("slow")
+        return _Response(_envelope('{"ok": true}'))
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    llm = OpenAICompatibleLLM(
+        LLMConfig(api_key="k", model="principal", fallback_model="repli")
+    )
+
+    assert llm.complete_json("système", "question") == {"ok": True}
+    assert seen_models == ["principal", "repli"]
+    assert llm.last_fallback_used is True
+    assert "n'a pas répondu" in llm.last_attempt_errors[0]["error"]
+
+
+def test_invalid_response_does_not_trigger_the_fallback(monkeypatch) -> None:
+    seen_models: list[str] = []
+
+    def fake_urlopen(request: urllib.request.Request, timeout=None):
+        seen_models.append(json.loads(request.data or b"{}")["model"])
+        return _Response(_envelope("pas du json"))
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    llm = OpenAICompatibleLLM(
+        LLMConfig(api_key="k", model="principal", fallback_model="repli")
+    )
+
+    with pytest.raises(LLMInvalidResponse):
+        llm.complete_json("système", "question")
+
+    assert seen_models == ["principal"]
+    assert llm.last_fallback_used is False
