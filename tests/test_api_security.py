@@ -283,3 +283,25 @@ def test_monitoring_query_limits_are_bounded(api) -> None:
 
 def test_conversation_limit_is_bounded(api) -> None:
     assert api.get("/api/conversations/thread-1?limit=101").status_code == 422
+
+
+def test_default_budget_limits_stay_at_the_low_baseline(tmp_path, monkeypatch) -> None:
+    """Garde-fou : relever un plafond par défaut exige une décision explicite.
+
+    Les défauts avaient été multipliés (100 → 600 appels, 250 000 → 3 000 000
+    jetons, 8 192 → 16 384) sans décision produite ; ce test les fige.
+    """
+    for name in (
+        "BUDGET_DAILY_CALLS",
+        "BUDGET_DAILY_TOKENS",
+        "BUDGET_WORST_CASE_TOKENS",
+    ):
+        monkeypatch.delenv(name, raising=False)
+
+    from api.budget import DailyUsageBudget
+
+    budget = DailyUsageBudget(tmp_path / "budget.sqlite3")
+
+    assert budget.daily_call_limit == 100
+    assert budget.daily_token_limit == 250_000
+    assert budget.worst_case_tokens == 8_192

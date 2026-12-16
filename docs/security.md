@@ -147,14 +147,15 @@ Cette distinction doit apparaître dans `trust-boundaries.md` et guider l'implé
 
 ## Limites d'usage LLM
 
-- `BUDGET_DAILY_CALLS` (défaut 600) et `BUDGET_DAILY_TOKENS` (défaut 3 000 000)
+- `BUDGET_DAILY_CALLS` (défaut 100) et `BUDGET_DAILY_TOKENS` (défaut 250 000)
   appliquent des plafonds UTC par principal, persistés dans SQLite (`BUDGET_DB`).
   Le compteur d'appels est réservé avant le réseau ; les jetons sont débités
-  après la réponse. Ces valeurs par défaut ne sont pas augmentées par le
-  durcissement de la comptabilité : un dépassement reste un `429`.
+  après la réponse. Ces valeurs par défaut ne doivent pas être augmentées sans
+  décision explicite : le durcissement de la comptabilité (réel / estimé /
+  débité) ne les modifie pas, et un dépassement reste un `429`.
 - Les traces LLM incluent `prompt_tokens`, `completion_tokens` et
   `usage_estimated`. Si le fournisseur n'envoie pas l'usage, le budget débite
-  `BUDGET_WORST_CASE_TOKENS` (16 384 par défaut) et marque l'estimation.
+  `BUDGET_WORST_CASE_TOKENS` (8 192 par défaut) et marque l'estimation.
 - **Usage réel et usage estimé ne sont pas confondus** :
   - `tokens_reported` = usage renvoyé par le fournisseur (réel) ;
   - `tokens_estimated` = pire cas réservé quand il n'en renvoie pas ;

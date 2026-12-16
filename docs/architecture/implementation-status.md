@@ -134,6 +134,25 @@ fuite du texte du pilote**, pas l’absence de reprise. Le délai de 30 s restan
 correspond au `PG_POOL_TIMEOUT` de checkout ; l’abaisser est un réglage
 d’exploitation, pas un correctif de code.
 
+## Correctif du 2026-12-16 — plafonds de budget par défaut
+
+Le commit `594cd54` (2026-12-13) avait multiplié trois valeurs par défaut dans
+`src/api/budget.py` sans décision produite : appels/jour `100 → 600`, jetons/jour
+`250 000 → 3 000 000`, pire cas sans usage fournisseur `8 192 → 16 384`. La
+documentation de sécurité (`docs/security.md`) avait ensuite été alignée sur ces
+valeurs dans `6de4054` (2026-12-14) en affirmant qu’elles n’étaient pas
+augmentées, ce qui masquait l’écart avec les valeurs d’origine documentées.
+
+Révision du 2026-12-16 : les trois défauts sont revenus à `100`, `250 000` et
+`8 192` ; les fonctions réelles/estimées/débitées de D4 sont conservées.
+Garde-fou : `test_default_budget_limits_stay_at_the_low_baseline`
+(`tests/test_api_security.py`). Configuration locale vérifiée : `.env` ne porte
+que `DATABASE_URL`, `NVIDIA_NIM_API_KEY` et `PYTHONPATH` ; aucune variable
+`BUDGET_*` n’est définie dans le shell, les scripts de lancement ou la CI, donc
+les défauts du code sont bien ceux qui s’appliquent. Toute augmentation reste
+possible par `BUDGET_DAILY_CALLS`, `BUDGET_DAILY_TOKENS` ou
+`BUDGET_WORST_CASE_TOKENS`, mais elle doit être explicite et documentée.
+
 ## Incohérences relevées
 
 Le code et les tests ne permettent pas d’affirmer que le projet possède un

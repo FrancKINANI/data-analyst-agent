@@ -37,17 +37,17 @@ class DailyUsageBudget:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.daily_call_limit = (
-            _read_limit("BUDGET_DAILY_CALLS", 600)
+            _read_limit("BUDGET_DAILY_CALLS", 100)
             if daily_call_limit is None
             else daily_call_limit
         )
         self.daily_token_limit = (
-            _read_limit("BUDGET_DAILY_TOKENS", 3_000_000)
+            _read_limit("BUDGET_DAILY_TOKENS", 250_000)
             if daily_token_limit is None
             else daily_token_limit
         )
         self.worst_case_tokens = (
-            _read_limit("BUDGET_WORST_CASE_TOKENS", 16_384)
+            _read_limit("BUDGET_WORST_CASE_TOKENS", 8_192)
             if worst_case_tokens is None
             else worst_case_tokens
         )
