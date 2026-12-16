@@ -233,3 +233,192 @@ def test_step_asks_when_the_shift_leaves_coverage() -> None:
 
     assert outcome.outcome is Outcome.NEEDS_INPUT
     assert "hors de la couverture" in (outcome.message or "")
+
+
+# ---------------------------------------------------------------------------
+# Extension Feature 004 : bornes mensuelles/annuelles, contextes, isolation
+# ---------------------------------------------------------------------------
+
+
+def test_month_offset_preserves_quarter_duration_and_crosses_year_boundary() -> None:
+    resolution = resolve_shift(
+        "et le mois précédent ?",
+        ["2017-01-01", "2017-03-31"],
+        ["2018-01-01", "2018-03-31"],
+    )
+
+    assert resolution is not None and resolution.resolved
+    assert resolution.base == ("2016-12-01", "2017-02-28")
+    assert resolution.current == ("2017-12-01", "2018-02-28")
+
+
+def test_month_context_shift_crosses_year_boundary() -> None:
+    resolution = resolve_shift(
+        "et le mois dernier ?",
+        ["2018-01-01", "2018-01-31"],
+        ["2018-02-01", "2018-02-28"],
+    )
+
+    assert resolution is not None and resolution.resolved
+    assert resolution.base == ("2017-12-01", "2017-12-31")
+    assert resolution.current == ("2018-01-01", "2018-01-31")
+
+
+def test_year_offset_preserves_quarter_comparison_structure() -> None:
+    resolution = resolve_shift(
+        "et l'année précédente ?",
+        ["2018-01-01", "2018-03-31"],
+        ["2018-04-01", "2018-06-30"],
+    )
+
+    assert resolution is not None and resolution.resolved
+    assert resolution.base == ("2017-01-01", "2017-03-31")
+    assert resolution.current == ("2017-04-01", "2017-06-30")
+
+
+def test_year_offset_on_month_context_handles_leap_year_clamping() -> None:
+    resolution = resolve_shift(
+        "same period last year",
+        ["2018-01-01", "2018-01-31"],
+        ["2018-02-01", "2018-02-28"],
+    )
+
+    assert resolution is not None and resolution.resolved
+    assert resolution.base == ("2017-01-01", "2017-01-31")
+    assert resolution.current == ("2017-02-01", "2017-02-28")
+    # 28 février 2017 est une fin de mois : un an plus tôt tombe sur le 29.
+    assert shift_date(date(2017, 2, 28), -12) == date(2016, 2, 29)
+    assert shift_date(date(2018, 2, 28), -12) == date(2017, 2, 28)
+
+
+def test_ambiguous_period_reference_is_not_resolved_by_guessing() -> None:
+    for question in ("et la période précédente ?", "et la période d'avant ?"):
+        resolution = resolve_shift(
+            question,
+            ["2017-01-01", "2017-03-31"],
+            ["2018-01-01", "2018-03-31"],
+        )
+
+        assert resolution is not None
+        assert resolution.status == "ambiguous"
+        assert "mois, le trimestre ou l'année" in resolution.message
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "et un mois plus tôt ?",
+        "et en reculant d'un mois ?",
+        "et un an plus tôt ?",
+        "et en reculant d'un an ?",
+    ],
+)
+def test_llm_fallback_formulations_stay_outside_the_deterministic_resolver(
+    question: str,
+) -> None:
+    assert detect_shift(question) is None
+
+
+def test_step_changes_dimension_when_the_followup_names_a_new_axis() -> None:
+    state = RunState(
+        question="et par État sur le trimestre précédent ?",
+        data={"history": HISTORY_DRIVERS},
+    )
+
+    outcome = TemporalFollowupStep().run(state)
+
+    assert outcome.outcome is Outcome.CONTINUE
+    assert state.data["periods"]["dimension"] == "customer_state"
+    assert state.data["dimension"] == "customer_state"
+    assert state.data["periods"]["status_filter"] == "delivered"
+    assert state.data["top"] == 8
+    assert state.data["periods"]["base"] == ["2017-01-01", "2017-03-31"]
+    assert state.data["periods"]["current"] == ["2018-01-01", "2018-03-31"]
+    assert state.data["capability"] == {
+        "name": "revenue_drivers",
+        "dimension": "customer_state",
+    }
+
+
+def test_step_keeps_previous_dimension_when_followup_names_no_new_axis() -> None:
+    state = RunState(
+        question="et le trimestre précédent ?", data={"history": HISTORY_DRIVERS}
+    )
+
+    outcome = TemporalFollowupStep().run(state)
+
+    assert outcome.outcome is Outcome.CONTINUE
+    assert state.data["periods"]["dimension"] == "category"
+    assert state.data["capability"]["dimension"] == "category"
+
+
+def test_step_with_empty_history_never_reuses_a_previous_run_state() -> None:
+    first = RunState(
+        question="et le trimestre précédent ?", data={"history": HISTORY_COMPARISON}
+    )
+    TemporalFollowupStep().run(first)
+    assert first.data["periods"]["base"] == ["2017-01-01", "2017-03-31"]
+
+    second = RunState(question="et le trimestre précédent ?", data={})
+    outcome = TemporalFollowupStep().run(second)
+
+    assert outcome.outcome is Outcome.CONTINUE
+    assert outcome.attributes == {"skipped": "empty_history"}
+    assert "periods" not in second.data
+    assert second.data["next"] == "resolve_followup"
+
+
+def test_step_uses_the_last_turn_not_an_older_comparison() -> None:
+    history = [
+        HISTORY_COMPARISON[0],
+        {
+            "index": 2,
+            "question": "compare le revenu de janvier 2018 et de février 2018",
+            "periods": {
+                "base": ["2018-01-01", "2018-01-31"],
+                "current": ["2018-02-01", "2018-02-28"],
+                "status_filter": None,
+            },
+            "result": {"capability": "revenue_comparison"},
+        },
+    ]
+    state = RunState(question="et le mois précédent ?", data={"history": history})
+
+    outcome = TemporalFollowupStep().run(state)
+
+    assert outcome.outcome is Outcome.CONTINUE
+    assert state.data["periods"]["base"] == ["2017-12-01", "2017-12-31"]
+    assert state.data["periods"]["current"] == ["2018-01-01", "2018-01-31"]
+
+
+def test_step_does_not_reach_past_a_last_turn_without_periods() -> None:
+    history = [
+        HISTORY_COMPARISON[0],
+        {
+            "index": 2,
+            "question": "merci",
+            "periods": None,
+            "result": {"capability": "converse"},
+        },
+    ]
+    state = RunState(question="et le trimestre précédent ?", data={"history": history})
+
+    outcome = TemporalFollowupStep().run(state)
+
+    assert outcome.outcome is Outcome.CONTINUE
+    assert outcome.attributes == {"skipped": "no_structured_context"}
+    assert "periods" not in state.data
+
+
+def test_step_does_not_arbitrate_multiple_named_dimensions() -> None:
+    state = RunState(
+        question="et par État et par catégorie sur le trimestre précédent ?",
+        data={"history": HISTORY_DRIVERS},
+    )
+
+    outcome = TemporalFollowupStep().run(state)
+
+    assert outcome.outcome is Outcome.CONTINUE
+    # Deux axes nommés : pas de choix arbitraire, l'axe du tour précédent reste.
+    assert state.data["periods"]["dimension"] == "category"
+    assert state.data["capability"]["dimension"] == "category"

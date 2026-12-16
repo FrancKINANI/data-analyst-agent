@@ -220,11 +220,18 @@ export LLM_API_KEY="votre-clé"
 # Facultatif : surcharge du fournisseur ou du modèle
 export LLM_BASE_URL="https://integrate.api.nvidia.com/v1"
 export LLM_MODEL="nvidia/nemotron-3-ultra-550b-a55b"
+# Facultatif : repli si le modèle principal est indisponible
+# (défaut : nvidia/nemotron-3.5-lightning-30b-a3b ; vide désactive le repli)
+export LLM_FALLBACK_MODEL="nvidia/nemotron-3.5-lightning-30b-a3b"
 ```
 
 `NVIDIA_NIM_API_KEY` est également accepté à la place de `LLM_API_KEY`. Sans
 clé, les routes analytiques explicites restent utilisables, mais la route
-conversationnelle ne peut pas appeler le modèle.
+conversationnelle ne peut pas appeler le modèle. Si le modèle principal est
+indisponible (délai dépassé, erreur réseau, HTTP 429 ou 5xx), le client réessaie
+**une seule fois** avec `LLM_FALLBACK_MODEL`. Les erreurs d’authentification
+et les réponses invalides ne déclenchent pas de repli ; le modèle réellement
+utilisé et le repli éventuel figurent dans les traces.
 
 ### 4. Démarrer l’interface web (facultatif)
 
@@ -301,6 +308,9 @@ sur PostgreSQL, puis le lint, les tests et le build de l’interface.
 - [Rejeu N1–N3 avec le vrai fournisseur (2026-12-14)](docs/validation/e2e-2026-12-14.md)
   — montants confrontés à l’oracle, qualification des variations et champs de
   preuve.
+- [Fiabilité des suivis temporels (2026-12-16)](docs/validation/temporal-followup-2026-12-16.md)
+  — résolveur déterministe vérifié, campagne de repli LLM (24/36 corrects sous
+  `lightning-30b-a3b`, modèle principal indisponible) et limites.
 - [Guide de l’interface](web/README.md) — pages, relais API et commandes de
   l’interface frontale.
 - [Spécification](specs/001-enterprise-data-agent/spec.md) et

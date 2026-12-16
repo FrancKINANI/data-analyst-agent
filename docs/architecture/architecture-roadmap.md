@@ -12,26 +12,86 @@ problèmes de fiabilité et de preuves observés avant d’accroître la libert�
 d’action de l’agent.
 
 **Dépendances :** API, moteur d’exécution, magasins de données et contrôles SQL
-actuels; constats de la validation de bout en bout.
+actuels ; constats de la validation de bout en bout.
 
-**Livrables :** résoudre ou reporter explicitement les points D1 à D5 du rapport
-de validation : instabilité des suivis de périodes relatives (D1), code HTTP
-des erreurs du fournisseur (D2), absence de période par défaut ou de choix
-guidé pour les demandes de décompte de commandes sans période bornée (D3),
-estimation de l’usage et comportement du budget (D4), lacunes de vérification
-visuelle (D5); améliorer les erreurs typées et la corrélation des traces;
-établir une référence reproductible pour la latence, les jetons, le coût
-lorsque le fournisseur permet de le mesurer, l’exactitude et les refus.
+**État au 2026-12-16 — distinguer résolu, mesuré, incomplet et reporté :**
 
-**Critères d’acceptation et de sortie :** chacun des points D1 à D5 possède une
-décision de résolution; les tests de suivi de périodes relatives sont
-déterministes pour trois formulations; les erreurs du fournisseur renvoient un
-statut adapté à la dépendance et distinct d’une entrée invalide; aucune requête
-sans période requise n’exécute de SQL; une revue visuelle représentative couvre
-les états de réussite, d’erreur et de supervision avec données; le rapport
-d’évaluation consigne les mesures disponibles et indisponibles pour l’usage et
-le coût. Les valeurs de l’oracle, les garanties de lecture seule et les refus
-existants ne régressent pas.
+- **Résolu ou corrigé**
+  - **D2** : les pannes fournisseur sont déjà traduites par `failure.kind` en
+    `503/504/502` (`tests/test_provider_errors.py`).
+  - **N4 et N5** (2026-12-14) : la capacité choisie est exposée dans
+    `GET /api/runs` et la supervision ; une base indisponible renvoie un `503`
+    avec message sûr sans fuite du pilote. Le rétablissement du pool après
+    redémarrage a été observé ; le délai de 30 s restant est un réglage
+    d’exploitation (`PG_POOL_TIMEOUT`), pas un défaut de code.
+  - **N1, N2, N3, N6 et D3** : traités par la feature 003 (qualification des
+    variations, refus des mesures combinées, preuve de définition canonique,
+    contrat de capacité, période par défaut du décompte exposée explicitement).
+  - **D4 — plafonds de budget et comptabilité (partiel)** : distinction usage
+    réel / estimé / débité et plafonds `BUDGET_DAILY_CALLS=100`,
+    `BUDGET_DAILY_TOKENS=250 000`, `BUDGET_WORST_CASE_TOKENS=8 192` rétablis le
+    2026-12-16 après une hausse silencieuse le 2026-12-13. Un test garde-fou
+    fige ces défauts ; toute augmentation exige une décision explicite et
+    documentée. Le volet coût et charge multi-principaux reste incomplet
+    (ci-dessous) : D4 n’est pas déclaré clôturé.
+  - **Disponibilité du modèle (2026-12-16)** : le client compatible OpenAI
+    bascule une seule fois vers `LLM_FALLBACK_MODEL` (défaut
+    `nvidia/nemotron-3.5-lightning-30b-a3b`) si le modèle principal est
+    indisponible (429/5xx, réseau, délai), sans repli sur 401/403 ni sur une
+    réponse invalide. Les traces consignent le modèle réellement utilisé et le
+    repli éventuel ; les tests unitaires couvrent ce contrat.
+- **Mesuré ou vérifié, sans garantie générale**
+  - **D1 — résolveur déterministe** : vérifié par 37 tests sans réseau
+    (`tests/test_temporal.py`). Les expressions relatives reconnues
+    (`trimestre/mois/année précédent(e)`, « d’avant », `last/previous ...`)
+    décalent les deux périodes sans modèle ; bornes mensuelles/annuelles,
+    années bissextiles, durée conservée, ambiguïtés, conservation des
+    filtres/dimensions et isolation sont couvertes. Ce jeu ne dit rien des
+    formulations qu’il ne reconnaît pas.
+  - **D1 — repli LLM (résultat non satisfaisant)** : la campagne réelle du
+    2026-12-16 (`tests/test_followup_stability.py`, marqueur `llm`) a exécuté
+    36 essais sur une matrice contextes trimestre/mois × décalages
+    trimestre/mois/année plus un cas ambigu, trois répétitions par couple.
+    Tous les essais ont utilisé le repli `lightning-30b-a3b` (modèle principal
+    en HTTP 503). Résultat : **24/36 corrects, 12 échecs** — 7 clarifications
+    inattendues (3 dans l’interpréteur malgré des dates explicites ou des
+    mois/trimestres nommés, 4 après délai de 120 s de la réécriture), 2
+    décalages faux, 3 ambiguïtés résolues sans clarification. Détail et limites :
+    [`validation/temporal-followup-2026-12-16.md`](../validation/temporal-followup-2026-12-16.md).
+    La stabilité du repli LLM n’est donc pas acquise, et le modèle principal
+    reste non mesuré. La qualité rédactionnelle et les changements de sujet
+    restent non notés.
+  - **D5** : captures navigateur avec fournisseur factice
+    (`screenshots/feature-003/`) et avec le vrai modèle
+    (`screenshots/provider-real/`) ; Chromium seul, les pannes et reprises
+    ne sont vérifiées qu’avec le fournisseur factice.
+- **Incomplet**
+  - La politique budgétaire ne comporte aucune marge implicite : les défauts
+    sont au socle documenté, mais le coût en USD reste `null` sans tarifs
+    configurés et aucune campagne de charge multi-principaux n’est mesurée.
+  - La fiabilité conversationnelle générale reste partielle : le suivi
+    temporel par repli LLM échoue sur 12 des 36 essais mesurés le 2026-12-16
+    (dont l’ambiguïté 3/3) ; la matrice ne couvre ni la qualité des réponses,
+    ni les conversations qui changent de sujet. Aucun prompt n’a été modifié
+    pour ne pas invalider la mesure sans modèle principal disponible.
+- **Reporté aux phases suivantes**
+  - Niveaux 3–4 de persistance des conversations (liste, reprise dans
+    l’interface, cycle de vie) → phase 1.
+  - Espaces de travail persistants et état de projet structuré → phase 2.
+  - Python isolé, apprentissage automatique, RAG et SQL généré contrôlé →
+    phases 3 à 5, sous leurs verrous respectifs (ADR-005 pour le SQL généré,
+    corpus et évaluation pour le RAG).
+
+**Critères d’acceptation et de sortie (révisés) :** distinguer les preuves
+déterministes des essais avec modèle réel ; les points D1 à D5 ont une décision
+tracée (corrigé, mesuré ou reporté) ; les erreurs fournisseur renvoient un
+statut adapté distinct d’une entrée invalide ; aucune requête sans période
+requise n’exécute de SQL ; une revue visuelle représentative couvre les états
+de réussite, d’erreur et de supervision avec données ; le rapport d’évaluation
+consigne les mesures disponibles et indisponibles pour l’usage et le coût ; les
+suivis relatifs sont testés séparément en déterministe et en repli LLM, sans
+transformer un petit échantillon en garantie. Les valeurs de l’oracle, les
+garanties de lecture seule et les refus existants ne régressent pas.
 
 ## Phase 1 — Fondations conversationnelles
 
@@ -142,7 +202,10 @@ de la récupération et continuité des phases 0 à 2.
 permissions avant récupération; récupération et citations; recherche lexicale
 de référence, puis RAG seulement si les résultats le justifient; composition de
 plans bornés et évaluation du moteur au niveau des objectifs; examen d’agents
-spécialisés uniquement si les performances mesurées le justifient.
+spécialisés uniquement si les performances mesurées le justifient. Une
+affectation hypothétique modèle → rôle est notée dans
+[`multi-agent-roles-note.md`](multi-agent-roles-note.md) ; ce n’est pas une
+décision et elle n’autorise aucune implémentation.
 
 **Critères d’acceptation et de sortie :** aucun passage non autorisé n’est
 ajouté aux invites; la source, la version et la section citées sont exactes;
@@ -190,11 +253,19 @@ D5 est capturé deux fois le 2026-12-14 : avec un fournisseur factice
 modèle** (`screenshots/provider-real/`, dialogue, réponse, suivi réécrit,
 graphique, supervision), reproductible par `npm run validate:browser:real`.
 
-La stabilité des suivis relatifs (D1) est mesurée séparément : 9 suivis sur 9
-corrects sur trois formulations répétées, avec un contrôle déterministe 3/3.
-C'est une absence de défaut sur neuf essais et un seul modèle, pas une
-garantie.
+La stabilité des suivis relatifs (D1) est mesurée séparément. Le 2026-12-14,
+9 suivis sur 9 étaient corrects sur trois formulations répétées avec un seul
+modèle (`ultra-550b`) : absence de défaut sur neuf essais, pas une garantie.
+L’extension du 2026-12-16 a exécuté 36 essais (au-delà des décalages
+trimestre/mois/année et de la seconde formulation de contexte) ; tous sont
+passés par le repli `lightning-30b-a3b` car le principal répondait HTTP 503, et
+**24 sur 36 seulement sont corrects** (7 clarifications inattendues, 2
+décalages faux, 3 ambiguïtés résolues silencieusement). Le détail est dans
+[`validation/temporal-followup-2026-12-16.md`](../validation/temporal-followup-2026-12-16.md).
+Le résolveur déterministe reste vérifié séparément (37 tests sans réseau).
 
-Prochain incrément : élargir cette mesure aux décalages mois/année et à une
-seconde formulation de contexte, puis formaliser le contrat de persistance des
-espaces de travail.
+Prochain incrément : fiabiliser le chemin LLM du suivi (ambiguïté signalée
+plutôt que devinée, interprétation des dates explicites et des mois/trimestres,
+décalages faux, délais) puis re-mesurer séparément ; vérifier le modèle
+principal dès qu’il répond ; ensuite seulement formaliser le contrat de
+persistance des espaces de travail.

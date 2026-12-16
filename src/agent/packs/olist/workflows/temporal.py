@@ -13,11 +13,13 @@ aucune donnée n'est réinterprétée, aucune définition n'est modifiée.
 from __future__ import annotations
 
 import re
+import unicodedata
 from calendar import monthrange
 from dataclasses import dataclass
 from datetime import date
 from typing import Any, Mapping, Sequence
 
+from agent.core import semantic
 from agent.core.orchestration.state import RunState
 from agent.core.orchestration.step import Outcome, StepOutcome
 from agent.packs.olist import schema
@@ -98,6 +100,32 @@ _PATTERNS: tuple[tuple[re.Pattern[str], int, str], ...] = (
 
 def _normalise(question: str) -> str:
     return " ".join(question.lower().replace("’", "'").split())
+
+
+def _fold(question: str) -> str:
+    """Minuscules, sans accents : la détection d'axe ne dépend pas du clavier."""
+    decomposed = unicodedata.normalize("NFKD", _normalise(question))
+    return "".join(char for char in decomposed if not unicodedata.combining(char))
+
+
+def _dimension_in_question(question: str) -> str | None:
+    """Dimension explicitement nommée (« et par État ? »), sinon `None`.
+
+    On ne devine pas un axe absent : sans mention, l'étape conserve celui du
+    tour précédent. Un seul axe nommé l'emporte ; plusieurs mentions restent
+    ambiguës et ne sont pas arbitrées ici.
+    """
+    text = _fold(question)
+    found: list[str] = []
+    for definition in semantic.all_dimensions(domain="olist", status="implemented"):
+        terms = {definition.id, definition.label, *definition.aliases}
+        if any(
+            term
+            and re.search(rf"(?<!\w){re.escape(_fold(term))}(?!\w)", text)
+            for term in terms
+        ):
+            found.append(definition.id)
+    return found[0] if len(found) == 1 else None
 
 
 def detect_shift(question: str) -> tuple[int, str] | None:
@@ -281,9 +309,14 @@ class TemporalFollowupStep:
             }
 
         if capability == "revenue_drivers":
-            dimension = periods.get("dimension") or (result or {}).get("dimension")
-            state.data["dimension"] = dimension or "category"
-            state.data["periods"]["dimension"] = state.data["dimension"]
+            # Un suivi peut changer d'axe en même temps que de période :
+            # « et par État sur le trimestre précédent ? » ne doit pas garder
+            # silencieusement la catégorie du tour précédent.
+            inherited = periods.get("dimension") or (result or {}).get("dimension")
+            requested = _dimension_in_question(state.question)
+            dimension = requested or inherited or "category"
+            state.data["dimension"] = dimension
+            state.data["periods"]["dimension"] = dimension
             if periods.get("top") is not None:
                 state.data["top"] = periods["top"]
 

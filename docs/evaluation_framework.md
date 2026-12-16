@@ -76,27 +76,49 @@ export LLM_PRICE_INPUT_PER_1M=…
 export LLM_PRICE_OUTPUT_PER_1M=…
 # Facultatif, défaut 30000 ms :
 export LLM_EVAL_LATENCY_MS=30000
+# Facultatif : repli si le modèle principal est indisponible
+# (défaut : nvidia/nemotron-3.5-lightning-30b-a3b ; vide désactive le repli)
+export LLM_FALLBACK_MODEL="nvidia/nemotron-3.5-lightning-30b-a3b"
 PYTHONPATH=src python -m pytest -m llm -q
 ```
 
 Sans tarifs, `cost_usd` vaut `null`; il n’y a pas de coût supposé. Le rapport
 `data/llm_evaluation.json` est local et non versionné. Ce test n’est pas lancé
 par la CI. Il ne constitue pas une évaluation générale de la fluidité, de la
-qualité des insights ou de la robustesse sur des questions libres.
+qualité des insights ou de la robustesse sur des questions libres. En cas
+d’indisponibilité du modèle principal (429/5xx, réseau, délai), le client
+réessaie une fois avec `LLM_FALLBACK_MODEL` ; les traces distinguent le modèle
+principal du modèle réellement utilisé.
 
-La stabilité des suivis relatifs (D1) est mesurée par
-`tests/test_followup_stability.py` (marqueur `llm`, activé à la demande) : trois
-formulations de la même intention, rejouées trois fois, avec les périodes
-attendues fixées avant exécution.
+Les suivis relatifs (D1) sont évalués sur **deux couches séparées**, dont les
+résultats ne sont pas mélangés :
+
+- **Résolveur déterministe** (`tests/test_temporal.py`, sans réseau) :
+  trimestre/mois/année reconnus, bornes mensuelles et annuelles, franchissement
+  d’année, années bissextiles, durée conservée, ambiguïtés, hors-couverture,
+  conservation des filtres/dimensions et isolation. Il ne mesure pas les
+  formulations hors de son jeu reconnu.
+- **Repli LLM** (`tests/test_followup_stability.py`, marqueur `llm`, activé à
+  la demande) : formulations volontairement hors du résolveur déterministe,
+  matrice de contextes trimestre/mois × décalages trimestre/mois/année plus un
+  cas ambigu, trois répétitions par couple, chemins d’exécution, réécritures,
+  usage, latences et erreurs consignés. Les réponses brutes restent locales et
+  ignorées par Git (`FOLLOWUP_EVIDENCE_DIR`).
 
 Un rejeu manuel des scénarios N1–N3 a été exécuté le 2026-12-14 sur le vrai
 fournisseur (`nvidia/nemotron-3-ultra-550b-a55b`) : cinq questions, six appels
 modèle, latences 9,1–39,1 s, 13 135 jetons rapportés. Les montants filtrés sur
 `canceled` sont identiques à l'oracle SQL. Résultats et limites :
-[`validation/e2e-2026-12-14.md`](validation/e2e-2026-12-14.md). Une exécution
-unique ne mesure pas la stabilité ; D1 fait l'objet d'une mesure séparée
-(3 formulations × 3 essais, 9/9 corrects, contrôle déterministe 3/3) dans la
-même note.
+[`validation/e2e-2026-12-14.md`](validation/e2e-2026-12-14.md). Cette note
+historique mesure aussi 9 suivis sur 9 corrects (3 formulations × 3 essais,
+un seul modèle, température 0) : c’est une absence de défaut observée sur neuf
+essais, pas une garantie générale, et la qualité rédactionnelle n’est pas
+notée. La campagne étendue du 2026-12-16 (36 essais, tous via le repli
+`lightning-30b-a3b` car le modèle principal répondait HTTP 503) mesure **24
+essais corrects sur 36** : 7 clarifications inattendues, 2 décalages faux et
+3 ambiguïtés résolues sans clarification. Le résolveur déterministe, lui, est
+vérifié séparément par 37 tests sans réseau. Résultats, classification des
+échecs et limites : [`validation/temporal-followup-2026-12-16.md`](validation/temporal-followup-2026-12-16.md).
 
 ## 3. Évaluation humaine — prévue
 

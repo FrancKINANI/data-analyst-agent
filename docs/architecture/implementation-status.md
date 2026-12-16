@@ -4,8 +4,10 @@
 persistance des conversations, les constats de la deuxième passe E2E, puis la
 feature 003 (N1, N2, N3, N6, D3, D4, `kind=conversation`), et enfin le rejeu des
 scénarios N1–N3 avec le vrai fournisseur et la réconciliation des champs de
-preuve dans l'évaluation (T042, T043). Les documents
-d’architecture, le README et la roadmap résument ce fichier.
+preuve dans l'évaluation (T042, T043). **Révisée le 2026-12-16** pour le repli
+de modèle lorsque le fournisseur principal est indisponible et pour
+l'extension des tests de suivi temporel. Les documents d’architecture, le
+README et la roadmap résument ce fichier.
 `implemented` signifie que le parcours est réalisé et qu’un test correspondant
 existe. `partial` indique une capacité utilisable dont une partie importante du
 périmètre manque. `planned` désigne une capacité non livrée. La présence d’un
@@ -23,7 +25,7 @@ distinguées des preuves E2E et ne sont pas réputées validées en intégration
 | Lecture SQL bornée et outils analytiques | implemented | `src/agent/core/guard.py`, `postgres.py`, `src/agent/packs/olist/tools.py` | `tests/test_guard.py`, `tests/test_tools.py`, `tests/test_integration.py` | SQL statique par outil ; linter lexical en défense complémentaire ; plafond/timeout configurés | 2026-12-12 |
 | Introspection de schéma autorisé | implemented | `src/agent/core/introspection.py`, route `/api/sources/{id}/schema` | `tests/test_introspection.py`, `tests/test_api.py` | métadonnées seulement ; tables de l’allowlist ; plafond et troncature ; aucune exploration des lignes | 2026-12-12 |
 | Sélection de capacités par modèle | implemented | `src/agent/core/capabilities.py`, `src/api/main.py` (`/api/ask`) | `tests/test_capabilities.py`, `tests/test_api.py` | catalogue fermé et arguments validés ; limité aux capacités enregistrées | 2026-12-12 |
-| Interprétation en langage naturel | implemented | `src/agent/packs/olist/workflows/interpret_question.py`, `src/agent/core/llm/` | `tests/test_interpret_question.py`, `tests/test_llm.py` | fournisseur compatible OpenAI configuré requis ; modèle retourne des paramètres, pas du SQL | 2026-12-12 |
+| Interprétation en langage naturel | implemented | `src/agent/packs/olist/workflows/interpret_question.py`, `src/agent/core/llm/` | `tests/test_interpret_question.py`, `tests/test_llm.py`, `tests/test_llm_tracing.py` | fournisseur compatible OpenAI configuré requis ; modèle retourne des paramètres, pas du SQL ; repli optionnel `LLM_FALLBACK_MODEL` sur indisponibilité (défaut `nvidia/nemotron-3.5-lightning-30b-a3b`) sans masquer l'échec d'authentification ni les réponses invalides | 2026-12-16 |
 | SQL généré contrôlé (Text-to-SQL) | planned | Aucun exécuteur de SQL généré | `tests/test_guard.py` prouve le refus de requêtes dangereuses, pas une génération contrôlée | Les six conditions d’ADR-005 restent un verrou ; aucune génération libre ou exécution de SQL de modèle n’est activée | 2026-12-12 |
 | Comparaison des périodes de revenu (US1) | implemented | `src/agent/packs/olist/workflows/revenue_change.py`, `analysis/period_comparison.py`, `analysis/variation_qualification.py` | `tests/test_period_comparison.py`, `tests/test_evaluation.py`, `tests/test_variation_qualification.py`, `tests/test_integration.py` | définition Olist du revenu seulement ; mois incomplets et mois vides signalés ; une variation sur base faible est qualifiée (N1) mais le seuil reste un choix produit documenté | 2026-12-14 |
 | Contrat de preuve et métadonnée de capacité (ADR-008, ADR-018) | implemented | `src/api/main.py` (`capability_metadata`, `canonical_definition`, `effective_calculation`), `src/agent/core/capabilities.py` | `tests/test_api.py`, `tests/test_capabilities.py` | définit la formule canonique, le filtre effectif et la portée ; la définition de `measures.json` n'est jamais réécrite ; `kind=conversation` documenté, sans espace de travail | 2026-12-14 |
@@ -31,15 +33,15 @@ distinguées des preuves E2E et ne sont pas réputées validées en intégration
 | Décomposition par catégorie et État (US2) | implemented | `src/agent/packs/olist/workflows/revenue_drivers.py`, `analysis/revenue_drivers.py` | `tests/test_revenue_drivers.py`, `tests/test_evaluation.py`, `tests/test_integration.py` | décrit où la variation apparaît, pas sa cause ; catégories inconnues conservées | 2026-12-12 |
 | Registre sémantique des mesures et dimensions | implemented | `src/agent/core/semantic.py`, `src/agent/packs/olist/measures.json`, `dimensions.json`, `sql.py` | `tests/test_semantic.py`, `tests/test_measure_sql.py`, `tests/test_dimensions.py`, `tests/test_api.py` | définitions Olist ; certaines mesures restent `defined`, `validated` ou `unavailable` et ne sont pas calculables | 2026-12-12 |
 | Catalogue de données et relations métier | partial | `src/agent/packs/olist/schema.py`, `source.py`, `src/agent/core/introspection.py` | `tests/test_introspection.py`, `tests/test_dimensions.py`, `tests/test_tools.py` | métadonnées déclaratives et introspection physique disponibles ; pas de graphe de relations/join-paths générique exécutable ni de calcul général de cardinalité | 2026-12-12 |
-| Mémoire et suivi conversationnel | implemented | `src/agent/core/conversation/`, `resolve_followup.py`, `workflows/temporal.py`, routes conversationnelles | `tests/test_conversation_store.py`, `tests/test_resolve_followup.py`, `tests/test_conversations_api.py`, `tests/test_summary.py`, `tests/test_followup_stability.py`, `docs/validation/e2e-2026-12-14.md` | mémoire isolée par principal ; résumé/réécriture bornés ; décalage relatif reconnu sans modèle pour les formulations connues ; ne constitue pas une base documentaire | 2026-12-14 |
+| Mémoire et suivi conversationnel | implemented | `src/agent/core/conversation/`, `resolve_followup.py`, `workflows/temporal.py`, routes conversationnelles | `tests/test_conversation_store.py`, `tests/test_resolve_followup.py`, `tests/test_conversations_api.py`, `tests/test_summary.py`, `tests/test_followup_stability.py`, `docs/validation/e2e-2026-12-14.md`, `docs/validation/temporal-followup-2026-12-16.md` | mémoire isolée par principal ; résumé/réécriture bornés ; décalage relatif reconnu sans modèle pour les formulations connues (37 tests déterministes) ; par repli LLM, 24 essais corrects sur 36 le 2026-12-16 (12 échecs : clarifications, décalages faux, ambiguïté non clarifiée) ; ne constitue pas une base documentaire | 2026-12-16 |
 | Base documentaire, RAG et citations de documents | planned | Aucun processus d’ingestion et de récupération livré | Aucun test de récupération documentaire | pas d’ingestion, de contrôle d’accès documentaire, d’index ni de propagation de citations réelles | 2026-12-12 |
 | Preuves, traces et réconciliation | partial | parcours Olist, `src/agent/core/telemetry/`, charges utiles de `src/api/main.py` | `tests/test_evaluation.py`, `tests/test_llm_tracing.py`, `tests/test_span.py` | preuves analytiques structurées et réconciliation US2 existent ; vérificateur indépendant général et audit complet prévus | 2026-12-12 |
 | Évaluation déterministe | implemented | `tests/fixtures/evaluation_reference.json`, `tests/test_evaluation.py` | le banc d’essai lui-même : oracle SQL indépendant, refus, ancrage dans les preuves, réconciliation, tolérances/seuils, réconciliation de `canonical_definition`, `effective_calculation` et `change.qualification` avec l'oracle (T043) | tests de base nécessitent PostgreSQL ; constantes détaillées valides pour Olist complet ; base CI réduite vérifie surtout les invariants et l’oracle ; la réconciliation des champs de preuve passe sur les deux régimes | 2026-12-14 |
-| Évaluation avec modèle réel | partial | `tests/test_llm_evaluation.py`, `docs/validation/e2e-2026-12-14.md` | tests `llm` activés à la demande ; rejeu réel des scénarios N1–N3 le 2026-12-14 | 3 cas automatisés ; clé fournisseur et DSN requis ; latence/jetons mesurés ; coût seulement si tarifs fournis ; non exécuté en CI ; le rejeu réel du 2026-12-14 couvre 5 questions sur une seule exécution, donc aucune mesure de stabilité | 2026-12-14 |
+| Évaluation avec modèle réel | partial | `tests/test_llm_evaluation.py`, `tests/test_followup_stability.py`, `docs/validation/e2e-2026-12-14.md`, `docs/validation/temporal-followup-2026-12-16.md` | tests `llm` activés à la demande ; rejeu réel des scénarios N1–N3 le 2026-12-14 ; campagne de suivi temporel du 2026-12-16 (36 essais) | 3 cas automatisés ; clé fournisseur et DSN requis ; latence/jetons mesurés ; coût seulement si tarifs fournis ; non exécuté en CI ; le rejeu du 2026-12-14 reste une exécution unique ; la campagne du 2026-12-16 mesure 24/36 corrects via le repli (principal en 503), donc pas de fiabilité acquise ni de mesure du modèle principal | 2026-12-16 |
 | Interface Next.js et visualisations | partial | `web/src/app/`, `web/src/components/`, `src/agent/core/visualizations.py`, `web/scripts/browser-validation.mjs`, `browser-validation-real.mjs` | `web/src/app/api/[...path]/route.test.ts`, `web/src/lib/chart.test.ts`, `web/src/lib/view.test.ts`, workflow CI lint/test/build ; captures `docs/validation/screenshots/feature-003/` (factice) et `provider-real/` (modèle réel) | états d’inactivité, de chargement, vide, d’erreur et tronqué rendus ; réponse, graphique, clarification, panne fournisseur, retry et supervision remplie vérifiés au navigateur le 2026-12-14 avec fournisseur factice, puis dialogue, réponse, suivi réécrit, graphique et supervision avec le vrai modèle ; pas de reprise de conversation après rechargement, un seul type de graphique, aucun export ; calculs côté serveur ; Chromium seul | 2026-12-14 |
 | Authentification API locale et isolation | implemented | `src/api/security.py`, `src/api/main.py`, `src/agent/core/conversation/store.py` | `tests/test_api_security.py`, `tests/test_conversations_api.py` | jeton statique/local, pas d’OIDC ni d’autorisation métier/documentaire complète | 2026-12-12 |
 | Dialogue général ancré dans le registre | partial (tests unitaires et rejeu réel du 2026-12-14 ; pas de campagne multi-tours) | `src/agent/packs/olist/workflows/converse.py`, API et interpréteur modifiés | `tests/test_converse.py`, `docs/validation/e2e-2026-12-14.md` | contexte Olist borné; suggestions filtrées contre le registre et mesure combinée refusée (N2), vérifié sur le vrai fournisseur ; pas d'historique général complet confirmé, d'objectif d’espace de travail ou de continuité de projet | 2026-12-14 |
-| Mémoire conversationnelle côté serveur et résumé | implemented (prototype local) | `src/agent/core/conversation/`, SQLite | `tests/test_conversation_store.py`, `tests/test_summary.py`, routes API | couvre les niveaux 1 et 2 de la section « Persistance des conversations » ; résumé dérivé; suivi relatif mesuré stable sur 9 essais le 2026-12-14 (D1, un seul modèle) ; liste, reprise, rétention et cycle de vie non livrés | 2026-12-14 |
+| Mémoire conversationnelle côté serveur et résumé | implemented (prototype local) | `src/agent/core/conversation/`, SQLite | `tests/test_conversation_store.py`, `tests/test_summary.py`, routes API | couvre les niveaux 1 et 2 de la section « Persistance des conversations » ; résumé dérivé ; suivi relatif : 9/9 essais le 2026-12-14 (ultra, un seul modèle) puis 24/36 le 2026-12-16 sous repli lightning (D1, modèle principal en 503) ; liste, reprise, rétention et cycle de vie non livrés | 2026-12-16 |
 | Espaces de travail et état de projet structuré | planned | Aucun domaine d’espace de travail ni de gestion des membres | Aucun | objectifs, tâches, décisions, hypothèses, reprise, promotion et liens d'artefacts non implémentés | 2026-12-13 |
 | Python et exécution isolée pour la science des données | planned | Aucun environnement d’exécution pour les tâches Python | Aucun | pas de bac à sable ni d'isolation de processus; ne pas exécuter du code arbitraire dans l'API | 2026-12-13 |
 | Visualisations extensibles et artefacts persistés | partial | `src/agent/core/visualizations.py`, composants web | tests de graphiques et d’interface | visualisation déclarative limitée; interface à un type; aucun artefact ou lignage durable des espaces de travail | 2026-12-13 |
@@ -93,8 +95,9 @@ instable des décalages relatifs; D2: panne fournisseur présentée en 422; D3:
 absence de période par défaut ou de choix guidé pour un décompte général; D4:
 budget vite atteint et usage parfois estimé; D5: états de réponse, erreur et
 supervision complète non vérifiés visuellement. Aucun de ces points n'est marqué
-résolu par cette évolution documentaire. Les correctifs du 2026-12-14 sont
-consignés plus bas ; D3, D4 et D5 restent ouverts.
+résolu par cette évolution documentaire du 2026-12-13. Les correctifs et
+mesures ultérieurs sont consignés dans les sections datées ci-dessous, qui
+seules font foi pour l'état courant.
 
 ## Constats de la deuxième passe — 2026-12-14
 
@@ -118,8 +121,9 @@ décision ou un incrément.
 ## Correctifs du 2026-12-14
 
 Deux points sont corrigés (N4, N5), un défaut n'a pas été reproduit (D1) et un
-autre était déjà couvert par le code (D2). Les constats N1, N2, N3, N6 et D3, D4,
-D5 restent ouverts.
+autre était déjà couvert par le code (D2). À cette date, les constats N1, N2, N3, N6 et D3, D4, D5 restaient ouverts ;
+la feature 003 puis le correctif de budget du 2026-12-16 ont depuis modifié
+cet état (voir ci-dessous).
 
 | Point | Correctif | Preuve |
 |---|---|---|
@@ -152,6 +156,40 @@ que `DATABASE_URL`, `NVIDIA_NIM_API_KEY` et `PYTHONPATH` ; aucune variable
 les défauts du code sont bien ceux qui s’appliquent. Toute augmentation reste
 possible par `BUDGET_DAILY_CALLS`, `BUDGET_DAILY_TOKENS` ou
 `BUDGET_WORST_CASE_TOKENS`, mais elle doit être explicite et documentée.
+
+## Repli de modèle — 2026-12-16
+
+Le modèle principal par défaut reste `nvidia/nemotron-3-ultra-550b-a55b`. Lors
+d’une campagne réelle, le fournisseur a répondu HTTP 503 à chaque appel de ce
+modèle. `OpenAICompatibleLLM` bascule désormais **une seule fois** vers
+`LLM_FALLBACK_MODEL` (défaut `nvidia/nemotron-3.5-lightning-30b-a3b`, chaîne
+vide pour désactiver) si le modèle principal est indisponible : HTTP 429/5xx,
+erreur réseau ou délai dépassé. Les erreurs 401/403 et les réponses invalides
+ne déclenchent pas de repli. Les traces consignent le modèle réellement utilisé,
+`fallback_used` et `model_attempt_errors` ; la clé n’est jamais journalisée.
+Tests : `tests/test_llm.py`, `tests/test_llm_tracing.py` (config, 503, timeout,
+401, réponse invalide, repli désactivé, même modèle, traçage). Le budget réserve
+un appel logique par `complete_json` ; un repli peut produire une seconde
+requête fournisseur sans seconde réservation.
+
+## Suivi temporel — campagne du 2026-12-16
+
+`tests/test_temporal.py` couvre le résolveur déterministe sans réseau (37 tests
+passés) : bornes mois/année, franchissement d’année, années bissextiles, durée
+conservée, ambiguïtés, conservation des filtres et dimensions, isolation.
+
+La couche repli LLM est mesurée séparément par
+`tests/test_followup_stability.py` (`-m llm`) sur 36 essais (matrice contextes
+trimestre/mois × décalages trimestre/mois/année + cas ambigu, trois
+répétitions). Le 2026-12-16, le modèle principal a répondu HTTP 503 à chaque
+appel : tous les essais ont utilisé `nvidia/nemotron-3.5-lightning-30b-a3b` via
+`LLM_FALLBACK_MODEL`. Résultat : **24/36 corrects**, 7 clarifications
+inattendues, 2 décalages faux, 3 ambiguïtés résolues sans clarification ;
+68 appels sur 73 avec usage rapporté, 268 206 jetons rapportés, latence médiane
+112,5 s par essai. Aucun prompt n’a été modifié. Détail, classification des
+échecs et limites : [`validation/temporal-followup-2026-12-16.md`](../validation/temporal-followup-2026-12-16.md).
+Le suivi par LLM n’est donc pas déclaré stable, et la persistance reste aux
+niveaux 1–2.
 
 ## Incohérences relevées
 
