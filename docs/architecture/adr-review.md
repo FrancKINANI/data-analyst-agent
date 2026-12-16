@@ -40,6 +40,7 @@ autres documents. Une décision est jugée :
 | 016 | Espace conversationnel de science des données | accepté comme direction cible 2026-12-13 | étend le périmètre produit; aucun espace de travail n’est présenté comme livré |
 | 017 | Exécution contrôlée de travaux de science des données | accepté comme frontière cible 2026-12-13 | bac à sable, artefacts et apprentissage automatique restent planifiés |
 | 018 | Registre des capacités et `kind=conversation` | accepté 2026-12-14 | formalise un type déjà présent ; typage et métadonnée testés sur les trois endpoints |
+| 019 | Visualisation déclarative versionnée et séparation agent / analytique / rendu | accepté 2026-12-16 | amende ADR-012 ; contrat `chart/v1`, sélection backend, Recharts conditionnel au spike et à la parité ; aucun moteur implémenté |
 
 ## 3. Révisions ratifiées
 
@@ -141,6 +142,14 @@ deux expériences de premier rang, la conversation peut être promue expliciteme
 et l'agent est un moteur de raisonnement contrôlé, pas uniquement un routeur fermé.
 ADR-017 distingue l'exécution Python analytique isolée du rendu déclaratif
 ADR-012. Ces décisions ne marquent aucune capacité comme implémentée.
+
+Le 2026-12-16, ADR-019 amende ADR-012 sans la remplacer : le rendu reste
+déclaratif et sans code généré, avec un contrat `chart/v1` validé côté serveur,
+une sélection finale déterministe et un renderer Recharts conditionné au spike
+et aux tests de parité. Le spike est consigné dans
+[`validation/recharts-spike-2026-12-16.md`](../validation/recharts-spike-2026-12-16.md) ;
+le plan est dans [`visualization-plan.md`](visualization-plan.md). Aucun
+moteur de visualisation n'est implémenté par cette décision.
 
 Les principes techniques antérieurs restent applicables lorsqu'ils ne sont pas
 supersédés: PostgreSQL Olist en lecture seule, couche sémantique versionnée,

@@ -160,12 +160,18 @@ La réponse de `POST /api/ask` réutilise le format d'ADR-008 :
 `response`, `evidence`, `result`, `trace`, `limitations_globales`, auxquels
 s'ajoutent `charts` et `visualization` (premier graphique, ou `null`).
 
-### Spec de graphique (ADR-012)
+### Spec de graphique (ADR-012, amendée par ADR-019)
 
 Une spécification est **déclarative** : l'interface la rend, elle ne l'exécute
-pas. Le
-catalogue est volontairement minimal (histogramme) ; un besoin non couvert
-renvoie `charts: []`, jamais un graphique improvisé.
+pas. Le seul type livré est `bar` (barres horizontales divergentes, appelées
+« histogramme » dans les premiers textes) ; le rendu multi-séries n'est pas
+implémenté. Un besoin non couvert renvoie `charts: []`, jamais un graphique
+improvisé.
+
+La cible architecturale est le contrat versionné
+[`chart/v1`](architecture/chart-v1-spec.md) (ADR-019) : aucun moteur `chart/v1`
+n'est encore implémenté, le comportement actuel reste en place jusqu'à la
+parité.
 
 ```json
 {
@@ -271,9 +277,10 @@ Deux zones restent aveugles dans l'interface, et elle ne doit pas les combler :
 ## Ce qui reste à décider
 
 - Bibliothèque de graphiques : le seul type livré (`bar`) est rendu par des
-  composants locaux, sans dépendance. Une bibliothèque ne se justifiera qu'en
-  ajoutant courbes, nuages de points ou histogrammes au catalogue ADR-012.
-- Pagination et export (CSV, PNG) des cartes.
+  composants locaux, sans dépendance. Recharts est le renderer préféré depuis
+  ADR-019, conditionné au spike mesuré et aux tests de parité dans
+  l'application ; il n'est pas encore ajouté au projet.
+- Pagination et export (CSV, PNG) des cartes : export différé par ADR-019.
 - Fédération OIDC et partage entre utilisateurs : hors périmètre du MVP local.
   Les appels passent par le BFF Next.js et l'API exige un principal ;
   voir ADR-015.

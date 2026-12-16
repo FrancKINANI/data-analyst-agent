@@ -167,6 +167,16 @@ spécifications de visualisation sont validées selon leur schéma et les types
 inconnus échouent de manière sûre; les artefacts générés conservent le lien avec
 l’exécution source et les entrées.
 
+La conception de la visualisation est formalisée par
+[ADR-019](../../specs/001-enterprise-data-agent/ADR-019.md) (amendement
+d’ADR-012), le contrat
+[`chart/v1`](chart-v1-spec.md), le
+[spike Recharts mesuré](../validation/recharts-spike-2026-12-16.md) et le
+[plan incrémental](visualization-plan.md) approuvés le 2026-12-16. **Aucun
+incrément du moteur de visualisation n’est implémenté** : le rendu `bar`
+React/CSS actuel reste en place jusqu’à la parité et aux tests de
+non-régression.
+
 ## Phase 4 — Capacités d’apprentissage automatique
 
 **Objectif :** prendre en charge des expériences d’apprentissage automatique

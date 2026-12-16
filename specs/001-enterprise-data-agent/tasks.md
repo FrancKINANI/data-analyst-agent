@@ -390,8 +390,8 @@ déclarent non livré. Elle ne crée aucune phase et ne coche rien par analogie.
 
 - [ ] Niveau 3 de persistance : lister et reprendre une conversation après rechargement
 - [ ] Niveau 4 de persistance : renommer, archiver, exporter, supprimer
-- [ ] Types de graphiques au-delà de `bar` (courbes, nuages de points, histogrammes) dans le catalogue ADR-012
-- [ ] Export CSV/PNG et partage des cartes
+- [ ] Incréments de visualisation ADR-019 : contrat `chart/v1` et adaptateur rétrocompatible, politique de sélection backend, renderer Recharts après parité, courbe, puis barres groupées/empilées, histogramme (après définitions de mesure et d'intervalles), nuage, boîte à moustaches, heatmap — conception et spike approuvés le 2026-12-16, aucun moteur implémenté ; voir `docs/architecture/visualization-plan.md`
+- [ ] Export CSV/PNG et partage des cartes (différé, ADR-019)
 
 ### Vision produit (ADR-016) — non commencé
 
