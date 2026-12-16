@@ -231,6 +231,61 @@ Si une condition échoue, le graphique est refusé avec une raison et le résult
 est rendu en texte ou tableau. Une recommandation du LLM ne remplace jamais
 cette décision. L'agent ne fournit aucune valeur au moteur de visualisation.
 
+### 3.1 Sémantique des recommandations — décision à appliquer avant de brancher le LLM
+
+**Décidé le 2026-12-16, non implémenté dans l'incrément 2.** Aujourd'hui,
+`select_chart()` rejette une recommandation contradictoire
+(`recommendation_conflict`) ou un type non rendu publiquement
+(`type_not_publicly_rendered`) ; les prompts ne produisent encore aucune
+recommandation, ce qui rend ce comportement sans effet observable. Avant de
+connecter les recommandations du modèle, la sémantique retenue est :
+
+- **Syntaxe stricte** : un `recommended_type` malformé, démesuré, d'un type
+  incorrect ou accompagné de champs non autorisés est refusé à la validation de
+  l'intention ; l'entrée ne bénéficie d'aucune tolérance.
+- **Sémantique indicative** : une recommandation est une indication, pas un
+  veto. Si le type recommandé n'est pas sélectionnable publiquement (par
+  exemple `line`), n'est pas activé au catalogue ou diffère du type candidat
+  déterminé par le backend, la politique ignore la recommandation et poursuit
+  avec le candidat backend dès lors que les autres conditions passent. Un
+  résultat complet qui justifie `bar` reste donc visualisé en `bar` même si le
+  modèle recommande un autre type.
+- **Traçabilité** : la décision consigne l'écart de façon stable (recommandation
+  acceptée, ignorée car indisponible, ou ignorée car divergente) afin de
+  pouvoir mesurer la qualité des recommandations sans les laisser piloter le
+  rendu.
+
+Cette décision ne modifie ni le catalogue, ni le validateur, ni le contrat
+public. Elle sera appliquée et testée avec l'intégration des recommandations
+dans les prompts.
+
+### 3.2 Complétude par capacité — décision à appliquer avant de diversifier les capacités
+
+**Constat au 2026-12-16.** La politique juge aujourd'hui la complétude à partir
+des indicateurs propres aux deux capacités existantes : `change.comparable`
+pour la comparaison et `reconciled` pour la décomposition. C'est insuffisant à
+mesure que les capacités se diversifient :
+
+- `reconciled` garantit que les contributions s'additionnent au total, pas que
+  les périodes soient complètes ni qu'il n'existe pas de mois partiels ou
+  manquants non visibles dans ce booléen ;
+- la politique code en dur les noms `revenue_comparison` et `revenue_drivers`
+  pour choisir ses contrôles, ce qui mêle politique générique et connaissance
+  métier.
+
+**Décision retenue** : avant d'ajouter une capacité graphable, chaque capacité
+expose sa propre preuve structurée de complétude, construite par le workflow à
+partir des mêmes données que la réponse analytique (par exemple un descripteur
+explicite : complet, périodes partielles, périodes manquantes, tronqué). La
+politique lit ce descripteur selon le type candidat au lieu de booléens
+dispersés ou de conditions par capacité. Les formules et les résultats
+analytiques restent inchangés ; seule la déclaration de complétude devient
+explicite, contrôlée par la politique et testable par capacité. Les noms de
+capacités ne doivent plus déterminer à eux seuls les règles de complétude.
+
+Non implémenté dans l'incrément 2 : `change.comparable` et `reconciled`
+restent les indicateurs utilisés.
+
 ## 4. Adaptateur rétrocompatible
 
 Le contrat public actuel reste :
