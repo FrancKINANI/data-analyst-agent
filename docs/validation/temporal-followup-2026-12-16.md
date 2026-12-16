@@ -184,6 +184,6 @@ PYTHONPATH=src .venv/bin/python -m pytest tests/test_followup_stability.py -m ll
 
 La campagne enregistrée a utilisé le même `_run_trial` que ce test avec trois
 tâches parallèles pour réduire la durée ; les latences incluent donc la
-contention entre appels. Relancé aujourd’hui avec une clé, le test échoue
-volontairement sur les 12 essais non conformes : c’est le résultat mesuré, pas
-une régression du harnais.
+contention entre appels. Relancé avec une clé, le test échouera dès qu’un essai
+n’est pas conforme ; la campagne du 2026-12-16 en comptait 12. C’est le
+résultat mesuré, pas une régression du harnais.
