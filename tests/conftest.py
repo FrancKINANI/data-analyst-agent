@@ -89,11 +89,24 @@ def olist_dsn() -> str:
     return dsn
 
 
-def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
-    """Saute les tests `db` d'emblée quand aucun DSN n'est fourni."""
-    if os.environ.get("OLIST_TEST_DSN", "").strip():
-        return
-    skip = pytest.mark.skip(reason="OLIST_TEST_DSN non défini : test d'intégration ignoré.")
+def pytest_collection_modifyitems(config, items: list[pytest.Item]) -> None:
+    """Saute `db` sans DSN et les essais réels `llm` sans sélection explicite.
+
+    `-m llm` est le seul opt-in : une clé présente dans l'environnement ne doit
+    pas faire appeler le fournisseur par une suite ordinaire (`-m "not db"` ou
+    sans filtre).
+    """
+    markexpr = (config.option.markexpr or "").strip()
+    llm_opt_in = "llm" in markexpr and "not llm" not in markexpr
+    skip_db = pytest.mark.skip(
+        reason="OLIST_TEST_DSN non défini : test d'intégration ignoré."
+    )
+    skip_llm = pytest.mark.skip(
+        reason="Essai réel : sélectionner explicitement avec -m llm."
+    )
+    has_dsn = bool(os.environ.get("OLIST_TEST_DSN", "").strip())
     for item in items:
-        if "db" in item.keywords:
-            item.add_marker(skip)
+        if not has_dsn and "db" in item.keywords:
+            item.add_marker(skip_db)
+        if "llm" in item.keywords and not llm_opt_in:
+            item.add_marker(skip_llm)
