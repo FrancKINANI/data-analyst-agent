@@ -584,6 +584,168 @@ def test_revenue_compare_exposes_the_same_capability_metadata(api, monkeypatch) 
     }
 
 
+def test_revenue_compare_keeps_legacy_visualization_contract(api, monkeypatch) -> None:
+    """La migration interne vers `chart/v1` ne change pas la réponse graphique."""
+    from agent.core.orchestration.step import StepOutcome
+
+    class RecordingStep:
+        name = "revenue_comparison"
+
+        def run(self, state):
+            state.data["comparison"] = {
+                "metric": "revenue",
+                "metric_version": 1,
+                "definition": schema.MEASURES["revenue"],
+                "currency": "BRL",
+                "status_filter": None,
+                "base": {
+                    "label": "base",
+                    "start": "2017-01-01",
+                    "end": "2017-03-31",
+                    "revenue": 100.0,
+                    "comparable_revenue": 100.0,
+                    "freight": 0.0,
+                    "orders": 1,
+                    "partial_months": [],
+                },
+                "current": {
+                    "label": "current",
+                    "start": "2018-01-01",
+                    "end": "2018-03-31",
+                    "revenue": 150.0,
+                    "comparable_revenue": 150.0,
+                    "freight": 0.0,
+                    "orders": 1,
+                    "partial_months": [],
+                },
+                "change": {
+                    "absolute": 50.0,
+                    "relative_percent": 50.0,
+                    "direction": "hausse",
+                    "comparable": True,
+                },
+                "answer": "comparaison factice",
+                "warnings": [],
+                "traces": [],
+            }
+            state.data["next"] = None
+            return StepOutcome(state)
+
+    import api.main as module
+
+    monkeypatch.setattr(module, "RevenueComparisonStep", lambda: RecordingStep())
+
+    response = api.post(
+        "/api/revenue/compare",
+        json={
+            "base_start": "2017-01-01",
+            "base_end": "2017-03-31",
+            "current_start": "2018-01-01",
+            "current_end": "2018-03-31",
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    expected = {
+        "type": "bar",
+        "title": "Revenu comparable par période",
+        "x": {"label": "période", "type": "category"},
+        "y": {"label": "revenu produits", "unit": "BRL"},
+        "series": [
+            {
+                "name": "revenu comparable",
+                "points": [
+                    {"label": "référence", "value": 100.0, "emphasis": "neutral"},
+                    {"label": "comparée", "value": 150.0, "emphasis": "neutral"},
+                ],
+            }
+        ],
+        "source": "olist_postgres",
+        "subtitle": "2017-01-01 → 2017-03-31 vs 2018-01-01 → 2018-03-31",
+    }
+    assert payload["visualization"] == expected
+    assert payload["charts"] == [expected]
+
+
+def test_revenue_drivers_keeps_legacy_visualization_contract(api, monkeypatch) -> None:
+    """Valeurs, libellés, unité et emphase restent identiques après adaptation."""
+    from agent.core.orchestration.step import StepOutcome
+
+    class RecordingStep:
+        name = "revenue_drivers"
+
+        def run(self, state):
+            state.data["decomposition"] = {
+                "metric": "revenue",
+                "dimension": "category",
+                "dimension_label": "catégorie",
+                "dimension_version": 1,
+                "currency": "BRL",
+                "base": {"start": "2017-01-01", "end": "2017-03-31"},
+                "current": {"start": "2018-01-01", "end": "2018-03-31"},
+                "change": {"absolute": 50.0, "relative_percent": 50.0},
+                "segments": [
+                    {"label": "A", "change": 50.0, "unknown": False},
+                    {"label": "catégorie inconnue", "change": 5.0, "unknown": True},
+                    {"label": "B", "change": -2.0, "unknown": False},
+                    {"label": "C", "change": 0.0, "unknown": False},
+                ],
+                "others": {"label": "autres", "change": 12.0},
+                "reconciled": True,
+                "answer": "décomposition factice",
+                "traces": [],
+                "warnings": [],
+            }
+            state.data["next"] = None
+            return StepOutcome(state)
+
+    monkeypatch.setattr(
+        "agent.packs.olist.workflows.revenue_drivers.RevenueDriversStep",
+        lambda: RecordingStep(),
+    )
+
+    response = api.post(
+        "/api/revenue/drivers",
+        json={
+            "base_start": "2017-01-01",
+            "base_end": "2017-03-31",
+            "current_start": "2018-01-01",
+            "current_end": "2018-03-31",
+            "dimension": "category",
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    expected = {
+        "type": "bar",
+        "title": "Contribution à la variation de revenu",
+        "x": {"label": "segment", "type": "category"},
+        "y": {"label": "variation", "unit": "BRL"},
+        "series": [
+            {
+                "name": "contribution",
+                "points": [
+                    {"label": "A", "value": 50.0, "emphasis": "increase"},
+                    {
+                        "label": "catégorie inconnue",
+                        "value": 5.0,
+                        "emphasis": "unknown",
+                    },
+                    {"label": "B", "value": -2.0, "emphasis": "decrease"},
+                    {"label": "C", "value": 0.0, "emphasis": "neutral"},
+                    {"label": "autres", "value": 12.0, "emphasis": "increase"},
+                ],
+            }
+        ],
+        "source": "olist_postgres",
+        "subtitle": "par catégorie (v1) — décrit où, pas pourquoi",
+    }
+    assert payload["visualization"] == expected
+    assert payload["charts"] == [expected]
+
+
 # ---------------------------------------------------------------------------
 # N3 : définition canonique et calcul effectif sont distincts
 # ---------------------------------------------------------------------------

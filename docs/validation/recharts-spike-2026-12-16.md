@@ -62,7 +62,11 @@ spike, mesure non représentative du bundle navigateur.
 
 - Application minimale : l'impact réel sur le bundle de `web/` dépend du
   découpage, des imports et des pages qui chargent le renderer ; il doit être
-  re-mesuré lors de l'intégration.
+  re-mesuré lors de l'intégration. Le chargement différé (`next/dynamic` ou
+  import dynamique) n'a pas été mesuré dans ce spike : son évaluation dans
+  l'application réelle fait partie de l'incrément 3 du
+  [plan](../architecture/visualization-plan.md) et le coût du bundle ne sera pas accepté sur
+  la seule base de ces mesures minimales.
 - Un seul navigateur (Chromium) et pas de test avec un vrai lecteur d'écran
   (NVDA, VoiceOver) ; l'accessibilité WCAG 2.2 AA n'est pas certifiée par ce
   spike.

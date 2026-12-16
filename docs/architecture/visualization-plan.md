@@ -1,10 +1,13 @@
 # Plan incrémental de visualisation (ADR-019)
 
-**Statut** : plan approuvé le 2026-12-16 comme séquence de référence. Seuls la
-formalisation architecturale et le spike technique sont achevés. **Aucun
-incrément ci-dessous n'est implémenté** ; le comportement de visualisation
-existant (`bar` React/CSS) reste inchangé jusqu'à la parité et les tests de
-non-régression.
+**Statut** : plan approuvé le 2026-12-16 comme séquence de référence.
+**Incréments 0 et 1 achevés le 2026-12-16** (architecture/spike, puis contrat
+interne `chart/v1`, validateur, adaptateur et producteurs migrés ; preuve dans
+[le rapport de l'incrément 1](../validation/chart-v1-increment-1-2026-12-16.md)).
+**Les incréments 2 à 9 ne sont pas implémentés** ; le comportement de
+visualisation public (`bar` React/CSS) reste inchangé jusqu'à la parité et les
+tests de non-régression. `line` est validé en interne mais n'est ni produit ni
+rendu.
 
 Références : [ADR-019](../../specs/001-enterprise-data-agent/ADR-019.md),
 [contrat `chart/v1`](chart-v1-spec.md),
@@ -29,12 +32,12 @@ Références : [ADR-019](../../specs/001-enterprise-data-agent/ADR-019.md),
 | # | Incrément | Contenu | Critères de sortie |
 |---|---|---|---|
 | **0** | **Architecture et spike** *(achevé le 2026-12-16)* | ADR-019, amendement ADR-012, contrat `chart/v1`, spike Recharts mesuré, plan | Documents relus, liens valides, aucune capacité déclarée implémentée |
-| **1** | **Contrat `chart/v1` et adaptateur rétrocompatible** | Validateur backend récursif (champs inconnus, non-finis, échelles, encodages, tailles, combinaisons), types activés limités à `bar` et `line` ; adaptateur produisant le format public actuel `charts`/`visualization` sans rupture ; producteurs existants migrés en interne ; multi-séries rendues ou rejetées explicitement | Tests adverses de validation ; réponses API existantes identiques ; aucune régression des tests actuels ; aucune modification de rendu visible |
+| **1** | **Contrat `chart/v1` et adaptateur rétrocompatible** *(achevé le 2026-12-16)* | Validateur backend récursif (champs inconnus, non-finis, échelles, encodages, tailles, combinaisons), types activés limités à `bar` et `line` (validation seule pour `line`) ; adaptateur produisant le format public actuel `charts`/`visualization` sans rupture ; producteurs existants migrés en interne ; multi-séries rejetées explicitement par l'adaptateur public | Tests adverses de validation ; réponses API existantes identiques ; aucune régression des tests actuels ; aucune modification de rendu visible ; rapport [chart-v1-increment-1-2026-12-16.md](../validation/chart-v1-increment-1-2026-12-16.md) |
 | **2** | **Politique déterministe de sélection** | Entrée structurée d'intention (objectif, capacité, type souhaité/recommandé, justification), vérification objectif → capacité → forme du résultat → type supporté → complétude → contraintes du type ; refus avec raison et repli texte/tableau | Tests de compatibilité et de refus ; un type invalide ou une donnée incomplète ne produit jamais de graphique ; recommandation modèle jamais prioritaire sur les contrôles |
-| **3** | **Renderer Recharts et parité du socle** | Intégration de Recharts dans `web/` ; remplacement du composant `bar` actuel derrière parité ; rendu horizontal/divergent et multi-séries complet ou rejet ; nom accessible, résumé, tableau, clavier, infobulle, thème clair/sombre, `prefers-reduced-motion` ; mesure du bundle réel | Tests de parité et non-régression (backend, frontend, navigateur) verts ; captures avant/après ; bundle réel mesuré et consigné ; audit d'accessibilité documenté ; ancien composant retiré seulement après parité |
-| **4** | **Courbe et évolution temporelle** | Type `line` de bout en bout ; parcours déterministe exposant la série mensuelle déjà calculée par `get_monthly_revenue` (aucune nouvelle formule) ; sélection pour objectif d'évolution ; périodes partielles et trous visibles | Benchmark évolution : valeurs égales à l'oracle, axe temporel ordonné, unité, limites visibles ; tests de sélection et de rendu |
+| **3** | **Renderer Recharts et parité du socle** | Intégration de Recharts dans `web/` ; **évaluation préalable du chargement différé** (`next/dynamic` ou import dynamique isolé du renderer) : mesurer le bundle initial et différé dans `web/`, vérifier que le chunk graphique n'alourdit pas les pages sans graphique, prévoir un état de chargement/fallback accessible et le comportement SSR ; remplacement du composant `bar` actuel derrière parité ; rendu horizontal/divergent et multi-séries complet ou rejet ; nom accessible, résumé contrôlé, tableau, clavier, infobulle, thème clair/sombre, `prefers-reduced-motion` ; mesure du bundle réel | Tests de parité et non-régression (backend, frontend, navigateur) verts ; captures avant/après ; **coût du bundle accepté uniquement après mesure dans l'application réelle, avec et sans chargement différé** (pas sur la seule base du spike minimal) ; audit d'accessibilité documenté ; ancien composant retiré seulement après parité |
+| **4** | **Courbe et évolution temporelle** | Type `line` de bout en bout ; parcours déterministe exposant la série mensuelle déjà calculée par `get_monthly_revenue` (aucune nouvelle formule) ; sélection pour objectif d'évolution ; clés temporelles ISO `YYYY-MM` ou `YYYY-MM-DD` de granularité uniforme et strictement croissantes, périodes absentes non fabriquées, valeurs manquantes explicites (`reject`/`gap`) et périodes partielles visibles | Benchmark évolution : valeurs égales à l'oracle, axe temporel ordonné, unité, limites visibles ; tests de sélection et de rendu ; aucun remplissage implicite de période ou de valeur |
 | **5** | **Barres groupées et empilées** *(deuxième étape)* | Types `grouped_bar`, `stacked_bar` ; résultats analytiques comparatifs par segment ; contraintes d'empilement (valeurs négatives) | Nouveaux résultats validés par oracle ; réconciliation et seau inconnu préservés ; tests de sélection/rendu |
-| **6** | **Histogramme** *(deuxième étape, conditionnel)* | Type `histogram` avec bornes et effectifs calculés côté moteur analytique ; définition de mesure et d'intervalles approuvée avant tout code (ex. montants de commande, délais de livraison) | Définition approuvée dans le registre ; effectifs recalculés par oracle ; refus explicite si la définition manque ; aucun intervalle inventé |
+| **6** | **Histogramme** *(deuxième étape, conditionnel)* | Type `histogram` avec bornes et effectifs calculés côté moteur analytique ; définition de mesure et d'intervalles approuvée avant tout code (ex. montants de commande, délais de livraison) ; convention fixée : intervalles `[lower, upper)` sauf le dernier fermé `[lower, upper]`, bornes strictement croissantes, effectifs entiers `>= 0` (zéro autorisé et visible) | Définition approuvée dans le registre ; effectifs recalculés par oracle ; refus explicite si la définition manque ; aucun intervalle ni effectif inventé ; test de l'intervalle vide et de la dernière borne incluse |
 | **7** | **Relation et matrice** *(étapes ultérieures)* | Outil borné de paires/agrégats ; `scatter` ; `heatmap` bornée ; échantillonnage ou agrégation déclaré | Limites de cardinalité et de volume ; provenance et échantillonnage visibles ; pas de causalité affirmée |
 | **8** | **Boîte à moustaches** *(étapes ultérieures)* | Statistiques descriptives définies (médiane, quartiles, moustaches, extrêmes) côté moteur analytique ; rendu `boxplot` | Définition des moustaches approuvée ; statistiques validées par oracle ; marques accessibles |
 | **9** | **Export et audit d'accessibilité final** | Export SVG/PNG/CSV depuis le spec validé (métadonnées `export`), audit WCAG 2.2 AA documenté | Tests d'export, contraste, clavier et lecteurs d'écran ; aucune donnée recalculée côté client |
@@ -64,4 +67,10 @@ Références : [ADR-019](../../specs/001-enterprise-data-agent/ADR-019.md),
    avant d'être graphable.
 4. Aucun incrément ne casse le contrat API actuel sans décision explicite.
 5. Les mesures de bundle et d'accessibilité sont consignées avec leur méthode ;
-   aucune qualité n'est affirmée sans preuve.
+   aucune qualité n'est affirmée sans preuve. Une évaluation du chargement
+   différé du renderer dans l'application réelle fait partie de la décision
+   d'adoption.
+6. Le résumé accessible est produit de façon contrôlée à partir des données
+   validées ; aucune interprétation libre du LLM ne peut y introduire un fait
+   absent des résultats. Les données temporelles suivent les règles du
+   [contrat `chart/v1`](chart-v1-spec.md).

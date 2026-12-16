@@ -30,7 +30,11 @@ from pydantic import BaseModel, Field
 
 from agent import load_packs
 from agent.core import capabilities, registry, semantic
-from agent.core.visualizations import comparison_chart, contribution_chart
+from agent.core.visualizations import (
+    comparison_chart_v1,
+    contribution_chart_v1,
+    to_public_chart,
+)
 from agent.core.conversation import DEFAULT_RECENT_LIMIT, ConversationStore
 from agent.core.postgres import resolve_dsn, close_all_pools
 from agent.core.telemetry.span import sanitize, SpanRecorder
@@ -461,7 +465,7 @@ def revenue_compare(request: RevenueCompareRequest) -> dict[str, Any]:
     if comparison is None:  # garde-fou : une réponse sans résultat serait un bug
         raise HTTPException(status_code=500, detail="Run terminé sans comparaison.")
 
-    chart = comparison_chart(comparison)
+    chart = _public_chart(comparison_chart_v1(comparison))
     return sanitize(
         {
             **comparison,
@@ -521,7 +525,7 @@ def revenue_drivers(request: RevenueDriversRequest) -> dict[str, Any]:
     if decomposition is None:  # garde-fou : une réponse sans résultat serait un bug
         raise HTTPException(status_code=500, detail="Run terminé sans décomposition.")
 
-    chart = contribution_chart(decomposition)
+    chart = _public_chart(contribution_chart_v1(decomposition))
     return sanitize(
         {
             **decomposition,
@@ -1036,7 +1040,7 @@ def _ask_payload(
         for trace in traces
         if isinstance(trace.get("row_count"), (int, float))
     ]
-    chart = comparison_chart(comparison)
+    chart = _public_chart(comparison_chart_v1(comparison))
     effective = effective_calculation(
         definition,
         status_filter=status,
@@ -1120,6 +1124,11 @@ def _ask_payload(
     }
 
 
+def _public_chart(spec: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Adapte le contrat interne `chart/v1` vers le contrat public actuel."""
+    return to_public_chart(spec) if spec is not None else None
+
+
 def _charts(chart: dict[str, Any] | None) -> list[dict[str, Any]]:
     return [chart] if chart else []
 
@@ -1133,7 +1142,7 @@ def _drivers_payload(
     current = decomposition.get("current") or {}
     traces = list(decomposition.get("traces") or ())
     warnings = list(decomposition.get("warnings") or ())
-    chart = contribution_chart(decomposition)
+    chart = _public_chart(contribution_chart_v1(decomposition))
 
     return {
         "status": "done",

@@ -390,7 +390,9 @@ déclarent non livré. Elle ne crée aucune phase et ne coche rien par analogie.
 
 - [ ] Niveau 3 de persistance : lister et reprendre une conversation après rechargement
 - [ ] Niveau 4 de persistance : renommer, archiver, exporter, supprimer
-- [ ] Incréments de visualisation ADR-019 : contrat `chart/v1` et adaptateur rétrocompatible, politique de sélection backend, renderer Recharts après parité, courbe, puis barres groupées/empilées, histogramme (après définitions de mesure et d'intervalles), nuage, boîte à moustaches, heatmap — conception et spike approuvés le 2026-12-16, aucun moteur implémenté ; voir `docs/architecture/visualization-plan.md`
+- [x] Incrément 1 visualisation ADR-019 : contrat interne `chart/v1`, validateur backend récursif, adaptateur rétrocompatible, migration des producteurs existants, multi-séries rejetées explicitement par l'adaptateur public, `line` validé seulement — livré le 2026-12-16, `docs/validation/chart-v1-increment-1-2026-12-16.md`
+- [ ] Incrément 2 visualisation ADR-019 : politique déterministe de sélection backend (objectif, capacité, forme, type supporté, complétude, contraintes), refus avec raison et repli texte/tableau — non commencé
+- [ ] Incréments 3 à 8 visualisation ADR-019 : renderer Recharts après parité et évaluation du chargement différé dans l'application réelle, courbe temporelle, barres groupées/empilées, histogramme (après définitions de mesure et d'intervalles et convention de bornes), nuage, boîte à moustaches, heatmap — plan dans `docs/architecture/visualization-plan.md`
 - [ ] Export CSV/PNG et partage des cartes (différé, ADR-019)
 
 ### Vision produit (ADR-016) — non commencé

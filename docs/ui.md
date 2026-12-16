@@ -169,9 +169,11 @@ implémenté. Un besoin non couvert renvoie `charts: []`, jamais un graphique
 improvisé.
 
 La cible architecturale est le contrat versionné
-[`chart/v1`](architecture/chart-v1-spec.md) (ADR-019) : aucun moteur `chart/v1`
-n'est encore implémenté, le comportement actuel reste en place jusqu'à la
-parité.
+[`chart/v1`](architecture/chart-v1-spec.md) (ADR-019). L'incrément 1 est livré
+le 2026-12-16 : contrat interne, validateur récursif et adaptateur
+rétrocompatible sont en place côté backend, mais aucun renderer `chart/v1` ni
+Recharts n'est intégré ; le contrat public et le composant actuel restent
+inchangés jusqu'à la parité.
 
 ```json
 {
