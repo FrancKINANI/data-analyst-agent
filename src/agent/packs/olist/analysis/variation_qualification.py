@@ -1,9 +1,15 @@
 """Qualification analytique d'une variation relative (N1).
 
 Un pourcentage est **arithmétiquement exact** dès qu'il est calculé sur des
-montants connus ; il n'est pas pour autant **analytiquement significatif**. Une
-base proche de zéro, un mois sans commande ou une période partiellement couverte
-produisent des pourcentages spectaculaires qui ne décrivent aucune tendance.
+montants connus ; il n'est pas pour autant **fiable à lire comme une tendance**.
+Une base proche de zéro, un mois sans commande ou une période partiellement
+couverte produisent des pourcentages spectaculaires qui ne décrivent aucune
+tendance.
+
+Le champ canonique est `interpretation_reliable` (fiabilité d'interprétation).
+`analytically_significant` reste un alias de compatibilité du contrat JSON : il
+ne désigne **jamais** une significativité statistique (aucune p-value, aucun
+intervalle de confiance, aucun test d'hypothèse n'est calculé).
 
 Ce module ne modifie **jamais** le calcul : il qualifie le résultat déjà obtenu.
 Il ne fixe pas non plus de seuil universel : chaque indicateur porte son propre
@@ -57,11 +63,20 @@ class VariationQualification:
     absolute_change: float
     relative_percent: float | None
     mathematically_correct: bool
-    analytically_significant: bool
+    interpretation_reliable: bool
     threshold: float | None
     flags: tuple[str, ...] = ()
     notes: tuple[str, ...] = ()
     details: Mapping[str, Any] = field(default_factory=dict)
+
+    @property
+    def analytically_significant(self) -> bool:
+        """Alias historique de `interpretation_reliable` (compatibilité JSON).
+
+        Ne pas lire comme une significativité statistique : le drapeau dit
+        seulement que le pourcentage est lisible comme tendance.
+        """
+        return self.interpretation_reliable
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -71,7 +86,9 @@ class VariationQualification:
             "absolute_change": self.absolute_change,
             "relative_percent": self.relative_percent,
             "mathematically_correct": self.mathematically_correct,
-            "analytically_significant": self.analytically_significant,
+            "interpretation_reliable": self.interpretation_reliable,
+            # Alias déprécié conservé pour les clients existants ; même valeur.
+            "analytically_significant": self.interpretation_reliable,
             "threshold": self.threshold,
             "flags": list(self.flags),
             "notes": list(self.notes),
@@ -186,7 +203,7 @@ def qualify_variation(
         )
 
     mathematically_correct = relative_percent is not None
-    analytically_significant = mathematically_correct and not flags
+    interpretation_reliable = mathematically_correct and not flags
 
     return VariationQualification(
         metric=metric,
@@ -195,7 +212,7 @@ def qualify_variation(
         absolute_change=absolute,
         relative_percent=relative_percent,
         mathematically_correct=mathematically_correct,
-        analytically_significant=analytically_significant,
+        interpretation_reliable=interpretation_reliable,
         threshold=limit,
         flags=tuple(flags),
         notes=tuple(notes),

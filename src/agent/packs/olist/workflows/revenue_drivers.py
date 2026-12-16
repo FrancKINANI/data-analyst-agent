@@ -240,9 +240,9 @@ def _render_answer(
         lines.append(
             "Lecture de la variation : "
             + (
-                "non significative en l'état"
-                if not qualification.analytically_significant
-                else "significative"
+                "peu interprétable comme tendance en l'état"
+                if not qualification.interpretation_reliable
+                else "interprétable comme tendance"
             )
             + " — "
             + " ".join(qualification.notes)

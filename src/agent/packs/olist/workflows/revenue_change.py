@@ -199,7 +199,11 @@ def _render_answer(
     if qualification.flags:
         lines.append(
             "Lecture de la variation : "
-            + ("non significative en l'état" if not qualification.analytically_significant else "significative")
+            + (
+                "peu interprétable comme tendance en l'état"
+                if not qualification.interpretation_reliable
+                else "interprétable comme tendance"
+            )
             + " — "
             + " ".join(qualification.notes)
         )
@@ -287,7 +291,7 @@ class RevenueComparisonStep:
                 "relative_percent": result.comparison.relative_change,
                 "comparable": result.comparison.comparable,
                 "variation_flags": list(result.qualification.flags),
-                "variation_significant": result.qualification.analytically_significant,
+                "variation_interpretation_reliable": result.qualification.interpretation_reliable,
                 "rows": result.base.months + result.current.months,
             },
         )

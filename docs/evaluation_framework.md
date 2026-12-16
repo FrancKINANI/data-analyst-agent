@@ -23,7 +23,7 @@ des outils de l’agent.
 | Refus | écriture et mesure indisponible rejetées | contrôles déterministes, sans modèle pour ces cas |
 | Métadonnée de capacité | `name`, `kind`, `measures`, `dimension` identiques sur `/api/ask`, `/api/revenue/compare`, `/api/revenue/drivers` | contrat unique (ADR-008 / ADR-018) |
 | Définition canonique vs calcul effectif | `formula` = formule mathématique, `canonical_definition` inchangée, `effective_calculation` explicite | un filtre d'exécution ne réécrit pas la définition (N3) |
-| Qualification de variation | `change.qualification` avec `mathematically_correct` et `analytically_significant` | distingue un pourcentage exact d'une tendance lisible (N1) |
+| Qualification de variation | `change.qualification` avec `mathematically_correct` et `interpretation_reliable` (alias de compatibilité `analytically_significant`) | distingue un pourcentage exact d'une tendance lisible (N1) ; **pas** une significativité statistique (aucun test d'hypothèse) |
 | Ancrage des suggestions | aucune suggestion nommant une mesure non exécutable ou une combinaison | le dialogue ne promet pas un calcul inexistant (N2) |
 
 Les trois derniers contrôles sont exercés par deux tests `db` qui passent par

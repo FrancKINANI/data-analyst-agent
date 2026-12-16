@@ -150,7 +150,10 @@ export type VariationQualification = {
   absolute_change: number;
   relative_percent: number | null;
   mathematically_correct: boolean;
-  analytically_significant: boolean;
+  /** Fiable à lire comme tendance (pas une significativité statistique). */
+  interpretation_reliable: boolean;
+  /** @deprecated alias historique de `interpretation_reliable`. */
+  analytically_significant?: boolean;
   threshold?: number | null;
   flags: string[];
   notes: string[];

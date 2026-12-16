@@ -353,10 +353,14 @@ def _assert_qualification_matches_amounts(qualification: dict, base: float, curr
     if base and threshold is not None and base < threshold:
         assert "low_base" in flags
     if base >= (threshold or 0) and not flags:
-        assert qualification["analytically_significant"] is True
+        assert qualification["interpretation_reliable"] is True
     if flags:
-        assert qualification["analytically_significant"] is False
+        assert qualification["interpretation_reliable"] is False
         assert qualification["notes"]
+    # L'alias historique porte la même valeur que le champ canonique.
+    assert qualification["analytically_significant"] == qualification[
+        "interpretation_reliable"
+    ]
 
 
 @pytest.mark.db

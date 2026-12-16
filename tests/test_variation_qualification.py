@@ -41,7 +41,7 @@ def test_large_percentage_on_a_small_base_is_flagged_not_hidden() -> None:
     assert result.relative_percent == relative
     assert relative > 5_000
     # ... mais il n'est pas une tendance.
-    assert result.analytically_significant is False
+    assert result.interpretation_reliable is False
     assert "low_base" in result.flags
     assert result.base_value == T4_2016
     assert result.current_value == T4_2017
@@ -60,7 +60,7 @@ def test_large_percentage_on_a_normal_base_is_significant() -> None:
     )
 
     assert result.mathematically_correct is True
-    assert result.analytically_significant is True
+    assert result.interpretation_reliable is True
     assert result.flags == ()
     assert result.notes == ()
 
@@ -74,7 +74,7 @@ def test_zero_base_has_no_relative_variation() -> None:
     )
 
     assert result.mathematically_correct is False
-    assert result.analytically_significant is False
+    assert result.interpretation_reliable is False
     assert "zero_base" in result.flags
     assert result.absolute_change == 12_345.0
     assert any("vaut zéro" in note for note in result.notes)
@@ -89,7 +89,7 @@ def test_negative_base_cannot_be_read_as_a_percentage() -> None:
     )
 
     assert "negative_base" in result.flags
-    assert result.analytically_significant is False
+    assert result.interpretation_reliable is False
     assert any("négative" in note for note in result.notes)
 
 
@@ -102,7 +102,7 @@ def test_sign_change_is_flagged() -> None:
     )
 
     assert "sign_change" in result.flags
-    assert result.analytically_significant is False
+    assert result.interpretation_reliable is False
 
 
 def test_missing_months_are_named() -> None:
@@ -129,7 +129,7 @@ def test_partial_coverage_is_flagged() -> None:
     )
 
     assert "partial_coverage" in result.flags
-    assert result.analytically_significant is False
+    assert result.interpretation_reliable is False
     assert any("partiellement couverte" in note for note in result.notes)
 
 
@@ -144,7 +144,7 @@ def test_normal_variation_stays_significant() -> None:
     )
 
     assert result.flags == ()
-    assert result.analytically_significant is True
+    assert result.interpretation_reliable is True
     assert result.absolute_change == 16_000.0
 
 
@@ -219,7 +219,7 @@ def test_comparison_qualifies_but_does_not_change_the_percentage(monkeypatch) ->
 
     assert result.comparison.relative_change == pytest.approx(5305.04, abs=0.01)
     assert result.qualification.mathematically_correct is True
-    assert result.qualification.analytically_significant is False
+    assert result.qualification.interpretation_reliable is False
     assert "low_base" in result.qualification.flags
     assert "missing_months" in result.qualification.flags
     assert "Lecture de la variation" in result.answer
@@ -227,5 +227,28 @@ def test_comparison_qualifies_but_does_not_change_the_percentage(monkeypatch) ->
     assert "5305,04 %" in result.answer
     payload = result.to_dict()
     assert payload["change"]["relative_percent"] == result.comparison.relative_change
+    assert payload["change"]["qualification"]["interpretation_reliable"] is False
     assert payload["change"]["qualification"]["analytically_significant"] is False
     assert payload["change"]["qualification"]["base_value"] == 44_518.2
+
+
+def test_reliability_flag_is_not_statistical_significance() -> None:
+    """Sémantique : fiabilité d'interprétation, pas test statistique.
+
+    `interpretation_reliable` est le champ canonique ; `analytically_significant`
+    reste un alias de compatibilité qui porte la même valeur.
+    """
+    result = qualify_variation(
+        metric="revenue",
+        base_value=NORMAL_BASE,
+        current_value=NORMAL_CURRENT,
+        relative_percent=276.93,
+    )
+
+    assert result.interpretation_reliable is True
+    assert result.analytically_significant is True
+    payload = result.to_dict()
+    assert payload["interpretation_reliable"] is True
+    assert payload["analytically_significant"] is True
+    assert "p-value" not in payload
+    assert "confidence_interval" not in payload

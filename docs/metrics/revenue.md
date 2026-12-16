@@ -78,6 +78,14 @@ autres indicateurs.
   calcul ni `measures.json`.
 - Drapeaux produits : `low_base`, `zero_base`, `negative_base`, `sign_change`,
   `missing_months`, `partial_coverage`.
+- **Sémantique du drapeau** : le champ canonique `interpretation_reliable`
+  (alias de compatibilité `analytically_significant`) répond à « la variation
+  est-elle fiable à lire comme une tendance ? ». Ce n'est **pas** une
+  significativité statistique : aucun test d'hypothèse, aucune p-value, aucun
+  intervalle de confiance n'est calculé. Valeur `true` = pourcentage exact,
+  base au-dessus du seuil, couverture complète, pas de changement de signe ;
+  `false` = au moins un de ces drapeaux. Le texte de réponse dit « peu
+  interprétable comme tendance en l'état » plutôt que « non significative ».
 
 ## Décomposition (US2)
 
