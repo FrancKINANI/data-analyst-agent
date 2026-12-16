@@ -176,9 +176,13 @@ d’ADR-012), le contrat
 **L'incrément 1 est livré le 2026-12-16** (contrat interne `chart/v1`,
 validateur récursif, adaptateur rétrocompatible, producteurs migrés ; preuve
 dans [`chart-v1-increment-1-2026-12-16.md`](../validation/chart-v1-increment-1-2026-12-16.md)) ;
-la politique de sélection (incrément 2) et le renderer Recharts (incrément 3)
-ne sont pas implémentés. Le rendu `bar` React/CSS actuel reste en place
-jusqu’à la parité et aux tests de non-régression.
+**l'incrément 2 est livré le 2026-12-16** (politique déterministe de sélection
+branchée aux quatre points de production, catalogue explicite `bar` seul
+sélectionnable et rendu, refus avec motif et repli texte/tableau ; preuve dans
+[`chart-v1-increment-2-2026-12-16.md`](../validation/chart-v1-increment-2-2026-12-16.md)) ;
+le renderer Recharts (incrément 3) et les nouveaux types ne sont pas
+implémentés. Le rendu `bar` React/CSS actuel reste en place jusqu’à la parité
+et aux tests de non-régression.
 
 ## Phase 4 — Capacités d’apprentissage automatique
 

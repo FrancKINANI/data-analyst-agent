@@ -30,11 +30,7 @@ from pydantic import BaseModel, Field
 
 from agent import load_packs
 from agent.core import capabilities, registry, semantic
-from agent.core.visualizations import (
-    comparison_chart_v1,
-    contribution_chart_v1,
-    to_public_chart,
-)
+from agent.core.chart_selection import build_public_chart
 from agent.core.conversation import DEFAULT_RECENT_LIMIT, ConversationStore
 from agent.core.postgres import resolve_dsn, close_all_pools
 from agent.core.telemetry.span import sanitize, SpanRecorder
@@ -206,6 +202,8 @@ def _describe_run(state) -> dict[str, Any]:
             "error": state.error,
             "events": state.event_log,
             "data_keys": sorted(state.data),
+            # Décision de visualisation : motif stable, utile à la supervision.
+            "visualization_decision": state.data.get("visualization_decision"),
         }
     )
 
@@ -465,7 +463,7 @@ def revenue_compare(request: RevenueCompareRequest) -> dict[str, Any]:
     if comparison is None:  # garde-fou : une réponse sans résultat serait un bug
         raise HTTPException(status_code=500, detail="Run terminé sans comparaison.")
 
-    chart = _public_chart(comparison_chart_v1(comparison))
+    chart = _visualization(state, "revenue_comparison", comparison)
     return sanitize(
         {
             **comparison,
@@ -525,7 +523,7 @@ def revenue_drivers(request: RevenueDriversRequest) -> dict[str, Any]:
     if decomposition is None:  # garde-fou : une réponse sans résultat serait un bug
         raise HTTPException(status_code=500, detail="Run terminé sans décomposition.")
 
-    chart = _public_chart(contribution_chart_v1(decomposition))
+    chart = _visualization(state, "revenue_drivers", decomposition)
     return sanitize(
         {
             **decomposition,
@@ -1040,7 +1038,7 @@ def _ask_payload(
         for trace in traces
         if isinstance(trace.get("row_count"), (int, float))
     ]
-    chart = _public_chart(comparison_chart_v1(comparison))
+    chart = _visualization(state, "revenue_comparison", comparison)
     effective = effective_calculation(
         definition,
         status_filter=status,
@@ -1124,9 +1122,21 @@ def _ask_payload(
     }
 
 
-def _public_chart(spec: dict[str, Any] | None) -> dict[str, Any] | None:
-    """Adapte le contrat interne `chart/v1` vers le contrat public actuel."""
-    return to_public_chart(spec) if spec is not None else None
+def _visualization(
+    state: RunState, capability: str, result: dict[str, Any]
+) -> dict[str, Any] | None:
+    """Applique la politique de sélection puis l'adaptateur public.
+
+    La décision est conservée dans l'état du run (motif stable) avant d'être
+    persistée, sans être exposée dans le contrat public de la réponse.
+    """
+    executed = (state.data.get("capability") or {}).get("name") or capability
+    chart, decision = build_public_chart(
+        capability, result, executed_capability=executed
+    )
+    state.data["visualization_decision"] = decision.to_dict()
+    run_store.save(state)
+    return chart
 
 
 def _charts(chart: dict[str, Any] | None) -> list[dict[str, Any]]:
@@ -1142,7 +1152,7 @@ def _drivers_payload(
     current = decomposition.get("current") or {}
     traces = list(decomposition.get("traces") or ())
     warnings = list(decomposition.get("warnings") or ())
-    chart = _public_chart(contribution_chart_v1(decomposition))
+    chart = _visualization(state, "revenue_drivers", decomposition)
 
     return {
         "status": "done",

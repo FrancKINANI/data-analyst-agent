@@ -1,15 +1,18 @@
 # Spécification `chart/v1` — contrat interne validé
 
-**Statut** : conception approuvée le 2026-12-16 par ADR-019 ; **incrément 1
-implémenté le 2026-12-16** (validateur récursif, adaptateur rétrocompatible,
-migration des producteurs existants). Le contrat public de l'API reste `bar`,
-inchangé ; `line` est validé en interne mais n'a ni producteur ni rendu public.
-Aucun renderer `chart/v1` n'est intégré.
+**Statut** : conception approuvée le 2026-12-16 par ADR-019 ; **incréments 1
+et 2 implémentés le 2026-12-16** (validateur récursif, adaptateur
+rétrocompatible, migration des producteurs existants, puis politique
+déterministe de sélection). Le contrat public de l'API reste `bar`, inchangé ;
+`line` est validé en interne mais n'a ni producteur ni rendu public. Aucun
+renderer `chart/v1` n'est intégré.
 
 Référence : [ADR-019](../../specs/001-enterprise-data-agent/ADR-019.md),
 [ADR-012](../../specs/001-enterprise-data-agent/ADR-012.md).
 Rapport de l'incrément 1 :
 [chart-v1-increment-1-2026-12-16.md](../validation/chart-v1-increment-1-2026-12-16.md).
+Rapport de l'incrément 2 :
+[chart-v1-increment-2-2026-12-16.md](../validation/chart-v1-increment-2-2026-12-16.md).
 Rapport du spike renderer :
 [recharts-spike-2026-12-16.md](../validation/recharts-spike-2026-12-16.md).
 
@@ -206,7 +209,8 @@ Le validateur rejette, sans corriger silencieusement :
 
 Le validateur ne modifie pas l'objet d'entrée et renvoie une copie normalisée.
 Le backend décide aussi de la compatibilité type ↔ résultat analytique selon la
-politique de sélection (§3), qui n'est pas implémentée dans l'incrément 1.
+politique de sélection (§3), implémentée dans l'incrément 2
+(`src/agent/core/chart_selection.py`).
 
 ## 3. Politique déterministe de sélection
 
@@ -301,12 +305,18 @@ séparée sera nécessaire.
 - Export : `export` ne contient que des métadonnées ; l'implémentation
   PNG/SVG/CSV est différée à un incrément ultérieur avec sa propre évaluation.
 
-## 6. État de l'implémentation (incrément 1)
+## 6. État de l'implémentation (incréments 1 et 2)
 
 Implémenté dans `src/agent/core/visualizations.py` : schéma interne `chart/v1`,
 validateur récursif, producteurs `comparison_chart_v1` et
 `contribution_chart_v1`, adaptateur `to_public_chart`, branchement de l'API.
-Non implémenté : politique de sélection (§3), producteur/rendu `line`,
-histogramme et autres types, renderer Recharts, frontend, export effectif.
-Détail et résultats des tests :
-[chart-v1-increment-1-2026-12-16.md](../validation/chart-v1-increment-1-2026-12-16.md).
+Implémenté dans `src/agent/core/chart_selection.py` et branché aux quatre
+points de production : intention structurée, catalogue explicite à trois
+niveaux (schéma, catalogue, rendu public), ordre fixe des contrôles, décision
+`selected`/`rejected`/`not_applicable` avec motif stable ; `bar` seul est
+sélectionnable et rendu ; toute recommandation `line` ou tout autre type échoue
+explicitement. Non implémenté : producteur/rendu `line`, histogramme et autres
+types, renderer Recharts, frontend, export effectif. Détail et résultats des
+tests :
+[chart-v1-increment-1-2026-12-16.md](../validation/chart-v1-increment-1-2026-12-16.md),
+[chart-v1-increment-2-2026-12-16.md](../validation/chart-v1-increment-2-2026-12-16.md).

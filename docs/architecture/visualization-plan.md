@@ -1,10 +1,12 @@
 # Plan incrémental de visualisation (ADR-019)
 
 **Statut** : plan approuvé le 2026-12-16 comme séquence de référence.
-**Incréments 0 et 1 achevés le 2026-12-16** (architecture/spike, puis contrat
-interne `chart/v1`, validateur, adaptateur et producteurs migrés ; preuve dans
-[le rapport de l'incrément 1](../validation/chart-v1-increment-1-2026-12-16.md)).
-**Les incréments 2 à 9 ne sont pas implémentés** ; le comportement de
+**Incréments 0 à 2 achevés le 2026-12-16** (architecture/spike, contrat
+interne `chart/v1` avec validateur, adaptateur et producteurs migrés, puis
+politique déterministe de sélection ; preuves dans les rapports de
+[l'incrément 1](../validation/chart-v1-increment-1-2026-12-16.md) et de
+[l'incrément 2](../validation/chart-v1-increment-2-2026-12-16.md)).
+**Les incréments 3 à 9 ne sont pas implémentés** ; le comportement de
 visualisation public (`bar` React/CSS) reste inchangé jusqu'à la parité et les
 tests de non-régression. `line` est validé en interne mais n'est ni produit ni
 rendu.
@@ -33,7 +35,7 @@ Références : [ADR-019](../../specs/001-enterprise-data-agent/ADR-019.md),
 |---|---|---|---|
 | **0** | **Architecture et spike** *(achevé le 2026-12-16)* | ADR-019, amendement ADR-012, contrat `chart/v1`, spike Recharts mesuré, plan | Documents relus, liens valides, aucune capacité déclarée implémentée |
 | **1** | **Contrat `chart/v1` et adaptateur rétrocompatible** *(achevé le 2026-12-16)* | Validateur backend récursif (champs inconnus, non-finis, échelles, encodages, tailles, combinaisons), types activés limités à `bar` et `line` (validation seule pour `line`) ; adaptateur produisant le format public actuel `charts`/`visualization` sans rupture ; producteurs existants migrés en interne ; multi-séries rejetées explicitement par l'adaptateur public | Tests adverses de validation ; réponses API existantes identiques ; aucune régression des tests actuels ; aucune modification de rendu visible ; rapport [chart-v1-increment-1-2026-12-16.md](../validation/chart-v1-increment-1-2026-12-16.md) |
-| **2** | **Politique déterministe de sélection** | Entrée structurée d'intention (objectif, capacité, type souhaité/recommandé, justification), vérification objectif → capacité → forme du résultat → type supporté → complétude → contraintes du type ; refus avec raison et repli texte/tableau | Tests de compatibilité et de refus ; un type invalide ou une donnée incomplète ne produit jamais de graphique ; recommandation modèle jamais prioritaire sur les contrôles |
+| **2** | **Politique déterministe de sélection** *(achevé le 2026-12-16)* | Entrée structurée d'intention (objectif, capacité, type souhaité/recommandé, justification), vérification objectif → capacité → forme du résultat → type supporté → complétude → contraintes du type ; refus avec raison et repli texte/tableau | Tests de compatibilité et de refus ; un type invalide ou une donnée incomplète ne produit jamais de graphique ; recommandation modèle jamais prioritaire sur les contrôles ; rapport [chart-v1-increment-2-2026-12-16.md](../validation/chart-v1-increment-2-2026-12-16.md) |
 | **3** | **Renderer Recharts et parité du socle** | Intégration de Recharts dans `web/` ; **évaluation préalable du chargement différé** (`next/dynamic` ou import dynamique isolé du renderer) : mesurer le bundle initial et différé dans `web/`, vérifier que le chunk graphique n'alourdit pas les pages sans graphique, prévoir un état de chargement/fallback accessible et le comportement SSR ; remplacement du composant `bar` actuel derrière parité ; rendu horizontal/divergent et multi-séries complet ou rejet ; nom accessible, résumé contrôlé, tableau, clavier, infobulle, thème clair/sombre, `prefers-reduced-motion` ; mesure du bundle réel | Tests de parité et non-régression (backend, frontend, navigateur) verts ; captures avant/après ; **coût du bundle accepté uniquement après mesure dans l'application réelle, avec et sans chargement différé** (pas sur la seule base du spike minimal) ; audit d'accessibilité documenté ; ancien composant retiré seulement après parité |
 | **4** | **Courbe et évolution temporelle** | Type `line` de bout en bout ; parcours déterministe exposant la série mensuelle déjà calculée par `get_monthly_revenue` (aucune nouvelle formule) ; sélection pour objectif d'évolution ; clés temporelles ISO `YYYY-MM` ou `YYYY-MM-DD` de granularité uniforme et strictement croissantes, périodes absentes non fabriquées, valeurs manquantes explicites (`reject`/`gap`) et périodes partielles visibles | Benchmark évolution : valeurs égales à l'oracle, axe temporel ordonné, unité, limites visibles ; tests de sélection et de rendu ; aucun remplissage implicite de période ou de valeur |
 | **5** | **Barres groupées et empilées** *(deuxième étape)* | Types `grouped_bar`, `stacked_bar` ; résultats analytiques comparatifs par segment ; contraintes d'empilement (valeurs négatives) | Nouveaux résultats validés par oracle ; réconciliation et seau inconnu préservés ; tests de sélection/rendu |

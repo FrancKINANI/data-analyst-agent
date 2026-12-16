@@ -918,3 +918,294 @@ def test_order_count_payload_exposes_the_default_coverage(api, monkeypatch, make
         "unavailable",
     ]
     assert "toute la couverture disponible" in payload["response"]
+
+
+# ---------------------------------------------------------------------------
+# Incrément 2 : politique déterministe de sélection des visualisations
+# ---------------------------------------------------------------------------
+
+
+def _comparison_payload(**overrides) -> dict:
+    payload = {
+        "metric": "revenue",
+        "metric_version": 1,
+        "definition": schema.MEASURES["revenue"],
+        "currency": "BRL",
+        "status_filter": None,
+        "base": {
+            "label": "base",
+            "start": "2017-01-01",
+            "end": "2017-03-31",
+            "revenue": 100.0,
+            "comparable_revenue": 100.0,
+            "freight": 0.0,
+            "orders": 1,
+            "partial_months": [],
+        },
+        "current": {
+            "label": "current",
+            "start": "2018-01-01",
+            "end": "2018-03-31",
+            "revenue": 150.0,
+            "comparable_revenue": 150.0,
+            "freight": 0.0,
+            "orders": 1,
+            "partial_months": [],
+        },
+        "change": {
+            "absolute": 50.0,
+            "relative_percent": 50.0,
+            "direction": "hausse",
+            "comparable": True,
+        },
+        "answer": "comparaison factice",
+        "warnings": [],
+        "traces": [],
+    }
+    payload.update(overrides)
+    return payload
+
+
+def _decomposition_payload(**overrides) -> dict:
+    payload = {
+        "metric": "revenue",
+        "dimension": "category",
+        "dimension_label": "catégorie",
+        "dimension_version": 1,
+        "currency": "BRL",
+        "status_filter": None,
+        "base": {"start": "2017-01-01", "end": "2017-03-31"},
+        "current": {"start": "2018-01-01", "end": "2018-03-31"},
+        "change": {"absolute": 50.0, "relative_percent": 50.0},
+        "segments": [
+            {"label": "A", "change": 50.0, "unknown": False},
+            {"label": "catégorie inconnue", "change": 5.0, "unknown": True},
+            {"label": "B", "change": -2.0, "unknown": False},
+            {"label": "C", "change": 0.0, "unknown": False},
+        ],
+        "others": {"label": "autres", "change": 12.0},
+        "reconciled": True,
+        "answer": "décomposition factice",
+        "warnings": [],
+        "traces": [],
+    }
+    payload.update(overrides)
+    return payload
+
+
+def test_revenue_compare_refusal_keeps_analytical_response(api, monkeypatch) -> None:
+    from agent.core.orchestration.step import StepOutcome
+
+    class PartialStep:
+        name = "revenue_comparison"
+
+        def run(self, state):
+            state.data["comparison"] = _comparison_payload(
+                change={"absolute": 50.0, "relative_percent": 50.0, "direction": "hausse", "comparable": False},
+            )
+            state.data["comparison"]["base"]["partial_months"] = ["2017-03-01"]
+            state.data["next"] = None
+            return StepOutcome(state)
+
+    import api.main as module
+
+    monkeypatch.setattr(module, "RevenueComparisonStep", lambda: PartialStep())
+
+    response = api.post(
+        "/api/revenue/compare",
+        json={
+            "base_start": "2017-01-01",
+            "base_end": "2017-03-31",
+            "current_start": "2018-01-01",
+            "current_end": "2018-03-31",
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["answer"] == "comparaison factice"
+    assert payload["base"]["comparable_revenue"] == 100.0
+    assert payload["charts"] == []
+    assert payload["visualization"] is None
+
+    detail = api.get(f"/api/runs/{payload['run_id']}").json()
+    assert detail["visualization_decision"]["status"] == "rejected"
+    assert detail["visualization_decision"]["reason"] == "data_incomplete"
+
+
+def test_revenue_drivers_refusal_keeps_analytical_response(api, monkeypatch) -> None:
+    from agent.core.orchestration.step import StepOutcome
+
+    class UnreconciledStep:
+        name = "revenue_drivers"
+
+        def run(self, state):
+            state.data["decomposition"] = _decomposition_payload(reconciled=False)
+            state.data["next"] = None
+            return StepOutcome(state)
+
+    import api.main as module
+
+    monkeypatch.setattr(
+        "agent.packs.olist.workflows.revenue_drivers.RevenueDriversStep",
+        lambda: UnreconciledStep(),
+    )
+
+    response = api.post(
+        "/api/revenue/drivers",
+        json={
+            "base_start": "2017-01-01",
+            "base_end": "2017-03-31",
+            "current_start": "2018-01-01",
+            "current_end": "2018-03-31",
+            "dimension": "category",
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["answer"] == "décomposition factice"
+    assert payload["segments"]
+    assert payload["charts"] == []
+    assert payload["visualization"] is None
+
+    detail = api.get(f"/api/runs/{payload['run_id']}").json()
+    assert detail["visualization_decision"]["reason"] == "data_incomplete"
+
+
+def test_ask_comparison_payload_keeps_chart_contract_and_decision(api_module) -> None:
+    from agent.core.orchestration import RunState
+
+    comparison = _comparison_payload()
+    state = RunState(
+        question="compare le revenu T1 2017 et T1 2018",
+        data={
+            "capability": {"name": "revenue_comparison"},
+            "periods": {
+                "base": ["2017-01-01", "2017-03-31"],
+                "current": ["2018-01-01", "2018-03-31"],
+            },
+        },
+    )
+    payload = api_module._ask_payload(
+        state,
+        comparison,
+        api_module.AskRequest(question="compare le revenu T1 2017 et T1 2018"),
+    )
+
+    expected = {
+        "type": "bar",
+        "title": "Revenu comparable par période",
+        "x": {"label": "période", "type": "category"},
+        "y": {"label": "revenu produits", "unit": "BRL"},
+        "series": [
+            {
+                "name": "revenu comparable",
+                "points": [
+                    {"label": "référence", "value": 100.0, "emphasis": "neutral"},
+                    {"label": "comparée", "value": 150.0, "emphasis": "neutral"},
+                ],
+            }
+        ],
+        "source": "olist_postgres",
+        "subtitle": "2017-01-01 → 2017-03-31 vs 2018-01-01 → 2018-03-31",
+    }
+    assert payload["visualization"] == expected
+    assert payload["charts"] == [expected]
+    assert payload["response"] == "comparaison factice"
+    assert state.data["visualization_decision"]["status"] == "selected"
+    assert state.data["visualization_decision"]["reason"] == "selected"
+
+
+def test_ask_comparison_payload_refusal_keeps_response(api_module) -> None:
+    from agent.core.orchestration import RunState
+
+    comparison = _comparison_payload(
+        change={"absolute": 50.0, "relative_percent": 50.0, "direction": "hausse", "comparable": False},
+    )
+    state = RunState(
+        question="compare le revenu T1 2017 et T1 2018",
+        data={"capability": {"name": "revenue_comparison"}},
+    )
+    payload = api_module._ask_payload(
+        state,
+        comparison,
+        api_module.AskRequest(question="compare le revenu T1 2017 et T1 2018"),
+    )
+
+    assert payload["response"] == "comparaison factice"
+    assert payload["result"]["valeur_principale"] == "150,00 BRL"
+    assert payload["charts"] == []
+    assert payload["visualization"] is None
+    assert state.data["visualization_decision"]["reason"] == "data_incomplete"
+
+
+def test_ask_drivers_payload_keeps_chart_contract_and_decision(api_module) -> None:
+    from agent.core.orchestration import RunState
+
+    decomposition = _decomposition_payload()
+    state = RunState(
+        question="quelles catégories expliquent la variation ?",
+        data={
+            "capability": {"name": "revenue_drivers"},
+            "periods": {
+                "base": ["2017-01-01", "2017-03-31"],
+                "current": ["2018-01-01", "2018-03-31"],
+            },
+        },
+    )
+    payload = api_module._drivers_payload(
+        state,
+        decomposition,
+        api_module.AskRequest(question="quelles catégories expliquent la variation ?"),
+    )
+
+    expected = {
+        "type": "bar",
+        "title": "Contribution à la variation de revenu",
+        "x": {"label": "segment", "type": "category"},
+        "y": {"label": "variation", "unit": "BRL"},
+        "series": [
+            {
+                "name": "contribution",
+                "points": [
+                    {"label": "A", "value": 50.0, "emphasis": "increase"},
+                    {
+                        "label": "catégorie inconnue",
+                        "value": 5.0,
+                        "emphasis": "unknown",
+                    },
+                    {"label": "B", "value": -2.0, "emphasis": "decrease"},
+                    {"label": "C", "value": 0.0, "emphasis": "neutral"},
+                    {"label": "autres", "value": 12.0, "emphasis": "increase"},
+                ],
+            }
+        ],
+        "source": "olist_postgres",
+        "subtitle": "par catégorie (v1) — décrit où, pas pourquoi",
+    }
+    assert payload["visualization"] == expected
+    assert payload["charts"] == [expected]
+    assert payload["response"] == "décomposition factice"
+    assert state.data["visualization_decision"]["status"] == "selected"
+
+
+def test_ask_drivers_payload_refusal_keeps_response(api_module) -> None:
+    from agent.core.orchestration import RunState
+
+    decomposition = _decomposition_payload(reconciled=False)
+    state = RunState(
+        question="quelles catégories expliquent la variation ?",
+        data={"capability": {"name": "revenue_drivers"}},
+    )
+    payload = api_module._drivers_payload(
+        state,
+        decomposition,
+        api_module.AskRequest(question="quelles catégories expliquent la variation ?"),
+    )
+
+    assert payload["response"] == "décomposition factice"
+    assert payload["result"]["valeurs_annexes"]["segments"]
+    assert payload["charts"] == []
+    assert payload["visualization"] is None
+    assert state.data["visualization_decision"]["reason"] == "data_incomplete"

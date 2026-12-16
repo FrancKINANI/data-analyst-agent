@@ -40,7 +40,7 @@ autres documents. Une décision est jugée :
 | 016 | Espace conversationnel de science des données | accepté comme direction cible 2026-12-13 | étend le périmètre produit; aucun espace de travail n’est présenté comme livré |
 | 017 | Exécution contrôlée de travaux de science des données | accepté comme frontière cible 2026-12-13 | bac à sable, artefacts et apprentissage automatique restent planifiés |
 | 018 | Registre des capacités et `kind=conversation` | accepté 2026-12-14 | formalise un type déjà présent ; typage et métadonnée testés sur les trois endpoints |
-| 019 | Visualisation déclarative versionnée et séparation agent / analytique / rendu | accepté 2026-12-16 | amende ADR-012 ; contrat `chart/v1`, sélection backend, Recharts conditionnel au spike et à la parité ; incrément 1 livré le 2026-12-16 (contrat, validateur, adaptateur, producteurs migrés) ; sélection backend et renderer non implémentés |
+| 019 | Visualisation déclarative versionnée et séparation agent / analytique / rendu | accepté 2026-12-16 | amende ADR-012 ; contrat `chart/v1`, sélection backend, Recharts conditionnel au spike et à la parité ; incréments 1 et 2 livrés le 2026-12-16 (contrat, validateur, adaptateur, producteurs migrés, politique déterministe de sélection `bar` seulement) ; renderer et nouveaux types non implémentés |
 
 ## 3. Révisions ratifiées
 
