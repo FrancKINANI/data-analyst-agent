@@ -25,8 +25,9 @@ tenu dans `implementation-status.md`.
 | 13 | `adr-review.md` | Quelles décisions sont ratifiées, historiques ou encore ouvertes ? |
 | 14 | `data-context-and-relationships.md` | Comment décrire le schéma, les grains, les jointures, la multiplication des lignes et la provenance ? |
 | 15 | `mgh-note.md` | MGH change-t-elle ADR-005 ou l'orchestration actuelle ? (note non normative) |
-| 16 | `../capabilities.md` | Quelles capacités peuvent être choisies aujourd'hui, et comment en ajouter une ? |
-| 17 | `../validation/e2e-2026-12-13.md` | Qu'a mesuré la campagne réelle, quels défauts (D1–D5, N1–N6) restent ouverts ? |
+| 16 | `multi-agent-roles-note.md` | Quels modèles pour quels rôles si un pipeline multi-agents était envisagé ? (hypothèse non normative) |
+| 17 | `../capabilities.md` | Quelles capacités peuvent être choisies aujourd'hui, et comment en ajouter une ? |
+| 18 | `../validation/e2e-2026-12-13.md` | Qu'a mesuré la campagne réelle, quels défauts (D1–D5, N1–N6) restent ouverts ? |
 
 ## Légende des statuts
 
