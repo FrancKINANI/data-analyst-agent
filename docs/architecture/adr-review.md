@@ -40,7 +40,7 @@ autres documents. Une décision est jugée :
 | 016 | Espace conversationnel de science des données | accepté comme direction cible 2026-12-13 | étend le périmètre produit; aucun espace de travail n’est présenté comme livré |
 | 017 | Exécution contrôlée de travaux de science des données | accepté comme frontière cible 2026-12-13 | bac à sable, artefacts et apprentissage automatique restent planifiés |
 | 018 | Registre des capacités et `kind=conversation` | accepté 2026-12-14 | formalise un type déjà présent ; typage et métadonnée testés sur les trois endpoints |
-| 019 | Visualisation déclarative versionnée et séparation agent / analytique / rendu | accepté 2026-12-16 | amende ADR-012 ; contrat `chart/v1`, sélection backend, Recharts conditionnel au spike et à la parité ; incréments 1 et 2 livrés le 2026-12-16 (contrat, validateur, adaptateur, producteurs migrés, politique déterministe de sélection `bar` seulement) ; renderer et nouveaux types non implémentés |
+| 019 | Visualisation déclarative versionnée et séparation agent / analytique / rendu | accepté 2026-12-16 | amende ADR-012 ; contrat `chart/v1`, sélection backend, Recharts conditionnel au spike et à la parité ; incréments 1 et 2 livrés le 2026-12-16 (contrat, validateur, adaptateur, producteurs migrés, politique déterministe de sélection `bar` seulement) ; incrément 3 livré le 2026-12-23 (renderer Recharts de `bar` chargé en différé, parité, accessibilité) ; nouveaux types non implémentés |
 
 ## 3. Révisions ratifiées
 
@@ -149,9 +149,14 @@ une sélection finale déterministe et un renderer Recharts conditionné au spik
 et aux tests de parité. Le spike est consigné dans
 [`validation/recharts-spike-2026-12-16.md`](../validation/recharts-spike-2026-12-16.md) ;
 le plan est dans [`visualization-plan.md`](visualization-plan.md). L'incrément
-1 (contrat interne `chart/v1`, validateur, adaptateur, producteurs migrés) est
-livré le 2026-12-16 ; la sélection déterministe et le renderer ne sont pas
-implémentés.
+1 (contrat interne `chart/v1`, validateur, adaptateur, producteurs migrés) et
+l'incrément 2 (sélection déterministe) sont livrés le 2026-12-16 ; l'incrément
+3 (renderer Recharts de `bar` chargé en différé, enveloppe accessible, tableau
+alternatif, audit d'accessibilité et mesures de bundle) est livré le
+2026-12-23, preuve dans
+[`validation/chart-v1-increment-3-2026-12-23.md`](../validation/chart-v1-increment-3-2026-12-23.md).
+Les nouveaux types (`line`, barres groupées/empilées, histogramme, etc.)
+restent non implémentés.
 
 Les principes techniques antérieurs restent applicables lorsqu'ils ne sont pas
 supersédés: PostgreSQL Olist en lecture seule, couche sémantique versionnée,

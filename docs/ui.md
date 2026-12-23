@@ -172,9 +172,16 @@ La cible architecturale est le contrat versionné
 [`chart/v1`](architecture/chart-v1-spec.md) (ADR-019). Les incréments 1 et 2
 sont livrés le 2026-12-16 : contrat interne, validateur récursif, adaptateur
 rétrocompatible et politique déterministe de sélection (`bar` seul
-sélectionnable et rendu, refus explicite avec repli texte/tableau) sont en
-place côté backend, mais aucun renderer `chart/v1` ni Recharts n'est intégré ;
-le contrat public et le composant actuel restent inchangés jusqu'à la parité.
+sélectionnable, refus explicite avec repli texte/tableau) côté backend.
+L'incrément 3, livré le 2026-12-23, remplace le rendu CSS de `bar` par un
+renderer Recharts chargé en différé (`next/dynamic`, `ssr: false`, fallback
+`role="status"` accessible) dans une enveloppe conservant titre, sous-titre,
+pastille, axes et légende. Le graphique expose un nom accessible, un résumé
+déterministe (`aria-describedby`), un tableau alternatif dans un `<details>`,
+une infobulle clavier/survol, le thème clair/sombre et le respect de
+`prefers-reduced-motion`. Un spec multi-séries est refusé explicitement (le
+contrat public reste `bar` mono-série). Preuve et mesures de bundle :
+[`chart-v1-increment-3-2026-12-23.md`](validation/chart-v1-increment-3-2026-12-23.md).
 
 ```json
 {
@@ -279,10 +286,11 @@ Deux zones restent aveugles dans l'interface, et elle ne doit pas les combler :
 
 ## Ce qui reste à décider
 
-- Bibliothèque de graphiques : le seul type livré (`bar`) est rendu par des
-  composants locaux, sans dépendance. Recharts est le renderer préféré depuis
-  ADR-019, conditionné au spike mesuré et aux tests de parité dans
-  l'application ; il n'est pas encore ajouté au projet.
+- Bibliothèque de graphiques : le seul type livré (`bar`) est rendu par
+  Recharts (`recharts@3.11.3`, isolé dans un chunk chargé en différé depuis
+  l'incrément 3) ; les autres types (`line`, barres groupées/empilées,
+  histogramme, etc.) restent hors périmètre jusqu'à leurs incréments
+  respectifs.
 - Pagination et export (CSV, PNG) des cartes : export différé par ADR-019.
 - Fédération OIDC et partage entre utilisateurs : hors périmètre du MVP local.
   Les appels passent par le BFF Next.js et l'API exige un principal ;

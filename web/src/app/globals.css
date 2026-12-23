@@ -115,15 +115,6 @@ body {
   }
 }
 
-@keyframes bar-in {
-  from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: scaleX(1);
-  }
-}
-
 .animate-fade-up {
   animation: fade-up 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
@@ -144,18 +135,8 @@ body {
   animation-delay: 240ms;
 }
 
-.chart-bar {
-  transform-origin: left center;
-  animation: bar-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.chart-bar-negative {
-  transform-origin: right center;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .animate-fade-up,
-  .chart-bar {
+  .animate-fade-up {
     animation: none;
   }
 

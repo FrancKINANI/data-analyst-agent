@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ChartSpec } from "./api";
-import { chartRows, formatValue } from "./chart";
+import { chartIssue, chartRows, chartSummary, fillFor, formatValue } from "./chart";
 
 const spec: ChartSpec = {
   type: "bar",
@@ -53,6 +53,86 @@ describe("chartRows", () => {
       ],
     });
     expect(rows[0].widthPercent).toBe(0);
+  });
+});
+
+describe("chartIssue", () => {
+  it("accepte un spec bar mono-série valide", () => {
+    expect(chartIssue(spec)).toBeNull();
+  });
+
+  it("refuse explicitement un spec multi-séries au lieu de n'en rendre qu'une", () => {
+    expect(
+      chartIssue({
+        ...spec,
+        series: [spec.series[0], { name: "autre", points: [] }],
+      }),
+    ).toBe(
+      "Ce graphique déclare 2 séries : le rendu public n'en accepte qu'une.",
+    );
+  });
+
+  it("refuse une série vide ou absente sans dessiner de graphique", () => {
+    expect(chartIssue({ ...spec, series: [] })).toBe(
+      "Aucune série à représenter : le graphique n'est pas dessiné.",
+    );
+    expect(
+      chartIssue({
+        ...spec,
+        series: [{ name: "vide", points: [] }],
+      }),
+    ).toBe("Aucune donnée à représenter : le graphique n'est pas dessiné.");
+  });
+
+  it("refuse un type inconnu et les valeurs non finies", () => {
+    expect(
+      chartIssue({ ...spec, type: "line" as unknown as "bar" }),
+    ).toContain("Type de graphique non pris en charge");
+    expect(
+      chartIssue({
+        ...spec,
+        series: [
+          {
+            name: "nan",
+            points: [{ label: "A", value: Number.NaN, emphasis: "neutral" }],
+          },
+        ],
+      }),
+    ).toBe("Valeur non finie : le graphique n'est pas dessiné.");
+  });
+});
+
+describe("chartSummary", () => {
+  it("décrit les points, l'unité et les bornes sans recalculer autre chose", () => {
+    expect(chartSummary(spec)).toBe(
+      "Contributions : 4 points, variation en BRL, valeurs de -100,00 à 200,00, seau inconnu présent.",
+    );
+  });
+
+  it("n'invente ni unité ni mention de seau inconnu", () => {
+    expect(
+      chartSummary({
+        ...spec,
+        y: { label: "variation", unit: null },
+        series: [
+          {
+            name: "contribution",
+            points: [{ label: "A", value: 2, emphasis: "neutral" }],
+          },
+        ],
+      }),
+    ).toBe(
+      "Contributions : 1 point, variation, valeurs de 2,00 à 2,00.",
+    );
+  });
+});
+
+describe("fillFor", () => {
+  it("associe chaque emphase à une couleur de thème", () => {
+    expect(fillFor("increase")).toBe("var(--ok)");
+    expect(fillFor("decrease")).toBe("var(--bad)");
+    expect(fillFor("neutral")).toBe("var(--accent)");
+    expect(fillFor("unknown")).toBe("var(--warn)");
   });
 });
 

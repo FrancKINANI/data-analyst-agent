@@ -24,8 +24,19 @@ const TONES: Record<Emphasis, string> = {
   unknown: "bg-gradient-to-r from-warn to-warn/55",
 };
 
+const FILLS: Record<Emphasis, string> = {
+  increase: "var(--ok)",
+  decrease: "var(--bad)",
+  neutral: "var(--accent)",
+  unknown: "var(--warn)",
+};
+
 export function tone(emphasis: Emphasis): string {
   return TONES[emphasis] ?? TONES.neutral;
+}
+
+export function fillFor(emphasis: Emphasis): string {
+  return FILLS[emphasis] ?? FILLS.neutral;
 }
 
 export function formatNumber(value: number): string {
@@ -51,6 +62,41 @@ export function chartRows(spec: ChartSpec, seriesIndex = 0): BarRow[] {
     positive: point.value >= 0,
     formatted: formatValue(point.value, spec.y.unit),
   }));
+}
+
+/** Motif explicite quand le spec ne peut pas être rendu, sans rien corriger. */
+export function chartIssue(spec: ChartSpec): string | null {
+  if (spec.type !== "bar") {
+    return `Type de graphique non pris en charge : ${String(spec.type)}.`;
+  }
+  if (!Array.isArray(spec.series) || spec.series.length === 0) {
+    return "Aucune série à représenter : le graphique n'est pas dessiné.";
+  }
+  if (spec.series.length > 1) {
+    return `Ce graphique déclare ${spec.series.length} séries : le rendu public n'en accepte qu'une.`;
+  }
+  const points = spec.series[0]?.points ?? [];
+  if (points.length === 0) {
+    return "Aucune donnée à représenter : le graphique n'est pas dessiné.";
+  }
+  if (points.some((point) => !Number.isFinite(point.value))) {
+    return "Valeur non finie : le graphique n'est pas dessiné.";
+  }
+  return null;
+}
+
+/** Résumé accessible déterministe, dérivé uniquement des données du spec. */
+export function chartSummary(spec: ChartSpec): string {
+  const rows = chartRows(spec);
+  const values = rows.map((row) => row.value);
+  const count = rows.length;
+  const unit = spec.y.unit ? ` en ${spec.y.unit}` : "";
+  const unknown = rows.some((row) => row.emphasis === "unknown");
+  return (
+    `${spec.title} : ${count} point${count > 1 ? "s" : ""}, ` +
+    `${spec.y.label}${unit}, valeurs de ${formatNumber(Math.min(...values))} ` +
+    `à ${formatNumber(Math.max(...values))}${unknown ? ", seau inconnu présent" : ""}.`
+  );
 }
 
 export function summaryLine(spec: ChartSpec): string {

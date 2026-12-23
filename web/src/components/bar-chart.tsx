@@ -1,13 +1,45 @@
-import type { ReactNode } from "react";
+"use client";
+
+import dynamic from "next/dynamic";
+import { useId, type ReactNode } from "react";
 
 import type { ChartSpec } from "@/lib/api";
-import { chartRows, emphasisLabel, summaryLine, tone } from "@/lib/chart";
+import {
+  chartIssue,
+  chartRows,
+  chartSummary,
+  emphasisLabel,
+  summaryLine,
+  tone,
+} from "@/lib/chart";
+
+// Le renderer Recharts est chargé dans un chunk séparé, après hydratation :
+// les pages sans graphique ne paient pas son coût de bundle.
+const BarChartRecharts = dynamic(
+  () =>
+    import("@/components/bar-chart-recharts").then(
+      (module) => module.BarChartRecharts,
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div
+        role="status"
+        aria-live="polite"
+        className="mt-5 flex h-24 items-center justify-center rounded-lg border border-dashed border-edge text-xs text-muted"
+      >
+        Chargement du graphique…
+      </div>
+    ),
+  },
+);
 
 /**
- * Rendu d'un spec `bar` validé par le serveur.
+ * Enveloppe accessible d'un spec `bar` validé par le serveur.
  *
  * Le composant ne reçoit ni code ni expression : seulement des libellés, des
- * valeurs et une emphase. C'est la règle d'ADR-012 côté client.
+ * valeurs et une emphase. C'est la règle d'ADR-012 côté client. Le rendu
+ * graphique Recharts est isolé dans `bar-chart-recharts.tsx`.
  */
 export function BarChart({
   spec,
@@ -18,18 +50,28 @@ export function BarChart({
   bare?: boolean;
   action?: ReactNode;
 }) {
-  const rows = chartRows(spec);
+  const summaryId = useId();
+  const issue = chartIssue(spec);
 
-  if (rows.length === 0) {
+  if (issue !== null) {
     return (
-      <div className="rounded-xl border border-dashed border-edge p-6 text-sm text-muted">
-        Aucune donnée à représenter : le graphique n&apos;est pas dessiné.
+      <div
+        role="note"
+        className="rounded-xl border border-dashed border-edge p-6 text-sm text-muted"
+      >
+        {issue}
       </div>
     );
   }
 
+  const rows = chartRows(spec);
+  const summary = chartSummary(spec);
+
   return (
-    <section className={bare ? "" : "rounded-xl border border-edge bg-surface p-5"}>
+    <section
+      aria-describedby={summaryId}
+      className={bare ? "" : "rounded-xl border border-edge bg-surface p-5"}
+    >
       <header className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h3 className="text-sm font-semibold text-ink">{spec.title}</h3>
@@ -45,40 +87,55 @@ export function BarChart({
         </span>
       </header>
 
-      <div className="mt-5 space-y-1.5">
-        {rows.map((row, index) => (
-          <div
-            key={`${row.label}-${index}`}
-            className="group grid grid-cols-[minmax(0,8.5rem)_minmax(0,1fr)_auto] items-center gap-3"
-          >
-            <span
-              className="truncate text-right text-[11px] text-muted transition-colors group-hover:text-ink"
-              title={row.label}
-            >
-              {row.label}
-            </span>
-            <div className="relative h-7 overflow-hidden rounded-md bg-[linear-gradient(90deg,rgba(255,255,255,0.05)_1px,transparent_1px)] bg-canvas/60 bg-[length:10%_100%]">
-              <span className="absolute inset-y-0 left-1/2 w-px bg-ink/15" />
-              <span
-                className={`chart-bar absolute inset-y-2 rounded-full ${tone(row.emphasis)} ${
-                  row.positive ? "" : "chart-bar-negative"
-                }`}
-                style={{
-                  width: `${row.widthPercent / 2}%`,
-                  left: row.positive
-                    ? "50%"
-                    : `${50 - row.widthPercent / 2}%`,
-                  animationDelay: `${index * 35}ms`,
-                }}
-                title={`${row.label} : ${row.formatted}`}
-              />
-            </div>
-            <span className="min-w-28 text-right font-mono text-[11px] tabular-nums text-ink">
-              {row.formatted}
-            </span>
-          </div>
-        ))}
-      </div>
+      <p id={summaryId} className="sr-only">
+        {summary}
+      </p>
+
+      <BarChartRecharts spec={spec} />
+
+      <details className="mt-3 rounded-lg border border-ink/[0.08] px-3 py-2 text-[11px] text-muted">
+        <summary className="cursor-pointer select-none rounded-sm font-medium text-ink">
+          Voir les données en tableau ({rows.length} point
+          {rows.length > 1 ? "s" : ""})
+        </summary>
+        <div className="mt-2 overflow-x-auto">
+          <table className="w-full min-w-[20rem] border-collapse text-left">
+            <caption className="pb-2 text-muted">
+              {spec.title} — {spec.y.label}
+              {spec.y.unit ? ` (${spec.y.unit})` : ""}
+            </caption>
+            <thead>
+              <tr className="border-b border-ink/10 text-[10px] uppercase tracking-wide">
+                <th scope="col" className="py-1.5 pr-3 font-medium">
+                  {spec.x.label}
+                </th>
+                <th scope="col" className="py-1.5 pr-3 text-right font-medium">
+                  {spec.y.label}
+                </th>
+                <th scope="col" className="py-1.5 font-medium">
+                  Mise en évidence
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, index) => (
+                <tr
+                  key={`${row.label}-${index}`}
+                  className="border-b border-ink/[0.06] last:border-0"
+                >
+                  <th scope="row" className="py-1.5 pr-3 font-normal text-ink">
+                    {row.label}
+                  </th>
+                  <td className="py-1.5 pr-3 text-right font-mono tabular-nums text-ink">
+                    {row.formatted}
+                  </td>
+                  <td className="py-1.5">{emphasisLabel(row.emphasis)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
 
       <footer className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-ink/[0.08] pt-3 text-[10px] text-muted">
         <span>

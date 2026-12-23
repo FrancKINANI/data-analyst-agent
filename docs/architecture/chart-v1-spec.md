@@ -3,9 +3,10 @@
 **Statut** : conception approuvée le 2026-12-16 par ADR-019 ; **incréments 1
 et 2 implémentés le 2026-12-16** (validateur récursif, adaptateur
 rétrocompatible, migration des producteurs existants, puis politique
-déterministe de sélection). Le contrat public de l'API reste `bar`, inchangé ;
-`line` est validé en interne mais n'a ni producteur ni rendu public. Aucun
-renderer `chart/v1` n'est intégré.
+déterministe de sélection) et **incrément 3 livré le 2026-12-23** (renderer
+Recharts de `bar` chargé en différé, enveloppe accessible, tableau alternatif,
+refus explicite du multi-séries). Le contrat public de l'API reste `bar`,
+inchangé ; `line` est validé en interne mais n'a ni producteur ni rendu public.
 
 Référence : [ADR-019](../../specs/001-enterprise-data-agent/ADR-019.md),
 [ADR-012](../../specs/001-enterprise-data-agent/ADR-012.md).
@@ -13,6 +14,8 @@ Rapport de l'incrément 1 :
 [chart-v1-increment-1-2026-12-16.md](../validation/chart-v1-increment-1-2026-12-16.md).
 Rapport de l'incrément 2 :
 [chart-v1-increment-2-2026-12-16.md](../validation/chart-v1-increment-2-2026-12-16.md).
+Rapport de l'incrément 3 :
+[chart-v1-increment-3-2026-12-23.md](../validation/chart-v1-increment-3-2026-12-23.md).
 Rapport du spike renderer :
 [recharts-spike-2026-12-16.md](../validation/recharts-spike-2026-12-16.md).
 
@@ -360,7 +363,7 @@ séparée sera nécessaire.
 - Export : `export` ne contient que des métadonnées ; l'implémentation
   PNG/SVG/CSV est différée à un incrément ultérieur avec sa propre évaluation.
 
-## 6. État de l'implémentation (incréments 1 et 2)
+## 6. État de l'implémentation (incréments 1 à 3)
 
 Implémenté dans `src/agent/core/visualizations.py` : schéma interne `chart/v1`,
 validateur récursif, producteurs `comparison_chart_v1` et
@@ -370,8 +373,20 @@ points de production : intention structurée, catalogue explicite à trois
 niveaux (schéma, catalogue, rendu public), ordre fixe des contrôles, décision
 `selected`/`rejected`/`not_applicable` avec motif stable ; `bar` seul est
 sélectionnable et rendu ; toute recommandation `line` ou tout autre type échoue
-explicitement. Non implémenté : producteur/rendu `line`, histogramme et autres
-types, renderer Recharts, frontend, export effectif. Détail et résultats des
+explicitement.
+
+Implémenté dans `web/` (incrément 3) : renderer Recharts du type public `bar`
+dans un chunk chargé en différé (`next/dynamic`, `ssr: false`), fallback
+`role="status"` accessible, enveloppe conservant titre/sous-titre/axes/légende,
+résumé déterministe `chartSummary`, tableau alternatif HTML, infobulle,
+navigation clavier, thèmes clair/sombre, respect de `prefers-reduced-motion`.
+Un spec multi-séries, vide, non fini ou d'un autre type est refusé
+explicitement (`chartIssue`) sans rendu partiel. Le contrat public
+`charts`/`visualization` et le backend restent inchangés.
+
+Non implémenté : producteur/rendu `line` (incrément 4), histogramme, barres
+groupées/empilées et autres types, export effectif. Détail et résultats des
 tests :
 [chart-v1-increment-1-2026-12-16.md](../validation/chart-v1-increment-1-2026-12-16.md),
-[chart-v1-increment-2-2026-12-16.md](../validation/chart-v1-increment-2-2026-12-16.md).
+[chart-v1-increment-2-2026-12-16.md](../validation/chart-v1-increment-2-2026-12-16.md),
+[chart-v1-increment-3-2026-12-23.md](../validation/chart-v1-increment-3-2026-12-23.md).
