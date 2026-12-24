@@ -180,7 +180,11 @@ pastille, axes et légende. Le graphique expose un nom accessible, un résumé
 déterministe (`aria-describedby`), un tableau alternatif dans un `<details>`,
 une infobulle clavier/survol, le thème clair/sombre et le respect de
 `prefers-reduced-motion`. Un spec multi-séries est refusé explicitement (le
-contrat public reste `bar` mono-série). Preuve et mesures de bundle :
+contrat public reste `bar` mono-série). Une valeur nulle est rendue par un
+marqueur ponctuel sur l'axe zéro (aucune barre minimale) et les étiquettes
+négatives restent à droite de zéro pour ne pas heurter les libellés de
+catégorie sur les fenêtres étroites (correctif du 2026-12-24). Preuve et
+mesures de bundle :
 [`chart-v1-increment-3-2026-12-23.md`](validation/chart-v1-increment-3-2026-12-23.md).
 
 ```json

@@ -124,4 +124,79 @@ describe("BarChart — enveloppe accessible et parité", () => {
     });
     expect(screen.queryByRole("status")).toBeNull();
   });
+
+  it("représente une valeur nulle par un marqueur ponctuel à zéro, pas une barre", async () => {
+    render(
+      <BarChart
+        spec={{
+          ...spec,
+          series: [
+            {
+              name: "contribution",
+              points: [
+                { label: "A", value: 200, emphasis: "increase" },
+                { label: "C", value: 0, emphasis: "neutral" },
+              ],
+            },
+          ],
+        }}
+      />,
+    );
+
+    await waitFor(() => {
+      const svg = document.querySelector('svg[role="application"]');
+      expect(svg).toBeTruthy();
+      const marker = svg?.querySelector(".recharts-bar-rectangle circle");
+      expect(marker?.getAttribute("r")).toBe("3");
+      expect(marker?.getAttribute("fill")).toBe("var(--accent)");
+      expect(svg?.querySelectorAll(".recharts-bar-rectangle path").length).toBe(1);
+      const zeroLabel = Array.from(svg?.querySelectorAll("text") ?? []).find(
+        (node) => node.textContent === "0,00 BRL",
+      );
+      const zeroLine = svg?.querySelector(".recharts-reference-line-line");
+      expect(zeroLabel?.getAttribute("text-anchor")).toBe("start");
+      expect(Number(zeroLabel?.getAttribute("x"))).toBeGreaterThan(
+        Number(zeroLine?.getAttribute("x1")),
+      );
+    });
+  });
+
+  it("place une valeur négative à droite de zéro pour ne pas heurter un libellé long", async () => {
+    render(
+      <BarChart
+        spec={{
+          ...spec,
+          series: [
+            {
+              name: "contribution",
+              points: [
+                {
+                  label: "catégorie très longue",
+                  value: -150,
+                  emphasis: "decrease",
+                },
+              ],
+            },
+          ],
+        }}
+      />,
+    );
+
+    await waitFor(() => {
+      const svg = document.querySelector('svg[role="application"]');
+      const label = Array.from(svg?.querySelectorAll("text") ?? []).find(
+        (node) => node.textContent === "-150,00 BRL",
+      );
+      const zeroLine = svg?.querySelector(".recharts-reference-line-line");
+      const category = Array.from(svg?.querySelectorAll("text") ?? []).find(
+        (node) => node.textContent?.startsWith("catégorie très"),
+      );
+      expect(category).toBeTruthy();
+      expect(label?.getAttribute("text-anchor")).toBe("start");
+      expect(Number(label?.getAttribute("x"))).toBe(
+        Number(zeroLine?.getAttribute("x1")) + 6,
+      );
+      expect(Number(category?.getAttribute("x"))).toBeLessThan(0);
+    });
+  });
 });

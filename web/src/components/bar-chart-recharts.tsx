@@ -7,11 +7,13 @@ import {
   CartesianGrid,
   Cell,
   LabelList,
+  Rectangle,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
+  type BarShapeProps,
 } from "recharts";
 
 import type { ChartSpec } from "@/lib/api";
@@ -58,8 +60,37 @@ type ValueLabelProps = {
 };
 
 /**
- * Étiquette de valeur rendue sur une seule ligne, du côté de la barre qui
- * s'éloigne de zéro. Recharts coupe sinon « 150 000,00 BRL » en deux lignes.
+ * Une valeur nulle ne doit pas produire de barre de longueur positive :
+ * Recharts fournit `x` au niveau de zéro et une largeur nulle. On dessine un
+ * point au niveau de zéro pour les valeurs nulles, un rectangle sinon.
+ */
+function BarMark({
+  x = 0,
+  y = 0,
+  width = 0,
+  height = 0,
+  fill,
+  radius = 4,
+  payload,
+}: BarShapeProps) {
+  const px = Number(x);
+  const py = Number(y);
+  const pw = Number(width);
+  const ph = Number(height);
+  const barRow = payload as BarRow | undefined;
+  if (barRow?.value === 0) {
+    return <circle cx={px} cy={py + ph / 2} r={3} fill={fill} />;
+  }
+  return (
+    <Rectangle x={px} y={py} width={pw} height={ph} radius={radius} fill={fill} />
+  );
+}
+
+/**
+ * Étiquette de valeur rendue sur une seule ligne. Les valeurs strictement
+ * positives sont placées à droite de la barre ; les valeurs nulles et
+ * négatives restent à droite de l'axe zéro, côté libre de la ligne, pour ne
+ * jamais chevaucher les libellés de catégorie sur une fenêtre étroite.
  */
 function ValueLabel({
   x = 0,
@@ -71,15 +102,14 @@ function ValueLabel({
 }: ValueLabelProps) {
   const row = typeof index === "number" ? rows[index] : undefined;
   if (!row) return null;
-  const barX = Number(x);
+  const zeroX = Number(x);
   const barWidth = Number(width);
   const centerY = Number(y) + Number(height) / 2;
-  const positive = row.value >= 0;
   return (
     <text
-      x={positive ? barX + barWidth + 6 : barX - 6}
+      x={row.value > 0 ? zeroX + barWidth + 6 : zeroX + 6}
       y={centerY}
-      textAnchor={positive ? "start" : "end"}
+      textAnchor="start"
       dominantBaseline="central"
       fill="var(--ink)"
       fontSize={11}
@@ -214,7 +244,7 @@ export function BarChartRecharts({ spec }: { spec: ChartSpec }) {
             name={spec.series[0]?.name ?? "valeur"}
             barSize={14}
             radius={4}
-            minPointSize={2}
+            shape={BarMark}
             isAnimationActive={!reducedMotion}
             animationDuration={550}
             animationEasing="ease-out"
