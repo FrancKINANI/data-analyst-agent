@@ -38,7 +38,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Mapping
 
 from agent.core import capabilities
-from agent.core.completeness import PROOF_FIELDS
+from agent.core.completeness import PROOF_FIELDS, validate_period
 from agent.core.types import ToolInputError
 from agent.core.visualizations import (
     MAX_POINTS,
@@ -450,12 +450,13 @@ def _read_completeness(
             )
         cleaned: list[str] = []
         for index, item in enumerate(raw):
-            if not _is_text(item, max_len=40):
+            try:
+                cleaned.append(validate_period(item))
+            except (TypeError, ValueError):
                 return None, (
                     "completeness_invalid",
                     f"completeness.{field}[{index}] est invalide.",
                 )
-            cleaned.append(item.strip())
         periods[field] = cleaned
     if complete and (periods["partial_periods"] or periods["missing_periods"] or truncated):
         return None, (

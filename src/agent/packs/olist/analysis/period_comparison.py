@@ -65,6 +65,12 @@ def _month_key(month: str) -> tuple[int, int]:
     return int(parts[0]), int(parts[1])
 
 
+def month_period(month: str) -> str:
+    """Clé mensuelle `AAAA-MM` d'une date ISO `AAAA-MM` ou `AAAA-MM-JJ`."""
+    year, number = _month_key(month)
+    return f"{year:04d}-{number:02d}"
+
+
 def is_partial_month(month: str, start: date, end: date) -> bool:
     """Un mois est incomplet s'il est le premier ou le dernier et ne couvre pas le mois."""
     year, month_number = _month_key(month)

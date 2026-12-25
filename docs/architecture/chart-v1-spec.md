@@ -319,6 +319,17 @@ troncature et une preuve négative sans période partielle sont refusées.
 analytiques restent inchangés ; seule la déclaration de complétude est
 désormais générique.
 
+**Durcissement du 2026-12-25** : `build_completeness()` et `traces_truncated()`
+refusent explicitement les types incorrects au lieu de les convertir
+(`bool("false")` n'est plus vrai ; `totals_consistent`, `truncated` et
+`trace.truncated` doivent être de vrais booléens). Les périodes sont validées
+strictement (`YYYY-MM` ou `YYYY-MM-DD` calendaire valide) et conservées telles
+quelles : aucune troncature implicite au mois, deux dates journalières
+distinctes ne sont jamais fusionnées. Les parcours mensuels déclarent
+explicitement leur granularité en passant des clés `YYYY-MM` ; la politique de
+sélection applique la même validation aux périodes de la preuve
+(`completeness_invalid`).
+
 ## 4. Adaptateur rétrocompatible
 
 Le contrat public actuel reste :

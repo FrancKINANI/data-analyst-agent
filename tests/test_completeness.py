@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
+
 from agent.core.completeness import (
     PROOF_FIELDS,
     build_completeness,
@@ -17,7 +19,7 @@ from agent.core.completeness import (
 from agent.core.types import ToolResult
 
 
-def test_build_completeness_normalizes_periods_and_flags() -> None:
+def test_build_completeness_preserves_period_precision_and_flags() -> None:
     assert PROOF_FIELDS == (
         "complete",
         "partial_periods",
@@ -38,10 +40,56 @@ def test_build_completeness_normalizes_periods_and_flags() -> None:
     )
     assert proof == {
         "complete": False,
-        "partial_periods": ["2017-01", "2017-03"],
-        "missing_periods": ["2017-02", "2017-04"],
+        "partial_periods": ["2017-01", "2017-03-01"],
+        "missing_periods": ["2017-02-01", "2017-04"],
         "truncated": True,
     }
+
+
+def test_distinct_daily_periods_are_never_merged() -> None:
+    proof = build_completeness(
+        partial_periods=["2026-01-10", "2026-01-11"],
+        missing_periods=["2026-01-12", "2026-01-13"],
+    )
+    assert proof["partial_periods"] == ["2026-01-10", "2026-01-11"]
+    assert proof["missing_periods"] == ["2026-01-12", "2026-01-13"]
+    assert proof["complete"] is False
+
+
+def test_build_completeness_rejects_non_boolean_flags() -> None:
+    for bad in ("false", "True", 1, 0, None, []):
+        with pytest.raises(TypeError):
+            build_completeness(totals_consistent=bad)
+        with pytest.raises(TypeError):
+            build_completeness(truncated=bad)
+    # Une chaîne "false" ne peut plus déclarer un résultat complet.
+    assert build_completeness(totals_consistent=True)["complete"] is True
+
+
+def test_build_completeness_rejects_invalid_periods() -> None:
+    invalid = [
+        "",
+        "2017-13",
+        "2017-00",
+        "0000-01",
+        "2017-02-30",
+        "2017-1",
+        "2017-01-1",
+        "2017-01-01T00:00:00",
+        "not-a-date",
+        20170101,
+        None,
+    ]
+    for value in invalid:
+        with pytest.raises((TypeError, ValueError)):
+            build_completeness(partial_periods=[value])
+        with pytest.raises((TypeError, ValueError)):
+            build_completeness(missing_periods=[value])
+
+
+def test_build_completeness_rejects_bare_period_string() -> None:
+    with pytest.raises(TypeError):
+        build_completeness(partial_periods="2017-01")
 
 
 def test_build_completeness_treats_unreconciled_totals_as_incomplete() -> None:
@@ -56,6 +104,14 @@ def test_traces_truncated_is_true_when_any_trace_is_truncated() -> None:
     assert traces_truncated([]) is False
     assert traces_truncated([{"truncated": False}, {}]) is False
     assert traces_truncated([{"truncated": False}, {"truncated": True}]) is True
+
+
+def test_traces_truncated_rejects_non_boolean_values() -> None:
+    for bad in ("false", "true", 1, 0, None):
+        with pytest.raises(TypeError):
+            traces_truncated([{"truncated": bad}])
+    with pytest.raises(TypeError):
+        traces_truncated(["not-a-trace"])
 
 
 def test_revenue_comparison_workflow_exposes_its_completeness(monkeypatch) -> None:

@@ -26,6 +26,7 @@ from agent.packs.olist.analysis.revenue_drivers import Decomposition, build_deco
 from agent.packs.olist.analysis.period_comparison import (
     PeriodComparison,
     PeriodSummary,
+    month_period,
 )
 from agent.packs.olist.analysis.variation_qualification import VariationQualification
 from agent.packs.olist.dimensions import get_dimension_distribution
@@ -120,8 +121,16 @@ class RevenueDrivers:
             ),
             "reconciled": self.decomposition.reconciled,
             "completeness": build_completeness(
-                partial_periods=self.base.partial_months + self.current.partial_months,
-                missing_periods=self.base.missing_months + self.current.missing_months,
+                partial_periods=[
+                    month_period(month)
+                    for month in self.base.partial_months
+                    + self.current.partial_months
+                ],
+                missing_periods=[
+                    month_period(month)
+                    for month in self.base.missing_months
+                    + self.current.missing_months
+                ],
                 truncated=traces_truncated(self.traces),
                 totals_consistent=self.decomposition.reconciled,
             ),
