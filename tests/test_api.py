@@ -186,8 +186,8 @@ def test_revenue_drivers_endpoint_reconciles(api, monkeypatch, olist_dsn) -> Non
         json={
             "base_start": "2017-01-01",
             "base_end": "2017-03-31",
-            "current_start": "2018-01-01",
-            "current_end": "2018-03-31",
+            "current_start": "2017-04-01",
+            "current_end": "2017-06-30",
             "dimension": "category",
         },
     )
@@ -320,8 +320,8 @@ def test_ask_can_select_revenue_drivers(
             "clarification_required": False,
             "base_start": "2017-01-01",
             "base_end": "2017-03-31",
-            "current_start": "2018-01-01",
-            "current_end": "2018-03-31",
+            "current_start": "2017-04-01",
+            "current_end": "2017-06-30",
             "reasoning": "décomposition par catégorie",
         }
     )

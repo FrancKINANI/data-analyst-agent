@@ -210,3 +210,23 @@ Chunks dynamiques du renderer (manifeste `react-loadable-manifest.json` de
   indicative est implémentée et testée, mais sans effet observable en production.
 - Aucun nouvel incrément (barres groupées/empilées, histogramme, nuage, boîte à
   moustaches, heatmap, export) n'est commencé.
+
+## 7. Correctif post-livraison du 2026-12-25
+
+La CI du commit `998ebc2` (run `51855396100`) a validé les tests unitaires
+Python 3.12/3.13 et le frontend (lint, tests, build), mais l'intégration
+PostgreSQL a échoué sur deux tests `db` de `tests/test_api.py` :
+`test_revenue_drivers_endpoint_reconciles` et
+`test_ask_can_select_revenue_drivers`. Ces tests demandaient une comparaison
+`2017-01-01 → 2017-03-31` vs `2018-01-01 → 2018-03-31` sur le jeu de CI réduit,
+qui ne contient que janvier → juin 2017. La seconde période était donc
+entièrement manquante, la preuve de complétude de `revenue_drivers` valait
+`complete=False` avec `missing_periods` non vide, et la politique refusait — à
+raison — le graphique `bar` (`data_incomplete`). Les deux tests attendaient
+encore l'ancien comportement fondé sur `reconciled` seul.
+
+Correctif : les deux tests `db` utilisent désormais deux périodes complètes et
+présentes dans le jeu de CI (`2017-01-01 → 2017-03-31` et
+`2017-04-01 → 2017-06-30`), sans modifier le code de production ni la règle de
+complétude. Les tests `-m db` ne sont pas exécutables localement sans
+`OLIST_TEST_DSN` ; ils sont rejoués par la CI PostgreSQL après ce correctif.
