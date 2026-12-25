@@ -3,10 +3,15 @@
 **Statut** : conception approuvée le 2026-12-16 par ADR-019 ; **incréments 1
 et 2 implémentés le 2026-12-16** (validateur récursif, adaptateur
 rétrocompatible, migration des producteurs existants, puis politique
-déterministe de sélection) et **incrément 3 livré le 2026-12-23** (renderer
+déterministe de sélection), **incrément 3 livré le 2026-12-23** (renderer
 Recharts de `bar` chargé en différé, enveloppe accessible, tableau alternatif,
-refus explicite du multi-séries). Le contrat public de l'API reste `bar`,
-inchangé ; `line` est validé en interne mais n'a ni producteur ni rendu public.
+refus explicite du multi-séries) et **incrément 4 livré le 2026-12-25** : type
+`line` de bout en bout (parcours `revenue_evolution` sur la série existante de
+`get_monthly_revenue`, preuve structurée générique de complétude, sémantique
+indicative des recommandations, renderer Recharts `line` chargé en différé).
+Le contrat public ajoute `line` (`type: "line"`, `x.type: "temporal"`,
+mono-série sans `emphasis`) sans modifier `bar` ; les autres types restent non
+implémentés.
 
 Référence : [ADR-019](../../specs/001-enterprise-data-agent/ADR-019.md),
 [ADR-012](../../specs/001-enterprise-data-agent/ADR-012.md).
@@ -16,6 +21,8 @@ Rapport de l'incrément 2 :
 [chart-v1-increment-2-2026-12-16.md](../validation/chart-v1-increment-2-2026-12-16.md).
 Rapport de l'incrément 3 :
 [chart-v1-increment-3-2026-12-23.md](../validation/chart-v1-increment-3-2026-12-23.md).
+Rapport de l'incrément 4 :
+[chart-v1-increment-4-2026-12-25.md](../validation/chart-v1-increment-4-2026-12-25.md).
 Rapport du spike renderer :
 [recharts-spike-2026-12-16.md](../validation/recharts-spike-2026-12-16.md).
 
@@ -112,17 +119,23 @@ Exemple minimal multi-séries (courbe temporelle) :
 
 `emphasis` (pour les contributions) est une option de série du type `bar` :
 `emphasis?: ("neutral" | "increase" | "decrease" | "unknown")[]`, alignée sur
-`values`, jamais interprétée comme une valeur métier. Dans cet incrément, une
-série `line` portant `emphasis` est rejetée.
+`values`, jamais interprétée comme une valeur métier. Une série `line` portant
+`emphasis` est rejetée par le validateur ; le contrat public `line` n'a pas de
+champ `emphasis` sur ses points.
 
 ### 2.2 Formes de données selon le type
 
-Le socle `chart/v1` valide uniquement les types activés par le catalogue. Dans
-l'incrément 1, la liste blanche est limitée à `bar` et `line` :
+Le socle `chart/v1` valide uniquement les types activés par le catalogue. La
+liste blanche est limitée à `bar` et `line`, tous deux produits, validés,
+adaptés et rendus publiquement depuis l'incrément 4 :
 
-- `bar` est produit en interne, validé et adapté vers le contrat public ;
-- `line` est validé (multi-séries compris) mais n'a ni producteur ni rendu
-  public ; l'adaptateur le refuse explicitement ;
+- `bar` est produit par `comparison_chart_v1` et `contribution_chart_v1`,
+  validé, adapté et rendu en mono-série ; l'adaptateur public refuse
+  explicitement le multi-séries ;
+- `line` est produit par `evolution_chart_v1` (série mensuelle existante),
+  validé en interne (multi-séries compris) puis adapté et rendu publiquement
+  en mono-série, sans `emphasis` ; l'adaptateur public refuse explicitement le
+  multi-séries et les valeurs manquantes ;
 - `histogram`, `grouped_bar`, `stacked_bar`, `scatter`, `boxplot` et `heatmap`
   sont refusés par le validateur (`type` inconnu) et ne sont pas implémentés.
 
@@ -146,7 +159,7 @@ visualisation. L'histogramme n'est pas activé dans l'incrément 1.
 
 ### 2.2.1 Données temporelles
 
-Pour un axe `x` de type `temporal` (type `line` dans l'incrément 1) :
+Pour un axe `x` de type `temporal` (type `line`) :
 
 - **Format des clés** : `data.x[].key` est une date ISO 8601 bornée à
   `YYYY-MM` (granularité mensuelle) ou `YYYY-MM-DD` (granularité journalière),
@@ -155,14 +168,27 @@ Pour un axe `x` de type `temporal` (type `line` dans l'incrément 1) :
 - **Granularité et ordre** : toutes les clés d'un graphique partagent la même
   granularité (pas de mélange mois/jour) ; elles sont uniques et **strictement
   croissantes chronologiquement** (`axes.x.order` vaut `asc` pour `line`) ;
+- **Producteur et sélection** : `evolution_chart_v1` émet des clés mensuelles
+  `YYYY-MM` à partir des lignes de `get_monthly_revenue` ; la sélection de
+  `revenue_evolution` exige en plus des clés `YYYY-MM` valides, uniques et
+  strictement croissantes. Le validateur interne admet aussi `YYYY-MM-DD`,
+  mais aucun producteur public de courbe journalière n'existe dans cet
+  incrément ;
 - **Périodes absentes** : le validateur ne fabrique ni n'insère aucune période.
   Seules les clés fournies par le résultat analytique sont représentées ; une
   période absente entre deux clés reste absente (aucune interpolation ni
-  complétion à zéro) ;
-- **Valeurs manquantes** : `presentation.missing` vaut `reject` (une valeur
-  `null` est refusée) ou `gap` (un `null` explicite est conservé comme trou,
-  jamais remplacé par `0`). L'adaptateur public refuse les valeurs manquantes
-  et le type `line` : aucun trou n'est masqué par le contrat actuel.
+  complétion à zéro) et le workflow la déclare dans
+  `completeness.missing_periods` ; le sélecteur refuse alors `line`
+  (`data_incomplete`) plutôt que de dessiner une série trouée ;
+- **Périodes partielles** : les mois de bord incomplets sont déclarés dans
+  `completeness.partial_periods` ; ils restent autorisés et visibles pour
+  `line` (sous-titre et résumé accessible), alors que `bar` exige une preuve
+  complète ;
+- **Valeurs manquantes** : le validateur interne accepte `presentation.missing`
+  à `reject` (une valeur `null` est refusée) ou `gap` (un `null` explicite est
+  conservé comme trou, jamais remplacé par `0`). L'adaptateur public refuse les
+  valeurs manquantes (`null`) pour `bar` et `line` : aucun trou n'est masqué
+  par le contrat public.
 
 ### 2.2.2 Plafonds de validation (incrément 1)
 
@@ -201,10 +227,14 @@ Le validateur rejette, sans corriger silencieusement :
 - clés temporelles hors format `YYYY-MM`/`YYYY-MM-DD`, dates invalides,
   granularités mélangées, doublons ou ordre non strictement croissant ;
 - combinaisons invalides : `stacking` non nul, `sort`/`top_n` sur `line`,
-  emphase sur `line` dans cet incrément, `others_label` sans `top_n`,
-  `emphasis_legend` sans emphase, `metric` sans `metric_version` (et
-  inversement), couleur référençant une série inconnue, `format.x='month_fr'`
-  sur un axe non temporel, champ d'infobulle dupliqué ou inconnu ;
+  emphase sur `line`, `others_label` sans `top_n`, `emphasis_legend` sans
+  emphase, `metric` sans `metric_version` (et inversement), couleur référençant
+  une série inconnue, `format.x='month_fr'` sur un axe non temporel, champ
+  d'infobulle dupliqué ou inconnu ;
+- pour `line` : `axes.x` temporal avec échelle `time` et ordre `asc`,
+  `axes.y` quantitative/linéaire, clés temporelles valides, uniformes,
+  uniques et croissantes, aucune emphase ; la sélection et le rendu exigent en
+  outre au moins 2 points et au plus 50 points (sans troncature) ;
 - taille excessive : plafonds du §2.2.2 ;
 - formats non énumérés, options de présentation ou d'export inconnues ;
 - tentative de code, d'expression, de callback, de HTML ou de champ libre
@@ -234,60 +264,60 @@ Si une condition échoue, le graphique est refusé avec une raison et le résult
 est rendu en texte ou tableau. Une recommandation du LLM ne remplace jamais
 cette décision. L'agent ne fournit aucune valeur au moteur de visualisation.
 
-### 3.1 Sémantique des recommandations — décision à appliquer avant de brancher le LLM
+### 3.1 Sémantique des recommandations — appliquée depuis l'incrément 4
 
-**Décidé le 2026-12-16, non implémenté dans l'incrément 2.** Aujourd'hui,
-`select_chart()` rejette une recommandation contradictoire
-(`recommendation_conflict`) ou un type non rendu publiquement
-(`type_not_publicly_rendered`) ; les prompts ne produisent encore aucune
-recommandation, ce qui rend ce comportement sans effet observable. Avant de
-connecter les recommandations du modèle, la sémantique retenue est :
+**Décidé le 2026-12-16, implémenté le 2026-12-25.** `select_chart()` ne rejette
+plus une recommandation divergente ou non rendue : seule la syntaxe de
+l'intention est strictement validée (motif `intent_invalid`), la recommandation
+est consignée dans `recommendation_status` (`none`, `accepted`,
+`ignored_unavailable`, `ignored_divergent`) et la politique poursuit avec le
+candidat backend. Les prompts ne produisent encore aucune recommandation : le
+statut reste donc `none` sur les parcours livrés.
 
 - **Syntaxe stricte** : un `recommended_type` malformé, démesuré, d'un type
   incorrect ou accompagné de champs non autorisés est refusé à la validation de
   l'intention ; l'entrée ne bénéficie d'aucune tolérance.
 - **Sémantique indicative** : une recommandation est une indication, pas un
-  veto. Si le type recommandé n'est pas sélectionnable publiquement (par
-  exemple `line`), n'est pas activé au catalogue ou diffère du type candidat
-  déterminé par le backend, la politique ignore la recommandation et poursuit
-  avec le candidat backend dès lors que les autres conditions passent. Un
-  résultat complet qui justifie `bar` reste donc visualisé en `bar` même si le
-  modèle recommande un autre type.
+  veto. Si le type recommandé n'est pas activé au catalogue ou diffère du type
+  candidat déterminé par le backend, la politique l'ignore et poursuit avec ce
+  candidat dès lors que les autres conditions passent. Un résultat complet qui
+  justifie `bar` reste donc visualisé en `bar` même si le modèle recommande
+  `line` ou un type inconnu.
 - **Traçabilité** : la décision consigne l'écart de façon stable (recommandation
   acceptée, ignorée car indisponible, ou ignorée car divergente) afin de
   pouvoir mesurer la qualité des recommandations sans les laisser piloter le
   rendu.
 
-Cette décision ne modifie ni le catalogue, ni le validateur, ni le contrat
-public. Elle sera appliquée et testée avec l'intégration des recommandations
-dans les prompts.
+### 3.2 Complétude par capacité — appliquée depuis l'incrément 4
 
-### 3.2 Complétude par capacité — décision à appliquer avant de diversifier les capacités
-
-**Constat au 2026-12-16.** La politique juge aujourd'hui la complétude à partir
-des indicateurs propres aux deux capacités existantes : `change.comparable`
-pour la comparaison et `reconciled` pour la décomposition. C'est insuffisant à
-mesure que les capacités se diversifient :
+**Constat au 2026-12-16.** La politique jugeait la complétude à partir des
+indicateurs propres aux deux capacités existantes : `change.comparable` pour la
+comparaison et `reconciled` pour la décomposition. C'était insuffisant à mesure
+que les capacités se diversifient :
 
 - `reconciled` garantit que les contributions s'additionnent au total, pas que
   les périodes soient complètes ni qu'il n'existe pas de mois partiels ou
   manquants non visibles dans ce booléen ;
-- la politique code en dur les noms `revenue_comparison` et `revenue_drivers`
+- la politique codait en dur les noms `revenue_comparison` et `revenue_drivers`
   pour choisir ses contrôles, ce qui mêle politique générique et connaissance
   métier.
 
-**Décision retenue** : avant d'ajouter une capacité graphable, chaque capacité
-expose sa propre preuve structurée de complétude, construite par le workflow à
-partir des mêmes données que la réponse analytique (par exemple un descripteur
-explicite : complet, périodes partielles, périodes manquantes, tronqué). La
-politique lit ce descripteur selon le type candidat au lieu de booléens
-dispersés ou de conditions par capacité. Les formules et les résultats
-analytiques restent inchangés ; seule la déclaration de complétude devient
-explicite, contrôlée par la politique et testable par capacité. Les noms de
-capacités ne doivent plus déterminer à eux seuls les règles de complétude.
-
-Non implémenté dans l'incrément 2 : `change.comparable` et `reconciled`
-restent les indicateurs utilisés.
+**Implémenté le 2026-12-25** (`src/agent/core/completeness.py`) : chaque
+workflow graphable expose `result["completeness"]`, preuve structurée construite
+à partir des mêmes données que la réponse analytique, avec exactement quatre
+champs : `complete` (booléen), `partial_periods` et `missing_periods` (listes de
+périodes), `truncated` (booléen). La politique lit et valide cette preuve au
+lieu de connaître `change.comparable`, `reconciled` ou le nom des capacités.
+Une preuve absente, mal formée, incohérente (complète malgré des périodes
+partielles/manquantes ou une troncature) ou négative sans période partielle est
+refusée explicitement (`completeness_invalid`, `data_incomplete`). Pour `bar`,
+une preuve négative est toujours refusée ; pour `line`, des périodes partielles
+déclarées restent visibles et autorisées, mais les périodes manquantes, la
+troncature et une preuve négative sans période partielle sont refusées.
+`reconciled` ne suffit plus : un résultat non réconcilié produit
+`complete=False` (`totals_consistent=False`). Les formules et les résultats
+analytiques restent inchangés ; seule la déclaration de complétude est
+désormais générique.
 
 ## 4. Adaptateur rétrocompatible
 
@@ -295,8 +325,12 @@ Le contrat public actuel reste :
 
 - `charts: ChartSpec[]` ;
 - `visualization: ChartSpec | null` ;
-- `type: "bar"`, `x {label, type:"category"}`, `y {label, unit}`,
-  `series [{name, points [{label, value, emphasis}]}]`, `source`.
+- `type: "bar" | "line"` depuis l'incrément 4 ;
+- `bar` : `x {label, type:"category"}`, `y {label, unit}`,
+  `series [{name, points [{label, value, emphasis}]}]`, `source` ;
+- `line` : `x {label, type:"temporal"}`, `y {label, unit}`,
+  `series [{name, points [{label, value}]}]`, `source` (pas de champ
+  `emphasis` sur les points).
 
 Le `bar` public est le rendu **horizontal/divergent** existant : les barres
 partent de zéro et s'étendent de part et d'autre selon le signe de la valeur ;
@@ -306,43 +340,53 @@ partent de zéro et s'étendent de part et d'autre selon le signe de la valeur ;
 "quantitative"`, `axes.y.scale = "linear"`, `axes.y.zero = true` et l'option
 `emphasis` de la série.
 
+Le `line` public, ajouté par l'incrément 4, est une courbe temporelle
+mono-série : points dans l'ordre chronologique du spec validé, sans `emphasis`,
+sans interpolation ni remplissage implicite (le renderer trace des segments
+linéaires, `fill="none"`, `connectNulls={false}`), et au moins 2 points (50
+maximum, sans troncature). Dans `chart/v1`, il est porté par `type: "line"`,
+`axes.x.kind = "temporal"`, `axes.x.scale = "time"`, `axes.x.order = "asc"`,
+`axes.y.kind = "quantitative"`, `axes.y.scale = "linear"` et aucune emphase.
+
 Conversion exacte `chart/v1` → contrat public (`to_public_chart`, adapté de
-`comparison_chart_v1` / `contribution_chart_v1` vers l'ancien format) :
+`comparison_chart_v1` / `contribution_chart_v1` / `evolution_chart_v1` vers
+l'ancien format) :
 
 | Champ public | Source `chart/v1` | Règle |
 |---|---|---|
-| `type` | `type` | `"bar"` uniquement ; tout autre type est refusé |
+| `type` | `type` | `"bar"` ou `"line"` ; tout autre type est refusé |
 | `title` | `title` | texte conservé |
 | `subtitle?` | `subtitle?` | conservé s'il est présent |
 | `x.label` | `axes.x.label` | texte conservé |
-| `x.type` | — | toujours `"category"` |
+| `x.type` | `axes.x.kind` | `"category"` pour `bar`, `"temporal"` pour `line` |
 | `y.label` | `axes.y.label` | texte conservé |
 | `y.unit` | `axes.y.unit` | unité conservée telle quelle |
 | `series[0].name` | `data.series[0].label` | une seule série exigée ; au-delà, refus explicite |
 | `series[0].points[i].label` | `data.x[i].label` | ordre et libellés conservés |
 | `series[0].points[i].value` | `data.series[0].values[i]` | nombre fini strictement identique (aucun arrondi, aucun recalcul) |
-| `series[0].points[i].emphasis` | `data.series[0].emphasis[i]` | conservé ; `"neutral"` si la série n'en déclare pas |
+| `series[0].points[i].emphasis` | `data.series[0].emphasis[i]` | `bar` : conservé, `"neutral"` si absent ; `line` : champ absent |
 | `source` | `provenance.source` | conservé |
 
-Pour les producteurs existants, les clés internes sont synthétiques et stables
-(`p0`, `p1`, … dans l'ordre des points) et ne modifient pas les libellés. Les
-informations internes sans équivalent public (`format`, `presentation`,
-`provenance` hors `source`, `accessibility`, `export`, clés `data.x[].key`)
-restent internes et ne sont pas exposées. L'adaptateur valide d'abord le spec
-`chart/v1`, puis refuse explicitement :
+Pour les producteurs `bar`, les clés internes sont synthétiques et stables
+(`p0`, `p1`, … dans l'ordre des points) et ne modifient pas les libellés. Pour
+`line`, les clés sont les mois `YYYY-MM` fournis par le workflow, dans l'ordre
+chronologique. Les informations internes sans équivalent public (`format`,
+`presentation`, `provenance` hors `source`, `accessibility`, `export`, clés
+`data.x[].key`) restent internes et ne sont pas exposées. L'adaptateur valide
+d'abord le spec `chart/v1`, puis refuse explicitement :
 
-- un type autre que `bar` (notamment `line`) ;
+- un type autre que `bar` ou `line` ;
 - une spécification multi-séries (0 ou plus d'une série) plutôt que de
   n'en rendre qu'une en silence ;
 - une valeur `null`/manquante (le contrat public n'a pas de représentation du
   trou).
 
-Les producteurs existants (`comparison_chart_v1`, `contribution_chart_v1`)
-construisent le `chart/v1` à partir du résultat analytique, puis l'API applique
-l'adaptateur avant `sanitize`. Les valeurs, libellés, unités et emphases des
-réponses API restent identiques à l'ancien format (preuve dans le rapport de
-l'incrément 1). Si le contrat public doit exposer `chart/v1`, une décision
-séparée sera nécessaire.
+Les producteurs (`comparison_chart_v1`, `contribution_chart_v1`,
+`evolution_chart_v1`) construisent le `chart/v1` à partir du résultat
+analytique, puis l'API applique l'adaptateur avant `sanitize`. Les valeurs,
+libellés, unités et emphases des réponses `bar` restent identiques à l'ancien
+format (preuve dans le rapport de l'incrément 1). Si le contrat public doit
+exposer `chart/v1` ou d'autres types, une décision séparée sera nécessaire.
 
 ## 5. Accessibilité et export
 
@@ -363,30 +407,39 @@ séparée sera nécessaire.
 - Export : `export` ne contient que des métadonnées ; l'implémentation
   PNG/SVG/CSV est différée à un incrément ultérieur avec sa propre évaluation.
 
-## 6. État de l'implémentation (incréments 1 à 3)
+## 6. État de l'implémentation (incréments 1 à 4)
 
 Implémenté dans `src/agent/core/visualizations.py` : schéma interne `chart/v1`,
-validateur récursif, producteurs `comparison_chart_v1` et
-`contribution_chart_v1`, adaptateur `to_public_chart`, branchement de l'API.
+validateur récursif, producteurs `comparison_chart_v1`,
+`contribution_chart_v1` et `evolution_chart_v1`, adaptateur `to_public_chart`
+(`bar` et `line` mono-série), branchement de l'API. Implémenté dans
+`src/agent/core/completeness.py` : preuve structurée générique de complétude
+(`complete`, `partial_periods`, `missing_periods`, `truncated`), lue par la
+politique. Implémenté dans `src/agent/packs/olist/workflows/revenue_evolution.py`
+et exposé par `POST /api/revenue/evolution` et `POST /api/ask` : série mensuelle
+issue de `get_monthly_revenue` sans nouvelle formule, mois absents non fabriqués,
+mois partiels déclarés et visibles.
+
 Implémenté dans `src/agent/core/chart_selection.py` et branché aux quatre
 points de production : intention structurée, catalogue explicite à trois
 niveaux (schéma, catalogue, rendu public), ordre fixe des contrôles, décision
-`selected`/`rejected`/`not_applicable` avec motif stable ; `bar` seul est
-sélectionnable et rendu ; toute recommandation `line` ou tout autre type échoue
-explicitement.
+`selected`/`rejected`/`not_applicable` avec motif stable et
+`recommendation_status` indicatif ; `bar` et `line` sont sélectionnables et
+rendus, `line` exige une preuve de complétude permettant les seules périodes
+partielles déclarées et 2 à 50 points.
 
-Implémenté dans `web/` (incrément 3) : renderer Recharts du type public `bar`
-dans un chunk chargé en différé (`next/dynamic`, `ssr: false`), fallback
-`role="status"` accessible, enveloppe conservant titre/sous-titre/axes/légende,
-résumé déterministe `chartSummary`, tableau alternatif HTML, infobulle,
-navigation clavier, thèmes clair/sombre, respect de `prefers-reduced-motion`.
-Un spec multi-séries, vide, non fini ou d'un autre type est refusé
-explicitement (`chartIssue`) sans rendu partiel. Le contrat public
-`charts`/`visualization` et le backend restent inchangés.
+Implémenté dans `web/` (incréments 3 et 4) : renderers Recharts des types
+publics `bar` et `line`, chacun dans un chunk chargé en différé (`next/dynamic`,
+`ssr: false`), fallback `role="status"` accessible, enveloppe conservant
+titre/sous-titre/axes/légende, résumé déterministe `chartSummary`, tableau
+alternatif HTML, infobulle, navigation clavier, thèmes clair/sombre, respect de
+`prefers-reduced-motion`. Un spec multi-séries, vide, non fini, hors type ou
+`line` sans au moins deux points, avec axe non temporel ou avec emphase est
+refusé explicitement (`chartIssue`) sans rendu partiel.
 
-Non implémenté : producteur/rendu `line` (incrément 4), histogramme, barres
-groupées/empilées et autres types, export effectif. Détail et résultats des
-tests :
+Non implémenté : histogramme, barres groupées/empilées et autres types, export
+effectif. Détail et résultats des tests :
 [chart-v1-increment-1-2026-12-16.md](../validation/chart-v1-increment-1-2026-12-16.md),
 [chart-v1-increment-2-2026-12-16.md](../validation/chart-v1-increment-2-2026-12-16.md),
-[chart-v1-increment-3-2026-12-23.md](../validation/chart-v1-increment-3-2026-12-23.md).
+[chart-v1-increment-3-2026-12-23.md](../validation/chart-v1-increment-3-2026-12-23.md),
+[chart-v1-increment-4-2026-12-25.md](../validation/chart-v1-increment-4-2026-12-25.md).

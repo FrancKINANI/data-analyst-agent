@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { BarChart } from "@/components/bar-chart";
+import { LineChart } from "@/components/line-chart";
 import {
   ChatPanel,
   hasArtifact,
@@ -339,7 +340,11 @@ function Artifact({
           key={`${chart.title}-${index}`}
           className={`animate-fade-up ${["", "animate-delay-60", "animate-delay-120"][index % 3]}`}
         >
-          <BarChart spec={chart} />
+          {chart.type === "line" ? (
+            <LineChart spec={chart} />
+          ) : (
+            <BarChart spec={chart} />
+          )}
         </div>
       ))}
 

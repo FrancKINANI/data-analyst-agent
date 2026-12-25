@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ChartSpec } from "./api";
-import { chartIssue, chartRows, chartSummary, fillFor, formatValue } from "./chart";
+import { chartIssue, chartRows, chartSummary, fillFor, formatValue, summaryLine } from "./chart";
 
 const spec: ChartSpec = {
   type: "bar",
@@ -16,6 +16,23 @@ const spec: ChartSpec = {
         { label: "B", value: -100, emphasis: "decrease" },
         { label: "C", value: 0, emphasis: "neutral" },
         { label: "inconnu", value: 50, emphasis: "unknown" },
+      ],
+    },
+  ],
+};
+
+const lineSpec: ChartSpec = {
+  type: "line",
+  title: "Revenu mensuel",
+  x: { label: "Mois", type: "temporal" },
+  y: { label: "Revenu produits", unit: "BRL" },
+  series: [
+    {
+      name: "revenu mensuel",
+      points: [
+        { label: "janv. 2017", value: 100 },
+        { label: "févr. 2017", value: 120 },
+        { label: "mars 2017", value: 140 },
       ],
     },
   ],
@@ -86,7 +103,7 @@ describe("chartIssue", () => {
 
   it("refuse un type inconnu et les valeurs non finies", () => {
     expect(
-      chartIssue({ ...spec, type: "line" as unknown as "bar" }),
+      chartIssue({ ...spec, type: "pie" as unknown as "bar" }),
     ).toContain("Type de graphique non pris en charge");
     expect(
       chartIssue({
@@ -99,6 +116,71 @@ describe("chartIssue", () => {
         ],
       }),
     ).toBe("Valeur non finie : le graphique n'est pas dessiné.");
+  });
+
+  it("accepte une courbe mono-série temporelle et transmet l'absence d'emphase", () => {
+    expect(chartIssue(lineSpec)).toBeNull();
+    expect(chartRows(lineSpec).map((row) => row.emphasis)).toEqual([
+      null,
+      null,
+      null,
+    ]);
+  });
+
+  it("refuse explicitement une courbe incomplète, non temporelle ou avec emphase", () => {
+    expect(
+      chartIssue({
+        ...lineSpec,
+        x: { label: "Mois", type: "category" },
+      }),
+    ).toBe(
+      "Axe des abscisses incompatible : une courbe exige un axe temporel.",
+    );
+    expect(
+      chartIssue({
+        ...lineSpec,
+        series: [
+          {
+            name: "un point",
+            points: [{ label: "janv. 2017", value: 100 }],
+          },
+        ],
+      }),
+    ).toBe(
+      "Une courbe exige au moins 2 points : le graphique n'est pas dessiné.",
+    );
+    expect(
+      chartIssue({
+        ...lineSpec,
+        series: [
+          {
+            name: "avec emphase",
+            points: [
+              { label: "janv. 2017", value: 100, emphasis: "increase" },
+              { label: "févr. 2017", value: 120 },
+            ],
+          },
+        ],
+      }),
+    ).toBe(
+      "Une courbe n'accepte pas de mise en évidence : le graphique n'est pas dessiné.",
+    );
+    expect(
+      chartIssue({
+        ...lineSpec,
+        series: [lineSpec.series[0], { name: "autre", points: [] }],
+      }),
+    ).toBe(
+      "Ce graphique déclare 2 séries : le rendu public n'en accepte qu'une.",
+    );
+    expect(
+      chartIssue({
+        ...spec,
+        x: { label: "segment", type: "temporal" },
+      }),
+    ).toBe(
+      "Axe des abscisses incompatible : un graphique en barres exige des catégories.",
+    );
   });
 });
 
@@ -124,6 +206,13 @@ describe("chartSummary", () => {
     ).toBe(
       "Contributions : 1 point, variation, valeurs de 2,00 à 2,00.",
     );
+  });
+
+  it("résume une courbe sans mentionner de seau inconnu", () => {
+    expect(chartSummary(lineSpec)).toBe(
+      "Revenu mensuel : 3 points, Revenu produits en BRL, valeurs de 100,00 à 140,00.",
+    );
+    expect(summaryLine(lineSpec)).toBe("3 points · Revenu produits");
   });
 });
 

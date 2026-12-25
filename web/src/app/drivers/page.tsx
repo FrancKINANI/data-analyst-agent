@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
 import { BarChart } from "@/components/bar-chart";
+import { LineChart } from "@/components/line-chart";
 import {
   Button,
   Card,
@@ -529,9 +530,13 @@ function DriversView({
         </p>
       </Card>
 
-      {charts.map((chart, index) => (
-        <BarChart key={`${chart.title}-${index}`} spec={chart} />
-      ))}
+      {charts.map((chart, index) =>
+        chart.type === "line" ? (
+          <LineChart key={`${chart.title}-${index}`} spec={chart} />
+        ) : (
+          <BarChart key={`${chart.title}-${index}`} spec={chart} />
+        ),
+      )}
 
       {hasTruncatedTrace(payload.traces) ? <TruncatedNotice /> : null}
 

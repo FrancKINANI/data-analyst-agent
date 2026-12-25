@@ -184,8 +184,14 @@ sélectionnable et rendu, refus avec motif et repli texte/tableau ; preuve dans
 chunk chargé en différé avec fallback accessible, parité du socle, résumé
 contrôlé, tableau alternatif, clavier, thèmes, mouvement réduit ; preuve dans
 [`chart-v1-increment-3-2026-12-23.md`](../validation/chart-v1-increment-3-2026-12-23.md)) ;
-les nouveaux types (`line` en incrément 4, barres groupées/empilées,
-histogramme, etc.) ne sont pas implémentés.
+**l'incrément 4 est livré le 2026-12-25** (type `line` de bout en bout :
+parcours `revenue_evolution` sur la série mensuelle existante de
+`get_monthly_revenue` sans nouvelle formule, preuve structurée générique de
+complétude, recommandation LLM purement indicative, renderer Recharts `line`
+chargé en différé ; preuve dans
+[`chart-v1-increment-4-2026-12-25.md`](../validation/chart-v1-increment-4-2026-12-25.md)) ;
+les autres types (barres groupées/empilées, histogramme, etc.) ne sont pas
+implémentés.
 
 ## Phase 4 — Capacités d’apprentissage automatique
 

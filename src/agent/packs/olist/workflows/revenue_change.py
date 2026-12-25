@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any, Mapping
 
+from agent.core.completeness import build_completeness, traces_truncated
 from agent.core.orchestration.state import RunState
 from agent.core.orchestration.step import Outcome, StepOutcome
 from agent.core.semantic import get_measure
@@ -76,6 +77,7 @@ class RevenueComparison:
                 "freight": self.base.freight,
                 "orders": self.base.orders,
                 "partial_months": list(self.base.partial_months),
+                "missing_months": list(self.base.missing_months),
             },
             "current": {
                 "label": self.current.label,
@@ -86,6 +88,7 @@ class RevenueComparison:
                 "freight": self.current.freight,
                 "orders": self.current.orders,
                 "partial_months": list(self.current.partial_months),
+                "missing_months": list(self.current.missing_months),
             },
             "change": {
                 "absolute": self.comparison.absolute_change,
@@ -96,6 +99,11 @@ class RevenueComparison:
                 # qualifiée séparément (base faible, mois manquants, couverture).
                 "qualification": self.qualification.to_dict(),
             },
+            "completeness": build_completeness(
+                partial_periods=self.base.partial_months + self.current.partial_months,
+                missing_periods=self.base.missing_months + self.current.missing_months,
+                truncated=traces_truncated(self.traces),
+            ),
             "answer": self.answer,
             "warnings": list(self.warnings),
             "traces": list(self.traces),

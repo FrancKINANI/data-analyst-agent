@@ -65,7 +65,7 @@ def _month_key(month: str) -> tuple[int, int]:
     return int(parts[0]), int(parts[1])
 
 
-def _is_partial(month: str, start: date, end: date) -> bool:
+def is_partial_month(month: str, start: date, end: date) -> bool:
     """Un mois est incomplet s'il est le premier ou le dernier et ne couvre pas le mois."""
     year, month_number = _month_key(month)
     last_day = calendar.monthrange(year, month_number)[1]
@@ -103,7 +103,7 @@ def summarise(
         freight += month_freight
         orders += month_orders
 
-        if _is_partial(month, start, end):
+        if is_partial_month(month, start, end):
             partial.append(month)
             continue
 
@@ -121,12 +121,12 @@ def summarise(
         comparable_revenue=round(comparable_revenue, 2),
         comparable_orders=comparable_orders,
         partial_months=tuple(partial),
-        missing_months=_missing_months(start, end, present),
+        missing_months=missing_months(start, end, present),
         rows=tuple(rows),
     )
 
 
-def _missing_months(start: date, end: date, present: set[str]) -> tuple[str, ...]:
+def missing_months(start: date, end: date, present: set[str]) -> tuple[str, ...]:
     """Mois de la période sans aucune ligne : trou de couverture, pas un zéro."""
     known = {_month_key(month) for month in present}
     missing: list[str] = []

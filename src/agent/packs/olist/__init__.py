@@ -69,6 +69,20 @@ register_capability(
 
 register_capability(
     Capability(
+        name="revenue_evolution",
+        kind="analysis",
+        description=(
+            "Expose le revenu produits mois par mois sur une période, sans "
+            "prévision : série mensuelle existante, périodes absentes non fabriquées."
+        ),
+        inputs=("start_date", "end_date", "status_filter?"),
+        source_id=OLIST.id,
+        measures=("revenue",),
+    )
+)
+
+register_capability(
+    Capability(
         name="order_count",
         kind="analysis",
         description=(

@@ -1,7 +1,8 @@
 # Catalogue de capacités
 
 > **Statut : livré le 2026-12-12; révisé le 2026-12-14** pour le quatrième type
-> (`conversation`) et la capacité `converse`. Source de vérité :
+> (`conversation`) et la capacité `converse`, puis le **2026-12-25** pour la
+> capacité `revenue_evolution`. Source de vérité :
 > `src/agent/core/capabilities.py` (capacités du cœur) et
 > `src/agent/packs/olist/__init__.py` (capacités analytiques du pack Olist).
 > Ce document est un reflet : si les deux divergent, le code a raison.
@@ -36,8 +37,8 @@ d'ADR-016 reste une direction, pas un état livré.
 Chaque réponse qui nomme une capacité porte la même métadonnée (ADR-018) :
 `name`, `kind`, `source_id`, `measures`, `dimension`, `executable`, `arguments`.
 Elle est produite par `capability_metadata()` dans `src/api/main.py`, exposée par
-`/api/ask`, `/api/revenue/compare` et `/api/revenue/drivers`, et inscrite dans le
-run persisté.
+`/api/ask`, `/api/revenue/compare`, `/api/revenue/drivers` et
+`/api/revenue/evolution`, et inscrite dans le run persisté.
 
 ## 2. Qui décide quoi
 
@@ -62,6 +63,7 @@ Les arguments optionnels portent un `?` dans `inputs` et dans le prompt.
 | `list_capabilities` | discovery | aucun | `CapabilityStep` | — |
 | `revenue_comparison` | analysis | `base_start`, `base_end`, `current_start`, `current_end`, `status_filter?` | `RevenueComparisonStep` | `revenue` |
 | `revenue_drivers` | analysis | mêmes périodes, `dimension?`, `top?` | `RevenueDriversStep` | `revenue` |
+| `revenue_evolution` | analysis | `start_date`, `end_date`, `status_filter?` | `RevenueEvolutionStep` | `revenue` |
 | `order_count` | analysis | `start_date?`, `end_date?`, `status_filter?` | `OrderCountStep` | `order_count` |
 | `converse` | conversation | aucun argument analytique | `DialogueStep` | — |
 

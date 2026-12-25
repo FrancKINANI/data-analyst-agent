@@ -107,14 +107,15 @@ export type Emphasis = "neutral" | "increase" | "decrease" | "unknown";
 export type ChartPoint = {
   label: string;
   value: number;
-  emphasis: Emphasis;
+  /** Optionnelle : `bar` la porte, `line` n'en accepte pas. */
+  emphasis?: Emphasis;
 };
 
 export type ChartSpec = {
-  type: "bar";
+  type: "bar" | "line";
   title: string;
   subtitle?: string;
-  x: { label: string; type: "category" };
+  x: { label: string; type: "category" | "temporal" };
   y: { label: string; unit: string | null };
   series: { name: string; points: ChartPoint[] }[];
   source?: string | null;

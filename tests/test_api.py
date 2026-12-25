@@ -85,6 +85,9 @@ def test_capabilities_expose_the_selectable_catalogue(api) -> None:
     assert by_name["describe_schema"]["executable"] is True
     assert "source_id" in by_name["describe_schema"]["inputs"]
     assert by_name["revenue_comparison"]["kind"] == "analysis"
+    assert by_name["revenue_evolution"]["kind"] == "analysis"
+    assert by_name["revenue_evolution"]["measures"] == ["revenue"]
+    assert by_name["revenue_evolution"]["executable"] is False
     assert by_name["order_count"]["kind"] == "analysis"
     assert by_name["order_count"]["executable"] is False
 
@@ -550,6 +553,12 @@ def test_revenue_compare_exposes_the_same_capability_metadata(api, monkeypatch) 
                     "direction": "hausse",
                     "comparable": True,
                 },
+                "completeness": {
+                    "complete": True,
+                    "partial_periods": [],
+                    "missing_periods": [],
+                    "truncated": False,
+                },
                 "answer": "comparaison factice",
                 "warnings": [],
                 "traces": [],
@@ -624,6 +633,12 @@ def test_revenue_compare_keeps_legacy_visualization_contract(api, monkeypatch) -
                     "direction": "hausse",
                     "comparable": True,
                 },
+                "completeness": {
+                    "complete": True,
+                    "partial_periods": [],
+                    "missing_periods": [],
+                    "truncated": False,
+                },
                 "answer": "comparaison factice",
                 "warnings": [],
                 "traces": [],
@@ -693,6 +708,12 @@ def test_revenue_drivers_keeps_legacy_visualization_contract(api, monkeypatch) -
                 ],
                 "others": {"label": "autres", "change": 12.0},
                 "reconciled": True,
+                "completeness": {
+                    "complete": True,
+                    "partial_periods": [],
+                    "missing_periods": [],
+                    "truncated": False,
+                },
                 "answer": "décomposition factice",
                 "traces": [],
                 "warnings": [],
@@ -958,6 +979,12 @@ def _comparison_payload(**overrides) -> dict:
             "direction": "hausse",
             "comparable": True,
         },
+        "completeness": {
+            "complete": True,
+            "partial_periods": [],
+            "missing_periods": [],
+            "truncated": False,
+        },
         "answer": "comparaison factice",
         "warnings": [],
         "traces": [],
@@ -985,7 +1012,71 @@ def _decomposition_payload(**overrides) -> dict:
         ],
         "others": {"label": "autres", "change": 12.0},
         "reconciled": True,
+        "completeness": {
+            "complete": True,
+            "partial_periods": [],
+            "missing_periods": [],
+            "truncated": False,
+        },
         "answer": "décomposition factice",
+        "warnings": [],
+        "traces": [],
+    }
+    payload.update(overrides)
+    return payload
+
+
+def _incomplete_proof(
+    *, partial=(), missing=(), truncated=False
+) -> dict:
+    return {
+        "complete": False,
+        "partial_periods": list(partial),
+        "missing_periods": list(missing),
+        "truncated": truncated,
+    }
+
+
+def _evolution_payload(**overrides) -> dict:
+    payload = {
+        "metric": "revenue",
+        "metric_version": 1,
+        "definition": schema.MEASURES["revenue"],
+        "currency": "BRL",
+        "status_filter": None,
+        "period": {"start": "2017-01-01", "end": "2017-03-31"},
+        "points": [
+            {
+                "month": "2017-01",
+                "label": "janv. 2017",
+                "revenue": 100.0,
+                "freight": 5.0,
+                "orders": 2,
+            },
+            {
+                "month": "2017-02",
+                "label": "févr. 2017",
+                "revenue": 120.0,
+                "freight": 6.0,
+                "orders": 2,
+            },
+            {
+                "month": "2017-03",
+                "label": "mars 2017",
+                "revenue": 140.0,
+                "freight": 7.0,
+                "orders": 3,
+            },
+        ],
+        "partial_months": [],
+        "missing_months": [],
+        "completeness": {
+            "complete": True,
+            "partial_periods": [],
+            "missing_periods": [],
+            "truncated": False,
+        },
+        "answer": "évolution factice",
         "warnings": [],
         "traces": [],
     }
@@ -1002,6 +1093,7 @@ def test_revenue_compare_refusal_keeps_analytical_response(api, monkeypatch) -> 
         def run(self, state):
             state.data["comparison"] = _comparison_payload(
                 change={"absolute": 50.0, "relative_percent": 50.0, "direction": "hausse", "comparable": False},
+                completeness=_incomplete_proof(partial=("2017-03",)),
             )
             state.data["comparison"]["base"]["partial_months"] = ["2017-03-01"]
             state.data["next"] = None
@@ -1040,7 +1132,10 @@ def test_revenue_drivers_refusal_keeps_analytical_response(api, monkeypatch) -> 
         name = "revenue_drivers"
 
         def run(self, state):
-            state.data["decomposition"] = _decomposition_payload(reconciled=False)
+            state.data["decomposition"] = _decomposition_payload(
+                reconciled=False,
+                completeness=_incomplete_proof(),
+            )
             state.data["next"] = None
             return StepOutcome(state)
 
@@ -1122,6 +1217,7 @@ def test_ask_comparison_payload_refusal_keeps_response(api_module) -> None:
 
     comparison = _comparison_payload(
         change={"absolute": 50.0, "relative_percent": 50.0, "direction": "hausse", "comparable": False},
+        completeness=_incomplete_proof(partial=("2017-03",)),
     )
     state = RunState(
         question="compare le revenu T1 2017 et T1 2018",
@@ -1193,7 +1289,10 @@ def test_ask_drivers_payload_keeps_chart_contract_and_decision(api_module) -> No
 def test_ask_drivers_payload_refusal_keeps_response(api_module) -> None:
     from agent.core.orchestration import RunState
 
-    decomposition = _decomposition_payload(reconciled=False)
+    decomposition = _decomposition_payload(
+        reconciled=False,
+        completeness=_incomplete_proof(),
+    )
     state = RunState(
         question="quelles catégories expliquent la variation ?",
         data={"capability": {"name": "revenue_drivers"}},
@@ -1206,6 +1305,196 @@ def test_ask_drivers_payload_refusal_keeps_response(api_module) -> None:
 
     assert payload["response"] == "décomposition factice"
     assert payload["result"]["valeurs_annexes"]["segments"]
+    assert payload["evidence"]["completeness"] == _incomplete_proof()
     assert payload["charts"] == []
     assert payload["visualization"] is None
     assert state.data["visualization_decision"]["reason"] == "data_incomplete"
+
+
+# ---------------------------------------------------------------------------
+# Incrément 4 : évolution mensuelle (`line`) et preuve de complétude
+# ---------------------------------------------------------------------------
+
+
+def test_revenue_evolution_endpoint_returns_line_chart_and_completeness(
+    api, monkeypatch
+) -> None:
+    from agent.core.orchestration.step import StepOutcome
+
+    class EvolutionStep:
+        name = "revenue_evolution"
+
+        def run(self, state):
+            state.data["evolution"] = _evolution_payload(
+                traces=[
+                    {
+                        "tool": "get_monthly_revenue",
+                        "row_count": 3,
+                        "execution_time_ms": 10,
+                        "truncated": False,
+                        "sql_generated": "SELECT 1",
+                    }
+                ],
+            )
+            state.data["next"] = None
+            return StepOutcome(state)
+
+    monkeypatch.setattr(
+        "agent.packs.olist.workflows.revenue_evolution.RevenueEvolutionStep",
+        lambda: EvolutionStep(),
+    )
+
+    response = api.post(
+        "/api/revenue/evolution",
+        json={"start_date": "2017-01-01", "end_date": "2017-03-31"},
+    )
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    expected = {
+        "type": "line",
+        "title": "Revenu mensuel",
+        "subtitle": "2017-01-01 → 2017-03-31",
+        "x": {"label": "Mois", "type": "temporal"},
+        "y": {"label": "Revenu produits", "unit": "BRL"},
+        "series": [
+            {
+                "name": "revenu mensuel",
+                "points": [
+                    {"label": "janv. 2017", "value": 100.0},
+                    {"label": "févr. 2017", "value": 120.0},
+                    {"label": "mars 2017", "value": 140.0},
+                ],
+            }
+        ],
+        "source": "olist_postgres",
+    }
+    assert payload["visualization"] == expected
+    assert payload["charts"] == [expected]
+    assert payload["completeness"]["complete"] is True
+    assert payload["capability"]["name"] == "revenue_evolution"
+
+
+def test_revenue_evolution_endpoint_accepts_declared_partials_and_refuses_missing(
+    api, monkeypatch
+) -> None:
+    from agent.core.orchestration.step import StepOutcome
+
+    class PartialStep:
+        name = "revenue_evolution"
+
+        def run(self, state):
+            state.data["evolution"] = _evolution_payload(
+                partial_months=["2017-03"],
+                completeness=_incomplete_proof(partial=("2017-03",)),
+            )
+            state.data["next"] = None
+            return StepOutcome(state)
+
+    monkeypatch.setattr(
+        "agent.packs.olist.workflows.revenue_evolution.RevenueEvolutionStep",
+        lambda: PartialStep(),
+    )
+    accepted = api.post(
+        "/api/revenue/evolution",
+        json={"start_date": "2017-01-01", "end_date": "2017-03-15"},
+    )
+    assert accepted.status_code == 200, accepted.text
+    payload = accepted.json()
+    assert payload["visualization"]["type"] == "line"
+    assert "mois partiels : 2017-03" in payload["visualization"]["subtitle"]
+
+    class MissingStep:
+        name = "revenue_evolution"
+
+        def run(self, state):
+            state.data["evolution"] = _evolution_payload(
+                missing_months=["2017-02"],
+                completeness=_incomplete_proof(missing=("2017-02",)),
+            )
+            state.data["next"] = None
+            return StepOutcome(state)
+
+    monkeypatch.setattr(
+        "agent.packs.olist.workflows.revenue_evolution.RevenueEvolutionStep",
+        lambda: MissingStep(),
+    )
+    refused = api.post(
+        "/api/revenue/evolution",
+        json={"start_date": "2017-01-01", "end_date": "2017-03-31"},
+    )
+    assert refused.status_code == 200, refused.text
+    payload = refused.json()
+    assert payload["visualization"] is None
+    assert payload["charts"] == []
+    assert payload["answer"] == "évolution factice"
+    detail = api.get(f"/api/runs/{payload['run_id']}").json()
+    assert detail["visualization_decision"]["status"] == "rejected"
+    assert detail["visualization_decision"]["reason"] == "data_incomplete"
+
+
+def test_ask_evolution_payload_keeps_chart_evidence_and_decision(api_module) -> None:
+    from agent.core.orchestration import RunState
+
+    evolution = _evolution_payload(
+        traces=[
+            {
+                "tool": "get_monthly_revenue",
+                "row_count": 3,
+                "execution_time_ms": 10,
+                "truncated": False,
+                "sql_generated": "SELECT 1",
+            }
+        ],
+    )
+    state = RunState(
+        question="évolution mensuelle du revenu T1 2017",
+        data={
+            "capability": {"name": "revenue_evolution"},
+            "evolution_request": {
+                "start": "2017-01-01",
+                "end": "2017-03-31",
+                "status_filter": None,
+            },
+        },
+    )
+    payload = api_module._evolution_payload(
+        state,
+        evolution,
+        api_module.AskRequest(question="évolution mensuelle du revenu T1 2017"),
+    )
+
+    assert payload["response"] == "évolution factice"
+    assert payload["visualization"]["type"] == "line"
+    assert payload["visualization"]["x"]["type"] == "temporal"
+    assert payload["charts"] == [payload["visualization"]]
+    assert payload["evidence"]["indicator"] == "revenue"
+    assert payload["evidence"]["completeness"]["complete"] is True
+    assert payload["result"]["valeurs_annexes"]["points"] == evolution["points"]
+    assert payload["result"]["valeurs_annexes"]["completeness"]["complete"] is True
+    assert payload["trace"]["tool"] == "get_monthly_revenue"
+    assert payload["capability"]["name"] == "revenue_evolution"
+    assert state.data["visualization_decision"]["status"] == "selected"
+    assert state.data["visualization_decision"]["chart_type"] == "line"
+
+
+def test_ask_evolution_payload_refusal_keeps_response(api_module) -> None:
+    from agent.core.orchestration import RunState
+
+    evolution = _evolution_payload(
+        completeness=_incomplete_proof(truncated=True),
+    )
+    state = RunState(
+        question="évolution mensuelle du revenu T1 2017",
+        data={"capability": {"name": "revenue_evolution"}},
+    )
+    payload = api_module._evolution_payload(
+        state,
+        evolution,
+        api_module.AskRequest(question="évolution mensuelle du revenu T1 2017"),
+    )
+
+    assert payload["response"] == "évolution factice"
+    assert payload["charts"] == []
+    assert payload["visualization"] is None
+    assert state.data["visualization_decision"]["reason"] == "data_truncated"

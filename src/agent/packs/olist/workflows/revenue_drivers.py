@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any, Mapping
 
+from agent.core.completeness import build_completeness, traces_truncated
 from agent.core.orchestration.state import RunState
 from agent.core.orchestration.step import Outcome, StepOutcome
 from agent.core.semantic import get_dimension, get_measure
@@ -118,6 +119,12 @@ class RevenueDrivers:
                 else None
             ),
             "reconciled": self.decomposition.reconciled,
+            "completeness": build_completeness(
+                partial_periods=self.base.partial_months + self.current.partial_months,
+                missing_periods=self.base.missing_months + self.current.missing_months,
+                truncated=traces_truncated(self.traces),
+                totals_consistent=self.decomposition.reconciled,
+            ),
             "answer": self.answer,
             "warnings": list(self.warnings),
             "traces": list(self.traces),

@@ -129,7 +129,7 @@ export function BarChart({
                   <td className="py-1.5 pr-3 text-right font-mono tabular-nums text-ink">
                     {row.formatted}
                   </td>
-                  <td className="py-1.5">{emphasisLabel(row.emphasis)}</td>
+                  <td className="py-1.5">{emphasisLabel(row.emphasis ?? "neutral")}</td>
                 </tr>
               ))}
             </tbody>
@@ -143,14 +143,20 @@ export function BarChart({
           {spec.y.unit ? ` (${spec.y.unit})` : ""}
         </span>
         <span className="flex flex-wrap gap-3">
-          {Array.from(new Set(rows.map((row) => row.emphasis))).map(
-            (emphasis) => (
-              <span key={emphasis} className="inline-flex items-center gap-1.5">
-                <span className={`h-2 w-2 rounded-sm ${tone(emphasis)}`} />
-                {emphasisLabel(emphasis)}
-              </span>
+          {Array.from(
+            new Set(
+              rows
+                .map((row) => row.emphasis)
+                .filter((emphasis): emphasis is NonNullable<typeof emphasis> =>
+                  emphasis !== null,
+                ),
             ),
-          )}
+          ).map((emphasis) => (
+            <span key={emphasis} className="inline-flex items-center gap-1.5">
+              <span className={`h-2 w-2 rounded-sm ${tone(emphasis)}`} />
+              {emphasisLabel(emphasis)}
+            </span>
+          ))}
         </span>
       </footer>
     </section>

@@ -1,21 +1,25 @@
 /**
- * Géométrie d'un histogramme déclaratif (ADR-012), sans bibliothèque.
+ * Géométrie et lignes d'un graphique déclaratif (ADR-012/019), sans bibliothèque.
  *
  * Le spec vient du serveur ; ce module ne fait que traduire des valeurs en
- * largeurs de barres. Aucune donnée n'est recalculée ou complétée.
+ * lignes exploitables par le renderer. Aucune donnée n'est recalculée ou
+ * complétée.
  */
 
 import type { ChartPoint, ChartSpec, Emphasis } from "./api.ts";
 
-export type BarRow = {
+export type ChartRow = {
   label: string;
   value: number;
-  emphasis: Emphasis;
+  /** Absente pour `line`, toujours portée par `bar`. */
+  emphasis: Emphasis | null;
   /** Part de la demi-largeur disponible, entre 0 et 100. */
   widthPercent: number;
   positive: boolean;
   formatted: string;
 };
+
+export type BarRow = ChartRow;
 
 const TONES: Record<Emphasis, string> = {
   increase: "bg-gradient-to-r from-ok to-ok/55",
@@ -51,13 +55,13 @@ export function formatValue(value: number, unit?: string | null): string {
   return unit ? `${formatted} ${unit}` : formatted;
 }
 
-export function chartRows(spec: ChartSpec, seriesIndex = 0): BarRow[] {
+export function chartRows(spec: ChartSpec, seriesIndex = 0): ChartRow[] {
   const points = spec.series[seriesIndex]?.points ?? [];
   const max = Math.max(...points.map((point) => Math.abs(point.value)), 0);
   return points.map((point) => ({
     label: point.label,
     value: point.value,
-    emphasis: point.emphasis,
+    emphasis: point.emphasis ?? null,
     widthPercent: max === 0 ? 0 : (Math.abs(point.value) / max) * 100,
     positive: point.value >= 0,
     formatted: formatValue(point.value, spec.y.unit),
@@ -66,8 +70,14 @@ export function chartRows(spec: ChartSpec, seriesIndex = 0): BarRow[] {
 
 /** Motif explicite quand le spec ne peut pas être rendu, sans rien corriger. */
 export function chartIssue(spec: ChartSpec): string | null {
-  if (spec.type !== "bar") {
+  if (spec.type !== "bar" && spec.type !== "line") {
     return `Type de graphique non pris en charge : ${String(spec.type)}.`;
+  }
+  if (spec.type === "bar" && spec.x?.type !== "category") {
+    return "Axe des abscisses incompatible : un graphique en barres exige des catégories.";
+  }
+  if (spec.type === "line" && spec.x?.type !== "temporal") {
+    return "Axe des abscisses incompatible : une courbe exige un axe temporel.";
   }
   if (!Array.isArray(spec.series) || spec.series.length === 0) {
     return "Aucune série à représenter : le graphique n'est pas dessiné.";
@@ -82,6 +92,14 @@ export function chartIssue(spec: ChartSpec): string | null {
   if (points.some((point) => !Number.isFinite(point.value))) {
     return "Valeur non finie : le graphique n'est pas dessiné.";
   }
+  if (spec.type === "line") {
+    if (points.length < 2) {
+      return "Une courbe exige au moins 2 points : le graphique n'est pas dessiné.";
+    }
+    if (points.some((point) => point.emphasis !== undefined)) {
+      return "Une courbe n'accepte pas de mise en évidence : le graphique n'est pas dessiné.";
+    }
+  }
   return null;
 }
 
@@ -91,7 +109,8 @@ export function chartSummary(spec: ChartSpec): string {
   const values = rows.map((row) => row.value);
   const count = rows.length;
   const unit = spec.y.unit ? ` en ${spec.y.unit}` : "";
-  const unknown = rows.some((row) => row.emphasis === "unknown");
+  const unknown =
+    spec.type === "bar" && rows.some((row) => row.emphasis === "unknown");
   return (
     `${spec.title} : ${count} point${count > 1 ? "s" : ""}, ` +
     `${spec.y.label}${unit}, valeurs de ${formatNumber(Math.min(...values))} ` +

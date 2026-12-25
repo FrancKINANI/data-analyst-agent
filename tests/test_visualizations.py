@@ -15,6 +15,7 @@ from agent.core.visualizations import (
     ChartSpecError,
     comparison_chart_v1,
     contribution_chart_v1,
+    evolution_chart_v1,
     to_public_chart,
     validate_chart_v1,
 )
@@ -98,6 +99,41 @@ def decomposition_input() -> dict:
             {"label": "C", "change": 0.0, "unknown": False},
         ],
         "others": {"label": "autres", "change": 12.0},
+    }
+
+
+def evolution_input() -> dict:
+    return {
+        "metric": "revenue",
+        "metric_version": 1,
+        "currency": "BRL",
+        "period": {"start": "2017-01-01", "end": "2017-03-31"},
+        "points": [
+            {
+                "month": "2017-01",
+                "label": "janv. 2017",
+                "revenue": 100.0,
+                "freight": 5.0,
+                "orders": 2,
+            },
+            {
+                "month": "2017-02",
+                "label": "févr. 2017",
+                "revenue": 120.0,
+                "freight": 6.0,
+                "orders": 2,
+            },
+            {
+                "month": "2017-03",
+                "label": "mars 2017",
+                "revenue": 140.0,
+                "freight": 7.0,
+                "orders": 3,
+            },
+        ],
+        "partial_months": [],
+        "missing_months": [],
+        "warnings": [],
     }
 
 
@@ -498,18 +534,135 @@ def test_multi_series_is_accepted_internally_but_rejected_by_public_adapter() ->
 
     with pytest.raises(ChartSpecError, match="multi-séries"):
         to_public_chart(multi_bar)
-
-
-def test_adapter_rejects_line_type_and_missing_values_explicitly() -> None:
-    with pytest.raises(ChartSpecError, match="ne représente pas le type 'line'"):
+    # `line` suit la même règle explicite : jamais la première série en silence.
+    with pytest.raises(ChartSpecError, match="multi-séries"):
         to_public_chart(line_spec())
 
+
+def test_adapter_accepts_single_series_line_without_emphasis() -> None:
+    spec = line_spec()
+    spec["data"]["series"] = [spec["data"]["series"][0]]
+    assert to_public_chart(spec) == {
+        "type": "line",
+        "title": "Revenu mensuel",
+        "x": {"label": "Mois", "type": "temporal"},
+        "y": {"label": "Revenu produits", "unit": "BRL"},
+        "series": [
+            {
+                "name": "Référence",
+                "points": [
+                    {"label": "janv. 2018", "value": 1.0},
+                    {"label": "févr. 2018", "value": 2.0},
+                ],
+            }
+        ],
+        "source": "olist_postgres",
+    }
+
+
+def test_adapter_rejects_missing_values_explicitly_for_bar_and_line() -> None:
     gap_bar = comparison_chart_v1(comparison_input())
     assert gap_bar is not None
     gap_bar["presentation"]["missing"] = "gap"
     gap_bar["data"]["series"][0]["values"][0] = None
     with pytest.raises(ChartSpecError, match="valeurs manquantes"):
         to_public_chart(gap_bar)
+
+    line = line_spec()
+    line["data"]["series"] = [line["data"]["series"][0]]
+    line["presentation"]["missing"] = "gap"
+    line["data"]["series"][0]["values"][1] = None
+    with pytest.raises(ChartSpecError, match="valeurs manquantes"):
+        to_public_chart(line)
+
+
+def test_evolution_builder_preserves_input_order_and_declared_partials() -> None:
+    evolution = evolution_input()
+    evolution["partial_months"] = ["2017-03"]
+    evolution["warnings"] = ["Mois partiels aux bornes de la période : 2017-03."]
+
+    spec = evolution_chart_v1(evolution)
+    assert spec is not None
+    assert spec["schema_version"] == "chart/v1"
+    assert spec["type"] == "line"
+    assert spec["title"] == "Revenu mensuel"
+    assert spec["subtitle"] == "2017-01-01 → 2017-03-31 ; mois partiels : 2017-03"
+    assert [item["key"] for item in spec["data"]["x"]] == [
+        "2017-01",
+        "2017-02",
+        "2017-03",
+    ]
+    assert [item["label"] for item in spec["data"]["x"]] == [
+        "janv. 2017",
+        "févr. 2017",
+        "mars 2017",
+    ]
+    assert spec["data"]["series"] == [
+        {
+            "id": "revenue",
+            "label": "revenu mensuel",
+            "values": [100.0, 120.0, 140.0],
+        }
+    ]
+    assert spec["axes"]["x"] == {
+        "label": "Mois",
+        "kind": "temporal",
+        "scale": "time",
+        "unit": None,
+        "order": "asc",
+    }
+    assert spec["axes"]["y"] == {
+        "label": "Revenu produits",
+        "kind": "quantitative",
+        "scale": "linear",
+        "unit": "BRL",
+        "zero": False,
+    }
+    assert spec["presentation"]["missing"] == "reject"
+    assert spec["presentation"]["sort"]["top_n"] is None
+    assert spec["presentation"]["stacking"] is None
+    assert "emphasis" not in spec["data"]["series"][0]
+    assert spec["provenance"]["capability"] == "revenue_evolution"
+    assert spec["provenance"]["metric"] == "revenue"
+    assert spec["provenance"]["metric_version"] == 1
+    assert spec["provenance"]["warnings"] == [
+        "Mois partiels aux bornes de la période : 2017-03."
+    ]
+    assert "mois partiels : 2017-03" in spec["subtitle"]
+    assert "Mois partiels : 2017-03." in spec["accessibility"]["summary"]
+
+
+def test_evolution_builder_never_fabricates_absent_months() -> None:
+    evolution = evolution_input()
+    evolution["points"] = [evolution["points"][0], evolution["points"][2]]
+    evolution["missing_months"] = ["2017-02"]
+
+    spec = evolution_chart_v1(evolution)
+    assert spec is not None
+    assert [item["key"] for item in spec["data"]["x"]] == ["2017-01", "2017-03"]
+    assert spec["data"]["series"][0]["values"] == [100.0, 140.0]
+    assert all(item["key"] != "2017-02" for item in spec["data"]["x"])
+
+
+def test_evolution_builder_refuses_empty_or_malformed_points() -> None:
+    empty = evolution_input()
+    empty["points"] = []
+    assert evolution_chart_v1(empty) is None
+
+    no_points = evolution_input()
+    del no_points["points"]
+    assert evolution_chart_v1(no_points) is None
+
+    for mutation in (
+        {"month": "2017-01-01"},
+        {"label": "   "},
+        {"revenue": float("nan")},
+        {"revenue": True},
+        {"revenue": "100"},
+    ):
+        evolution = evolution_input()
+        evolution["points"][0].update(mutation)
+        assert evolution_chart_v1(evolution) is None
 
 
 def test_adapter_validates_invalid_input() -> None:

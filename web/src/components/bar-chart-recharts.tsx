@@ -136,7 +136,9 @@ function ChartTooltip({
       <p className="mt-0.5 font-mono tabular-nums text-ink">
         {formatValue(row.value, unit)}
       </p>
-      <p className="mt-0.5 text-muted">{emphasisLabel(row.emphasis)}</p>
+      <p className="mt-0.5 text-muted">
+        {emphasisLabel(row.emphasis ?? "neutral")}
+      </p>
     </div>
   );
 }
@@ -251,7 +253,10 @@ export function BarChartRecharts({ spec }: { spec: ChartSpec }) {
             background={{ fill: "color-mix(in srgb, var(--ink) 5%, transparent)" }}
           >
             {rows.map((row, index) => (
-              <Cell key={`${row.label}-${index}`} fill={fillFor(row.emphasis)} />
+              <Cell
+                key={`${row.label}-${index}`}
+                fill={fillFor(row.emphasis ?? "neutral")}
+              />
             ))}
             <LabelList dataKey="value" content={<ValueLabel rows={rows} />} />
           </Bar>

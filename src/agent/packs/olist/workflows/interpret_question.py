@@ -73,6 +73,11 @@ Règles :
 - `order_count` : une seule période suffit ; renseigne `start_date` et
   `end_date` (incluses), et laisse les quatre autres dates à null. Réponds au
   nombre de commandes distinctes, pas au revenu.
+- `revenue_evolution` : une seule période suffit pour l'évolution mensuelle du
+  revenu produits ("évolution", "par mois", "tendance mensuelle") ; renseigne
+  `start_date` et `end_date` (incluses) et laisse les quatre autres dates à
+  null. Ne choisis jamais une période de ton propre chef : si elle manque,
+  demande une clarification.
 - Si la question demande le total historique ("depuis le début", "au total",
   "sur toutes les données"), renseigne la couverture complète :
   {coverage_start} → {coverage_end}.
@@ -157,6 +162,24 @@ class OrderCountRequest:
 
 
 @dataclass(frozen=True)
+class EvolutionRequest:
+    """Période unique validée pour l'évolution mensuelle du revenu."""
+
+    start: date
+    end: date
+    status_filter: str | None
+    reasoning: str = ""
+    capability: str = "revenue_evolution"
+
+    def to_request(self) -> dict[str, Any]:
+        return {
+            "start": self.start.isoformat(),
+            "end": self.end.isoformat(),
+            "status_filter": self.status_filter,
+        }
+
+
+@dataclass(frozen=True)
 class Clarification:
     """Le modèle ne peut pas déterminer la demande : on pose la question."""
 
@@ -237,7 +260,14 @@ def refusal_for_unavailable(question: str) -> Clarification | None:
 
 def interpret_question(
     question: str, llm: LLM
-) -> PeriodsRequest | CapabilityRequest | ConversationRequest | Clarification:
+) -> (
+    PeriodsRequest
+    | OrderCountRequest
+    | EvolutionRequest
+    | CapabilityRequest
+    | ConversationRequest
+    | Clarification
+):
     """Transforme une question en paramètres validés.
 
     Raises:
@@ -281,6 +311,7 @@ def parse_interpretation(
 ) -> (
     PeriodsRequest
     | OrderCountRequest
+    | EvolutionRequest
     | CapabilityRequest
     | ConversationRequest
     | Clarification
@@ -344,6 +375,30 @@ def parse_interpretation(
         end = _parse_date(payload["end_date"], "end_date")
         _validate_window("période du décompte", start, end)
         return OrderCountRequest(
+            start=start,
+            end=end,
+            status_filter=status,
+            reasoning=reasoning,
+            capability=capability.name,
+        )
+
+    if capability.name == "revenue_evolution":
+        missing = [
+            key
+            for key in ("start_date", "end_date")
+            if not isinstance(payload.get(key), str)
+            or not str(payload.get(key)).strip()
+        ]
+        if missing:
+            return Clarification(
+                "Précisez la période de l'évolution mensuelle : il manque "
+                + ", ".join(missing)
+                + "."
+            )
+        start = _parse_date(payload["start_date"], "start_date")
+        end = _parse_date(payload["end_date"], "end_date")
+        _validate_window("période de l'évolution", start, end)
+        return EvolutionRequest(
             start=start,
             end=end,
             status_filter=status,
@@ -536,6 +591,25 @@ class QuestionInterpreterStep:
                 attributes={
                     "capability": result.name,
                     "arguments": sorted(result.arguments),
+                },
+            )
+
+        if isinstance(result, EvolutionRequest):
+            state.data["evolution_request"] = result.to_request()
+            state.data["capability"] = {"name": result.capability, "dimension": None}
+            state.data["interpretation"] = {
+                "reasoning": result.reasoning,
+                "status_filter": result.status_filter,
+                "capability": result.capability,
+            }
+            state.data["next"] = "revenue_evolution"
+            return StepOutcome(
+                state,
+                attributes={
+                    "capability": result.capability,
+                    "start": str(result.start),
+                    "end": str(result.end),
+                    "status_filter": result.status_filter,
                 },
             )
 

@@ -14,9 +14,18 @@ Trois états de type sont distingués :
 - `catalog_enabled` : le type est activé dans le catalogue de cet incrément ;
 - `public_renderer` : un rendu public existe réellement dans l'application.
 
-`bar` est le seul type à réunir les trois. `line` est connu et validable, mais
-n'a pas de rendu public. Les autres types documentés ne sont pas encore connus
-du schéma.
+`bar` et `line` réunissent les trois depuis l'incrément 4. Les autres types
+documentés ne sont pas encore connus du schéma.
+
+La complétude est lue dans une preuve structurée produite par chaque workflow
+(`result["completeness"]`) : la politique ne connaît ni `change.comparable` ni
+`reconciled`. Pour `bar`, un résultat doit être complet ; pour `line`, des
+périodes partielles déclarées restent autorisées et visibles, mais des périodes
+manquantes ou un résultat tronqué sont refusés.
+
+La recommandation de type du modèle est purement indicative : sa syntaxe est
+validée à l'entrée, mais un type indisponible ou divergent du candidat backend
+est ignoré et tracé dans la décision, sans jamais servir de veto.
 
 Aucun code, expression, callback ni HTML ne vient du modèle. Les producteurs de
 `chart/v1` restent des fonctions Python du dépôt.
@@ -29,6 +38,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Mapping
 
 from agent.core import capabilities
+from agent.core.completeness import PROOF_FIELDS
 from agent.core.types import ToolInputError
 from agent.core.visualizations import (
     MAX_POINTS,
@@ -36,6 +46,7 @@ from agent.core.visualizations import (
     ChartSpecError,
     comparison_chart_v1,
     contribution_chart_v1,
+    evolution_chart_v1,
     to_public_chart,
     validate_chart_v1,
 )
@@ -78,7 +89,7 @@ class ChartTypeState:
 # visibles avec `schema_known=False`, pour ne pas les confondre avec `line`.
 CHART_CATALOG: dict[str, ChartTypeState] = {
     "bar": ChartTypeState("bar", True, True, True),
-    "line": ChartTypeState("line", True, True, False),
+    "line": ChartTypeState("line", True, True, True),
     "histogram": ChartTypeState("histogram", False, False, False),
     "grouped_bar": ChartTypeState("grouped_bar", False, False, False),
     "stacked_bar": ChartTypeState("stacked_bar", False, False, False),
@@ -103,23 +114,29 @@ OBJECTIVE_CHART_TYPES: dict[str, str] = {
 CAPABILITY_OBJECTIVES: dict[str, str] = {
     "revenue_comparison": "comparison",
     "revenue_drivers": "decomposition",
+    "revenue_evolution": "trend",
     "order_count": "single_value",
     "converse": "conversation",
 }
 
 # Capacités analytiques qui possèdent un parcours exécutable dans l'application.
-EXECUTABLE_ANALYSES = frozenset({"revenue_comparison", "revenue_drivers", "order_count"})
+EXECUTABLE_ANALYSES = frozenset(
+    {"revenue_comparison", "revenue_drivers", "revenue_evolution", "order_count"}
+)
 
 # Capacités analytiques qui possèdent un producteur de graphique dans cet
 # incrément. `order_count` reste volontairement dehors : on ne lui invente pas
 # de graphique.
-CHARTABLE_CAPABILITIES = frozenset({"revenue_comparison", "revenue_drivers"})
+CHARTABLE_CAPABILITIES = frozenset(
+    {"revenue_comparison", "revenue_drivers", "revenue_evolution"}
+)
 
 CHART_PRODUCERS: dict[
     str, Callable[[Mapping[str, Any]], Mapping[str, Any] | None]
 ] = {
     "revenue_comparison": comparison_chart_v1,
     "revenue_drivers": contribution_chart_v1,
+    "revenue_evolution": evolution_chart_v1,
 }
 
 
@@ -200,6 +217,7 @@ class SelectionDecision:
     detail: str
     objective: str | None = None
     capability: str | None = None
+    recommendation_status: str = "none"
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -209,6 +227,7 @@ class SelectionDecision:
             "detail": self.detail,
             "objective": self.objective,
             "capability": self.capability,
+            "recommendation_status": self.recommendation_status,
         }
 
 
@@ -221,6 +240,19 @@ def _intent_text(value: Any, field: str, max_len: int) -> str:
     return cleaned
 
 
+def _recommendation_status(
+    intent: ChartIntent | None, candidate: str | None
+) -> str:
+    """Trace stable de la recommandation : acceptée, indisponible ou divergente."""
+    if intent is None or intent.recommended_type is None:
+        return "none"
+    if _type_problem(intent.recommended_type) is not None:
+        return "ignored_unavailable"
+    if candidate is not None and intent.recommended_type == candidate:
+        return "accepted"
+    return "ignored_divergent"
+
+
 def _decision(
     status: str,
     reason: str,
@@ -229,6 +261,9 @@ def _decision(
     intent: ChartIntent | None = None,
     chart_type: str | None = None,
 ) -> SelectionDecision:
+    candidate = chart_type
+    if candidate is None and intent is not None:
+        candidate = OBJECTIVE_CHART_TYPES.get(intent.objective)
     return SelectionDecision(
         status=status,
         chart_type=chart_type,
@@ -236,6 +271,7 @@ def _decision(
         detail=detail,
         objective=intent.objective if intent else None,
         capability=intent.capability if intent else None,
+        recommendation_status=_recommendation_status(intent, candidate),
     )
 
 
@@ -283,14 +319,38 @@ def _check_segment_shape(segment: Any, field: str) -> tuple[str, str] | None:
     return None
 
 
+def _is_month_key(value: Any) -> bool:
+    return (
+        isinstance(value, str)
+        and len(value) == 7
+        and value[4] == "-"
+        and value[:4].isdigit()
+        and value[5:].isdigit()
+        and 1 <= int(value[5:]) <= 12
+    )
+
+
+def _check_empty(capability: str, result: Mapping[str, Any]) -> bool:
+    """Résultat sans aucune donnée exploitable (motif `data_empty`)."""
+    if capability == "revenue_comparison":
+        return result.get("base") is None or result.get("current") is None
+    if capability == "revenue_drivers":
+        segments = result.get("segments")
+        empty_segments = segments is None or (
+            isinstance(segments, (list, tuple)) and len(segments) == 0
+        )
+        return empty_segments and result.get("others") is None
+    points = result.get("points")
+    return points is None or (isinstance(points, (list, tuple)) and len(points) == 0)
+
+
 def _check_shape(capability: str, result: Mapping[str, Any]) -> tuple[str, str] | None:
-    """Structure des données compatible avec le type candidat (`bar`)."""
+    """Structure des données, indépendante de la complétude déclarée."""
     if capability == "revenue_comparison":
         base = result.get("base")
         current = result.get("current")
         if not isinstance(base, Mapping) or not isinstance(current, Mapping):
-            # Résultat vide : la complétude le signale explicitement.
-            return None
+            return "data_incompatible", "base et current doivent être des objets."
         for name, period in (("base", base), ("current", current)):
             if not _is_finite_number(period.get("comparable_revenue")):
                 return (
@@ -306,6 +366,35 @@ def _check_shape(capability: str, result: Mapping[str, Any]) -> tuple[str, str] 
         change = result.get("change")
         if not isinstance(change, Mapping):
             return "data_incompatible", "change n'est pas un objet."
+        return None
+
+    if capability == "revenue_evolution":
+        points = result.get("points")
+        if not isinstance(points, (list, tuple)):
+            return "data_incompatible", "points doit être une liste."
+        previous: str | None = None
+        for index, point in enumerate(points):
+            if not isinstance(point, Mapping):
+                return "data_incompatible", f"points[{index}] n'est pas un objet."
+            month = point.get("month")
+            if not _is_month_key(month):
+                return (
+                    "data_incompatible",
+                    f"points[{index}].month n'est pas une clé YYYY-MM valide.",
+                )
+            if previous is not None and month <= previous:
+                return (
+                    "data_incompatible",
+                    "points doivent être strictement croissants chronologiquement.",
+                )
+            previous = month
+            if not _is_text(point.get("label")):
+                return "data_incompatible", f"points[{index}].label est invalide."
+            if not _is_finite_number(point.get("revenue")):
+                return (
+                    "data_incompatible",
+                    f"points[{index}].revenue n'est pas un nombre fini.",
+                )
         return None
 
     segments = result.get("segments")
@@ -327,40 +416,99 @@ def _check_shape(capability: str, result: Mapping[str, Any]) -> tuple[str, str] 
     return None
 
 
-def _check_completeness(
-    capability: str, result: Mapping[str, Any]
-) -> tuple[str, str] | None:
-    """Résultat non vide, non partiel et non tronqué."""
-    if capability == "revenue_comparison":
-        base = result.get("base")
-        current = result.get("current")
-        if not isinstance(base, Mapping) or not isinstance(current, Mapping):
-            return "data_empty", "Le résultat ne contient pas les deux périodes comparées."
-        change = result.get("change")
-        if not isinstance(change, Mapping) or change.get("comparable") is not True:
-            return (
-                "data_incomplete",
-                "La comparaison n'est pas déclarée comparable "
-                "(période partielle ou incomplète).",
+def _read_completeness(
+    result: Mapping[str, Any],
+) -> tuple[dict[str, Any] | None, tuple[str, str] | None]:
+    """Lit et valide la preuve générique produite par le workflow."""
+    proof = result.get("completeness")
+    if not isinstance(proof, Mapping):
+        return None, (
+            "completeness_invalid",
+            "Preuve de complétude absente ou invalide.",
+        )
+    if any(not isinstance(key, str) for key in proof) or set(proof) != set(PROOF_FIELDS):
+        return None, (
+            "completeness_invalid",
+            "La preuve de complétude doit contenir exactement : "
+            + ", ".join(PROOF_FIELDS)
+            + ".",
+        )
+    complete = proof["complete"]
+    truncated = proof["truncated"]
+    if not isinstance(complete, bool) or not isinstance(truncated, bool):
+        return None, (
+            "completeness_invalid",
+            "complete et truncated doivent être des booléens.",
+        )
+    periods: dict[str, list[str]] = {}
+    for field in ("partial_periods", "missing_periods"):
+        raw = proof[field]
+        if not isinstance(raw, (list, tuple)):
+            return None, (
+                "completeness_invalid",
+                f"completeness.{field} doit être une liste.",
             )
-        return None
+        cleaned: list[str] = []
+        for index, item in enumerate(raw):
+            if not _is_text(item, max_len=40):
+                return None, (
+                    "completeness_invalid",
+                    f"completeness.{field}[{index}] est invalide.",
+                )
+            cleaned.append(item.strip())
+        periods[field] = cleaned
+    if complete and (periods["partial_periods"] or periods["missing_periods"] or truncated):
+        return None, (
+            "completeness_invalid",
+            "Preuve de complétude incohérente : résultat complet malgré des "
+            "périodes partielles, manquantes ou tronquées.",
+        )
+    return {
+        "complete": complete,
+        "partial_periods": periods["partial_periods"],
+        "missing_periods": periods["missing_periods"],
+        "truncated": truncated,
+    }, None
 
-    segments = result.get("segments")
-    others = result.get("others")
-    if not segments and others is None:
-        return "data_empty", "Aucun segment à représenter."
-    if result.get("reconciled") is not True:
+
+def _check_completeness(
+    chart_type: str, result: Mapping[str, Any]
+) -> tuple[str, str] | None:
+    """Complétude générique, interprétée selon le type candidat."""
+    proof, problem = _read_completeness(result)
+    if problem is not None:
+        return problem
+    assert proof is not None
+    if proof["truncated"]:
+        return "data_truncated", "Le résultat analytique est déclaré tronqué."
+    if proof["missing_periods"]:
         return (
             "data_incomplete",
-            "La décomposition n'est pas réconciliée avec le total.",
+            "Périodes manquantes non représentables sans fabrication : "
+            + ", ".join(proof["missing_periods"])
+            + ".",
+        )
+    if chart_type == "bar":
+        if not proof["complete"]:
+            return (
+                "data_incomplete",
+                "Preuve de complétude négative pour un graphique en barres.",
+            )
+        return None
+    # `line` : des périodes partielles déclarées restent visibles et autorisées ;
+    # une preuve négative sans période partielle n'est pas contournée.
+    if not proof["complete"] and not proof["partial_periods"]:
+        return (
+            "data_incomplete",
+            "Preuve de complétude négative sans période partielle déclarée.",
         )
     return None
 
 
 def _check_constraints(
-    capability: str, result: Mapping[str, Any]
+    capability: str, chart_type: str, result: Mapping[str, Any]
 ) -> tuple[str, str] | None:
-    """Contraintes propres au type `bar` (cardinalité notamment)."""
+    """Contraintes propres au type candidat (cardinalité, effectifs)."""
     if capability == "revenue_drivers":
         segments = result.get("segments") or ()
         others = result.get("others")
@@ -369,6 +517,18 @@ def _check_constraints(
             return (
                 "data_truncated",
                 f"{total} points dépassent la limite de {MAX_POINTS}.",
+            )
+    if chart_type == "line":
+        count = len(result.get("points") or ())
+        if count < 2:
+            return (
+                "data_incomplete",
+                "Une évolution temporelle exige au moins deux points.",
+            )
+        if count > MAX_POINTS:
+            return (
+                "data_truncated",
+                f"{count} points dépassent la limite de {MAX_POINTS}.",
             )
     return None
 
@@ -399,7 +559,8 @@ def select_chart(
     """Décide si `result` peut produire un graphique public.
 
     L'ordre est fixe : objectif, capacité, exécution, cohérence du résultat,
-    structure et complétude, type recommandé, type candidat, contraintes.
+    structure, type candidat, complétude, contraintes. La recommandation du
+    modèle est tracée mais n'influence jamais la sélection (ni veto ni override).
     Le premier échec renvoie un refus explicite ; aucune donnée n'est corrigée.
     """
     try:
@@ -476,19 +637,22 @@ def select_chart(
             "Aucun résultat analytique à représenter.",
         )
 
+    if _check_empty(normalized.capability, result):
+        return _rejected(
+            normalized,
+            "data_empty",
+            "Le résultat analytique ne contient aucune donnée à représenter.",
+        )
+
     # 4. Structure des données compatible avec le type candidat.
     problem = _check_shape(normalized.capability, result)
     if problem is not None:
         reason, detail = problem
         return _rejected(normalized, reason, detail)
 
-    # 5. Type autorisé et effectivement sélectionnable.
-    if normalized.recommended_type is not None:
-        problem = _type_problem(normalized.recommended_type)
-        if problem is not None:
-            reason, detail = problem
-            return _rejected(normalized, reason, detail)
-
+    # 5. Type candidat déterminé par le backend et sélectionnable publiquement.
+    # La recommandation du modèle est purement indicative : elle est consignée
+    # dans `recommendation_status` mais ne rejette ni ne remplace ce candidat.
     candidate = OBJECTIVE_CHART_TYPES.get(normalized.objective)
     if candidate is None:
         return _not_applicable(
@@ -501,25 +665,14 @@ def select_chart(
         reason, detail = problem
         return _rejected(normalized, reason, detail)
 
-    if (
-        normalized.recommended_type is not None
-        and normalized.recommended_type != candidate
-    ):
-        return _rejected(
-            normalized,
-            "recommendation_conflict",
-            f"Type recommandé {normalized.recommended_type!r} différent du type "
-            f"déterminé par le backend {candidate!r}.",
-        )
-
-    # 6. Complétude suffisante.
-    problem = _check_completeness(normalized.capability, result)
+    # 6. Complétude suffisante, lue dans la preuve structurée du workflow.
+    problem = _check_completeness(candidate, result)
     if problem is not None:
         reason, detail = problem
         return _rejected(normalized, reason, detail)
 
     # 7. Contraintes propres au type.
-    problem = _check_constraints(normalized.capability, result)
+    problem = _check_constraints(normalized.capability, candidate, result)
     if problem is not None:
         reason, detail = problem
         return _rejected(normalized, reason, detail)
@@ -589,6 +742,16 @@ def build_public_chart(
         expected = len(segments) + (1 if others is not None else 0)
         actual = len(chart["series"][0]["points"])
         if actual < min(expected, MAX_POINTS):
+            return None, _rejected(
+                intent,
+                "data_truncated",
+                f"Le graphique ne représente que {actual} points sur {expected} : "
+                "troncature silencieuse refusée.",
+            )
+    if capability == "revenue_evolution":
+        expected = len(result.get("points") or ())
+        actual = len(chart["series"][0]["points"])
+        if actual != expected:
             return None, _rejected(
                 intent,
                 "data_truncated",

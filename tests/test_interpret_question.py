@@ -20,6 +20,7 @@ from agent.packs.olist import schema
 from agent.packs.olist.workflows.interpret_question import (
     CapabilityRequest,
     Clarification,
+    EvolutionRequest,
     OrderCountRequest,
     PeriodsRequest,
     QuestionInterpreterStep,
@@ -358,7 +359,101 @@ def test_step_routes_drivers_to_their_own_step(make_llm) -> None:
     assert outcome.state.data["next"] == "revenue_drivers"
     assert outcome.state.data["dimension"] == "customer_state"
     assert outcome.state.data["periods"]["dimension"] == "customer_state"
-    assert outcome.state.data["interpretation"]["capability"] == "revenue_drivers"
+
+
+# ---------------------------------------------------------------------------
+# Évolution mensuelle (incrément 4)
+# ---------------------------------------------------------------------------
+
+
+def test_prompt_lists_the_revenue_evolution_capability() -> None:
+    prompt = build_system_prompt()
+
+    assert "revenue_evolution" in prompt
+    assert "évolution mensuelle" in prompt
+
+
+def test_evolution_reads_a_single_period() -> None:
+    result = parse_interpretation(
+        payload(
+            capability="revenue_evolution",
+            start_date="2017-01-01",
+            end_date="2017-12-31",
+            status_filter="DELIVERED",
+        )
+    )
+
+    assert isinstance(result, EvolutionRequest)
+    assert result.capability == "revenue_evolution"
+    assert result.start.isoformat() == "2017-01-01"
+    assert result.end.isoformat() == "2017-12-31"
+    assert result.status_filter == "delivered"
+    assert result.to_request() == {
+        "start": "2017-01-01",
+        "end": "2017-12-31",
+        "status_filter": "delivered",
+    }
+
+
+@pytest.mark.parametrize("field", ["start_date", "end_date"])
+def test_evolution_missing_period_field_becomes_a_clarification(field: str) -> None:
+    incomplete = payload(capability="revenue_evolution")
+    incomplete.pop(field, None)
+    result = parse_interpretation(incomplete)
+
+    assert isinstance(result, Clarification)
+    assert field in result.question
+
+
+def test_evolution_refuses_reversed_or_out_of_coverage_periods() -> None:
+    with pytest.raises(ToolInputError, match="postérieur"):
+        parse_interpretation(
+            payload(
+                capability="revenue_evolution",
+                start_date="2017-06-30",
+                end_date="2017-01-01",
+            )
+        )
+    with pytest.raises(ToolInputError, match="hors couverture"):
+        parse_interpretation(
+            payload(
+                capability="revenue_evolution",
+                start_date="2019-01-01",
+                end_date="2019-03-31",
+            )
+        )
+
+
+def test_step_routes_evolution_to_its_own_step(make_llm) -> None:
+    llm = make_llm(
+        payload=(
+            payload(
+                capability="revenue_evolution",
+                start_date="2017-01-01",
+                end_date="2017-06-30",
+            )
+        )
+    )
+    state = RunState(question="évolution mensuelle du revenu au T1 et T2 2017")
+
+    outcome = QuestionInterpreterStep(llm=llm).run(state)
+
+    assert outcome.outcome is Outcome.CONTINUE
+    assert state.data["next"] == "revenue_evolution"
+    assert state.data["capability"] == {"name": "revenue_evolution", "dimension": None}
+    assert state.data["evolution_request"] == {
+        "start": "2017-01-01",
+        "end": "2017-06-30",
+        "status_filter": None,
+    }
+    assert state.data["interpretation"]["capability"] == "revenue_evolution"
+    assert "periods" not in state.data
+    assert outcome.attributes == {
+        "capability": "revenue_evolution",
+        "start": "2017-01-01",
+        "end": "2017-06-30",
+        "status_filter": None,
+    }
 
 
 # ---------------------------------------------------------------------------

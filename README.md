@@ -208,9 +208,10 @@ curl http://127.0.0.1:8000/api/health
 curl http://127.0.0.1:8000/api/capabilities
 ```
 
-Parcours analytiques disponibles notamment via `POST /api/revenue/compare` et
-`POST /api/revenue/drivers`. La route `POST /api/ask` interprète une question en
-langage naturel et nécessite un fournisseur de modèle configuré.
+Parcours analytiques disponibles notamment via `POST /api/revenue/compare`,
+`POST /api/revenue/drivers` et `POST /api/revenue/evolution`. La route
+`POST /api/ask` interprète une question en langage naturel et nécessite un
+fournisseur de modèle configuré.
 
 Pour activer l’interprétation en langage naturel, configurez une clé compatible
 avec l’API OpenAI dans l’environnement du processus FastAPI :

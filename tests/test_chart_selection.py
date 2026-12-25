@@ -1,8 +1,13 @@
-"""Politique déterministe de sélection des visualisations (ADR-019, incrément 2).
+"""Politique déterministe de sélection des visualisations (ADR-019).
 
 Les tests sont indépendants du modèle et du réseau : une même intention et un
 même résultat analytique produisent toujours la même décision. Les refus sont
 explicites et ne modifient jamais le résultat analytique.
+
+Depuis l'incrément 4, la complétude est lue dans la preuve structurée générique
+`result["completeness"]`, et la recommandation de type du modèle est purement
+indicative : elle est tracée dans `recommendation_status` sans jamais servir de
+veto.
 """
 
 from __future__ import annotations
@@ -27,8 +32,27 @@ from agent.core.chart_selection import (
 from agent.core.visualizations import (
     comparison_chart_v1,
     contribution_chart_v1,
+    evolution_chart_v1,
     to_public_chart,
 )
+
+
+def proof(
+    *,
+    complete: bool | None = None,
+    partial: tuple[str, ...] = (),
+    missing: tuple[str, ...] = (),
+    truncated: bool = False,
+) -> dict:
+    """Preuve structurée de complétude au format du contrat §3.2."""
+    if complete is None:
+        complete = not partial and not missing and not truncated
+    return {
+        "complete": complete,
+        "partial_periods": list(partial),
+        "missing_periods": list(missing),
+        "truncated": truncated,
+    }
 
 
 def comparison_result(**overrides) -> dict:
@@ -50,13 +74,14 @@ def comparison_result(**overrides) -> dict:
             "direction": "hausse",
             "comparable": True,
         },
+        "completeness": proof(),
     }
     result.update(overrides)
     return result
 
 
-def decomposition_result() -> dict:
-    return {
+def decomposition_result(**overrides) -> dict:
+    result = {
         "dimension": "category",
         "dimension_label": "catégorie",
         "dimension_version": 1,
@@ -69,7 +94,48 @@ def decomposition_result() -> dict:
         ],
         "others": {"label": "autres", "change": 12.0},
         "reconciled": True,
+        "completeness": proof(),
     }
+    result.update(overrides)
+    return result
+
+
+def evolution_result(**overrides) -> dict:
+    result = {
+        "metric": "revenue",
+        "metric_version": 1,
+        "currency": "BRL",
+        "period": {"start": "2017-01-01", "end": "2017-03-31"},
+        "points": [
+            {
+                "month": "2017-01",
+                "label": "janv. 2017",
+                "revenue": 100.0,
+                "freight": 5.0,
+                "orders": 2,
+            },
+            {
+                "month": "2017-02",
+                "label": "févr. 2017",
+                "revenue": 120.0,
+                "freight": 6.0,
+                "orders": 2,
+            },
+            {
+                "month": "2017-03",
+                "label": "mars 2017",
+                "revenue": 140.0,
+                "freight": 7.0,
+                "orders": 3,
+            },
+        ],
+        "partial_months": [],
+        "missing_months": [],
+        "warnings": [],
+        "completeness": proof(),
+    }
+    result.update(overrides)
+    return result
 
 
 def comparison_intent(**overrides) -> ChartIntent:
@@ -84,24 +150,25 @@ def decomposition_intent(**overrides) -> ChartIntent:
     return ChartIntent(**values)
 
 
+def evolution_intent(**overrides) -> ChartIntent:
+    values = {"objective": "trend", "capability": "revenue_evolution"}
+    values.update(overrides)
+    return ChartIntent(**values)
+
+
 # ---------------------------------------------------------------------------
 # Catalogue : schéma, catalogue activé, rendu public
 # ---------------------------------------------------------------------------
 
 
 def test_catalog_distinguishes_schema_catalog_and_public_renderer() -> None:
-    bar = CHART_CATALOG["bar"]
-    assert (bar.schema_known, bar.catalog_enabled, bar.public_renderer) == (
-        True,
-        True,
-        True,
-    )
-    line = CHART_CATALOG["line"]
-    assert (line.schema_known, line.catalog_enabled, line.public_renderer) == (
-        True,
-        True,
-        False,
-    )
+    for name in ("bar", "line"):
+        state = CHART_CATALOG[name]
+        assert (state.schema_known, state.catalog_enabled, state.public_renderer) == (
+            True,
+            True,
+            True,
+        )
     for name in ("histogram", "grouped_bar", "stacked_bar", "scatter", "boxplot", "heatmap"):
         state = CHART_CATALOG[name]
         assert state.schema_known is False
@@ -121,6 +188,7 @@ def test_valid_comparison_selects_bar_and_preserves_public_contract() -> None:
     assert decision.chart_type == "bar"
     assert decision.reason == "selected"
     assert decision.capability == "revenue_comparison"
+    assert decision.recommendation_status == "none"
 
     chart, built = build_public_chart(
         "revenue_comparison",
@@ -145,14 +213,159 @@ def test_valid_decomposition_selects_bar_and_preserves_public_contract() -> None
     assert chart == to_public_chart(contribution_chart_v1(decomposition_result()))
 
 
-def test_matching_or_absent_recommendation_is_accepted() -> None:
+def test_trend_selects_line_and_preserves_public_contract() -> None:
+    decision = select_chart(evolution_intent(), evolution_result())
+    assert decision.status == STATUS_SELECTED
+    assert decision.chart_type == "line"
+    assert decision.reason == "selected"
+    assert decision.recommendation_status == "none"
+
+    matching = select_chart(
+        evolution_intent(recommended_type="line", justification="tendance mensuelle"),
+        evolution_result(),
+    )
+    assert matching.status == STATUS_SELECTED
+    assert matching.chart_type == "line"
+    assert matching.recommendation_status == "accepted"
+
+    chart, built = build_public_chart(
+        "revenue_evolution",
+        evolution_result(),
+        executed_capability="revenue_evolution",
+        recommended_type="line",
+    )
+    assert built.status == STATUS_SELECTED
+    assert built.recommendation_status == "accepted"
+    assert chart == {
+        "type": "line",
+        "title": "Revenu mensuel",
+        "subtitle": "2017-01-01 → 2017-03-31",
+        "x": {"label": "Mois", "type": "temporal"},
+        "y": {"label": "Revenu produits", "unit": "BRL"},
+        "series": [
+            {
+                "name": "revenu mensuel",
+                "points": [
+                    {"label": "janv. 2017", "value": 100.0},
+                    {"label": "févr. 2017", "value": 120.0},
+                    {"label": "mars 2017", "value": 140.0},
+                ],
+            }
+        ],
+        "source": "olist_postgres",
+    }
+    assert chart == to_public_chart(evolution_chart_v1(evolution_result()))
+    assert all("emphasis" not in point for point in chart["series"][0]["points"])
+
+
+def test_line_accepts_declared_partial_periods_but_keeps_them_visible() -> None:
+    result = evolution_result(
+        partial_months=["2017-03"],
+        completeness=proof(complete=False, partial=("2017-03",)),
+    )
+    decision = select_chart(evolution_intent(), result)
+    assert decision.status == STATUS_SELECTED
+    assert decision.chart_type == "line"
+
+    chart, built = build_public_chart(
+        "revenue_evolution",
+        result,
+        executed_capability="revenue_evolution",
+    )
+    assert built.status == STATUS_SELECTED
+    assert chart is not None
+    assert "mois partiels : 2017-03" in chart["subtitle"]
+    # Aucun mois n'est ajouté ni complété : seuls les points fournis sont rendus.
+    assert [point["label"] for point in chart["series"][0]["points"]] == [
+        "janv. 2017",
+        "févr. 2017",
+        "mars 2017",
+    ]
+
+
+# ---------------------------------------------------------------------------
+# Recommandation purement indicative (§3.1)
+# ---------------------------------------------------------------------------
+
+
+def test_matching_or_absent_recommendation_is_traced() -> None:
     absent = select_chart(comparison_intent(), comparison_result())
     matching = select_chart(
         comparison_intent(recommended_type="bar", justification="deux périodes"),
         comparison_result(),
     )
     assert absent.status == matching.status == STATUS_SELECTED
+    assert absent.recommendation_status == "none"
+    assert matching.recommendation_status == "accepted"
     assert matching.reason == "selected"
+
+
+def test_line_recommendation_is_divergent_and_ignored_for_bar() -> None:
+    """`line` est disponible, mais le candidat backend reste `bar`."""
+    decision = select_chart(
+        comparison_intent(recommended_type="line"),
+        comparison_result(),
+    )
+    assert decision.status == STATUS_SELECTED
+    assert decision.chart_type == "bar"
+    assert decision.reason == "selected"
+    assert decision.recommendation_status == "ignored_divergent"
+
+
+def test_unavailable_recommendations_are_ignored_and_traced(monkeypatch) -> None:
+    histogram = select_chart(
+        comparison_intent(recommended_type="histogram"),
+        comparison_result(),
+    )
+    assert histogram.status == STATUS_SELECTED
+    assert histogram.chart_type == "bar"
+    assert histogram.recommendation_status == "ignored_unavailable"
+
+    monkeypatch.setitem(
+        CHART_CATALOG,
+        "future",
+        ChartTypeState("future", True, False, False),
+    )
+    future = select_chart(
+        comparison_intent(recommended_type="future"),
+        comparison_result(),
+    )
+    assert future.status == STATUS_SELECTED
+    assert future.chart_type == "bar"
+    assert future.recommendation_status == "ignored_unavailable"
+
+
+def test_conflicting_recommendation_does_not_veto_backend_candidate(monkeypatch) -> None:
+    # Type public fictif pour isoler la divergence : le backend détermine
+    # `grouped_bar`, le modèle recommande `bar` ; le candidat backend gagne.
+    monkeypatch.setitem(
+        CHART_CATALOG,
+        "grouped_bar",
+        ChartTypeState("grouped_bar", True, True, True),
+    )
+    monkeypatch.setitem(OBJECTIVE_CHART_TYPES, "comparison", "grouped_bar")
+
+    decision = select_chart(
+        comparison_intent(recommended_type="bar"),
+        comparison_result(),
+    )
+    assert decision.status == STATUS_SELECTED
+    assert decision.chart_type == "grouped_bar"
+    assert decision.reason == "selected"
+    assert decision.recommendation_status == "ignored_divergent"
+
+
+def test_recommendation_does_not_bypass_incomplete_data() -> None:
+    incomplete = comparison_result(
+        completeness=proof(complete=False, partial=("2017-03",)),
+    )
+    decision = select_chart(
+        comparison_intent(recommended_type="bar", justification="les barres sont parfaites"),
+        incomplete,
+    )
+    assert decision.status == STATUS_REJECTED
+    assert decision.reason == "data_incomplete"
+    assert decision.recommendation_status == "accepted"
 
 
 def test_empty_justification_is_tolerated_and_oversized_is_refused() -> None:
@@ -174,6 +387,7 @@ def test_empty_justification_is_tolerated_and_oversized_is_refused() -> None:
     )
     assert oversized.status == STATUS_REJECTED
     assert oversized.reason == "intent_invalid"
+    assert oversized.recommendation_status == "none"
 
 
 def test_intent_from_mapping_normalises_justification() -> None:
@@ -272,74 +486,112 @@ def test_objective_capability_mismatch_is_rejected() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Refus : types
+# Complétude générique (§3.2)
 # ---------------------------------------------------------------------------
 
 
-def test_line_recommendation_is_rejected_as_not_publicly_rendered() -> None:
-    decision = select_chart(
-        comparison_intent(recommended_type="line"),
-        comparison_result(),
+def test_policy_reads_completeness_proof_not_legacy_booleans() -> None:
+    """La politique ne consulte plus `change.comparable` ni `reconciled`."""
+    comparison = comparison_result()
+    comparison["change"]["comparable"] = False
+    assert select_chart(comparison_intent(), comparison).status == STATUS_SELECTED
+
+    decomposition = decomposition_result(reconciled=False)
+    chart, built = build_public_chart(
+        "revenue_drivers",
+        decomposition,
+        executed_capability="revenue_drivers",
     )
+    assert built.status == STATUS_SELECTED
+    assert chart is not None
+
+
+def test_missing_or_malformed_completeness_is_rejected() -> None:
+    missing = comparison_result()
+    missing.pop("completeness")
+    assert select_chart(comparison_intent(), missing).reason == "completeness_invalid"
+
+    valid = proof()
+    malformed = [
+        {},
+        {**valid, "complete": "yes"},
+        {**valid, "truncated": 0},
+        {**valid, "partial_periods": "2017-01"},
+        {**valid, "missing_periods": [1]},
+        {**valid, "extra": []},
+        {**valid, "complete": True, "partial_periods": ["2017-01"]},
+        {**valid, "complete": True, "truncated": True},
+    ]
+    for completeness in malformed:
+        result = comparison_result(completeness=completeness)
+        decision = select_chart(comparison_intent(), result)
+        assert decision.status == STATUS_REJECTED
+        assert decision.reason == "completeness_invalid"
+
+
+def test_incomplete_proof_rejects_bar() -> None:
+    partial = comparison_result(
+        completeness=proof(complete=False, partial=("2017-03",)),
+    )
+    decision = select_chart(comparison_intent(), partial)
     assert decision.status == STATUS_REJECTED
-    assert decision.reason == "type_not_publicly_rendered"
-    assert decision.chart_type is None
+    assert decision.reason == "data_incomplete"
 
-
-def test_unsupported_type_recommendation_is_rejected() -> None:
-    decision = select_chart(
-        comparison_intent(recommended_type="histogram"),
-        comparison_result(),
-    )
+    negative = decomposition_result(completeness=proof(complete=False))
+    decision = select_chart(decomposition_intent(), negative)
     assert decision.status == STATUS_REJECTED
-    assert decision.reason == "type_not_supported"
+    assert decision.reason == "data_incomplete"
 
 
-def test_schema_known_but_catalog_disabled_type_is_rejected(monkeypatch) -> None:
-    monkeypatch.setitem(
-        CHART_CATALOG,
-        "future",
-        ChartTypeState("future", True, False, False),
+def test_truncated_proof_rejects_before_type_rules() -> None:
+    truncated = comparison_result(
+        completeness=proof(complete=False, truncated=True),
     )
-    decision = select_chart(
-        comparison_intent(recommended_type="future"),
-        comparison_result(),
-    )
+    decision = select_chart(comparison_intent(), truncated)
     assert decision.status == STATUS_REJECTED
-    assert decision.reason == "type_not_catalog_enabled"
+    assert decision.reason == "data_truncated"
 
-
-def test_recommendation_conflicting_with_backend_candidate_is_rejected(monkeypatch) -> None:
-    # Type public fictif pour isoler le contrôle de conflit : le backend
-    # détermine `grouped_bar`, le modèle recommande `bar`.
-    monkeypatch.setitem(
-        CHART_CATALOG,
-        "grouped_bar",
-        ChartTypeState("grouped_bar", True, True, True),
+    line_truncated = evolution_result(
+        completeness=proof(complete=False, truncated=True),
     )
-    monkeypatch.setitem(OBJECTIVE_CHART_TYPES, "comparison", "grouped_bar")
+    line = select_chart(evolution_intent(), line_truncated)
+    assert line.status == STATUS_REJECTED
+    assert line.reason == "data_truncated"
 
-    decision = select_chart(
-        comparison_intent(recommended_type="bar"),
-        comparison_result(),
+
+def test_line_refuses_missing_periods_and_negative_proof_without_partials() -> None:
+    missing = evolution_result(
+        missing_months=["2017-02"],
+        completeness=proof(complete=False, missing=("2017-02",)),
     )
+    decision = select_chart(evolution_intent(), missing)
     assert decision.status == STATUS_REJECTED
-    assert decision.reason == "recommendation_conflict"
+    assert decision.reason == "data_incomplete"
+    assert "Périodes manquantes" in decision.detail
 
+    # Une preuve négative sans période partielle déclarée ne passe pas pour line.
+    negative = evolution_result(completeness=proof(complete=False))
+    decision = select_chart(evolution_intent(), negative)
+    assert decision.status == STATUS_REJECTED
+    assert decision.reason == "data_incomplete"
+    assert "sans période partielle" in decision.detail
 
-def test_recommendation_cannot_bypass_incomplete_data() -> None:
-    incomplete = comparison_result()
-    incomplete["change"] = {"comparable": False}
-    decision = select_chart(
-        comparison_intent(recommended_type="bar", justification="les barres sont parfaites"),
-        incomplete,
+    mixed = evolution_result(
+        partial_months=["2017-01"],
+        missing_months=["2017-02"],
+        completeness=proof(
+            complete=False,
+            partial=("2017-01",),
+            missing=("2017-02",),
+        ),
     )
+    decision = select_chart(evolution_intent(), mixed)
     assert decision.status == STATUS_REJECTED
     assert decision.reason == "data_incomplete"
 
 
 # ---------------------------------------------------------------------------
-# Refus : résultat vide, tronqué, incomplet, incompatible
+# Refus : résultat vide, tronqué, incompatible
 # ---------------------------------------------------------------------------
 
 
@@ -353,7 +605,7 @@ def test_missing_or_empty_result_is_rejected() -> None:
     assert empty.reason == "result_missing"
 
 
-def test_empty_comparison_or_decomposition_is_rejected() -> None:
+def test_empty_comparison_decomposition_or_evolution_is_rejected() -> None:
     comparison = select_chart(
         comparison_intent(),
         {"base": None, "current": None},
@@ -368,19 +620,10 @@ def test_empty_comparison_or_decomposition_is_rejected() -> None:
     assert decision.status == STATUS_REJECTED
     assert decision.reason == "data_empty"
 
-
-def test_incomplete_comparison_or_unreconciled_decomposition_is_rejected() -> None:
-    partial = comparison_result()
-    partial["change"]["comparable"] = False
-    decision = select_chart(comparison_intent(), partial)
+    evolution = evolution_result(points=[], completeness=proof(complete=False))
+    decision = select_chart(evolution_intent(), evolution)
     assert decision.status == STATUS_REJECTED
-    assert decision.reason == "data_incomplete"
-
-    unreconciled = decomposition_result()
-    unreconciled["reconciled"] = False
-    decision = select_chart(decomposition_intent(), unreconciled)
-    assert decision.status == STATUS_REJECTED
-    assert decision.reason == "data_incomplete"
+    assert decision.reason == "data_empty"
 
 
 def test_incompatible_values_or_labels_are_rejected() -> None:
@@ -401,7 +644,53 @@ def test_incompatible_values_or_labels_are_rejected() -> None:
     assert select_chart(decomposition_intent(), missing_change).reason == "data_incompatible"
 
 
-def test_truncated_result_is_rejected_before_or_after_production() -> None:
+def test_line_shape_requires_chronological_month_keys_and_finite_values() -> None:
+    base = evolution_result()
+    points = base["points"]
+
+    reversed_result = evolution_result(points=list(reversed(points)))
+    decision = select_chart(evolution_intent(), reversed_result)
+    assert decision.status == STATUS_REJECTED
+    assert decision.reason == "data_incompatible"
+    assert "strictement croissants" in decision.detail
+
+    duplicate = evolution_result(points=[points[0], dict(points[0]), points[2]])
+    assert select_chart(evolution_intent(), duplicate).reason == "data_incompatible"
+
+    bad_month = evolution_result(points=[{**points[0], "month": "2017-13"}, points[1]])
+    assert select_chart(evolution_intent(), bad_month).reason == "data_incompatible"
+
+    non_month = evolution_result(points=[{**points[0], "month": "2017-01-01"}, points[1]])
+    assert select_chart(evolution_intent(), non_month).reason == "data_incompatible"
+
+    bad_value = evolution_result(points=[{**points[0], "revenue": float("inf")}, points[1]])
+    assert select_chart(evolution_intent(), bad_value).reason == "data_incompatible"
+
+    bad_label = evolution_result(points=[{**points[0], "label": "  "}, points[1]])
+    assert select_chart(evolution_intent(), bad_label).reason == "data_incompatible"
+
+
+def test_line_requires_two_points_and_respects_the_point_ceiling() -> None:
+    single = evolution_result(points=evolution_result()["points"][:1])
+    decision = select_chart(evolution_intent(), single)
+    assert decision.status == STATUS_REJECTED
+    assert decision.reason == "data_incomplete"
+
+    points = [
+        {
+            "month": f"{2017 + index // 12}-{index % 12 + 1:02d}",
+            "label": f"m{index}",
+            "revenue": float(index + 1),
+        }
+        for index in range(51)
+    ]
+    too_many = evolution_result(points=points)
+    decision = select_chart(evolution_intent(), too_many)
+    assert decision.status == STATUS_REJECTED
+    assert decision.reason == "data_truncated"
+
+
+def test_truncated_decomposition_is_rejected_before_or_after_production() -> None:
     too_many = decomposition_result()
     too_many["segments"] = [
         {"label": f"S{index}", "change": 1.0, "unknown": False} for index in range(51)
@@ -424,6 +713,23 @@ def test_truncated_result_is_rejected_before_or_after_production() -> None:
     assert chart is None
     assert built.status == STATUS_REJECTED
     assert built.reason == "data_truncated"
+
+
+def test_line_producer_point_loss_is_rejected(monkeypatch) -> None:
+    def truncated_producer(result):
+        return evolution_chart_v1(
+            {**result, "points": list(result["points"])[:-1]}
+        )
+
+    monkeypatch.setitem(CHART_PRODUCERS, "revenue_evolution", truncated_producer)
+    chart, decision = build_public_chart(
+        "revenue_evolution",
+        evolution_result(),
+        executed_capability="revenue_evolution",
+    )
+    assert chart is None
+    assert decision.status == STATUS_REJECTED
+    assert decision.reason == "data_truncated"
 
 
 def test_invalid_final_spec_or_missing_producer_output_is_rejected(monkeypatch) -> None:
@@ -473,6 +779,11 @@ def test_invalid_final_spec_or_missing_producer_output_is_rejected(monkeypatch) 
         {
             "objective": "comparison",
             "capability": "revenue_comparison",
+            "recommended_type": "x" * 41,
+        },
+        {
+            "objective": "comparison",
+            "capability": "revenue_comparison",
             "justification": ["pas", "un", "texte"],
         },
     ],
@@ -503,8 +814,7 @@ def test_selection_is_deterministic_and_does_not_mutate_result() -> None:
 
 
 def test_rejected_chart_is_none_without_altering_result() -> None:
-    result = decomposition_result()
-    result["reconciled"] = False
+    result = decomposition_result(completeness=proof(complete=False))
     original = copy.deepcopy(result)
 
     chart, decision = build_public_chart(

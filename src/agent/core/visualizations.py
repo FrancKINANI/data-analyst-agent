@@ -2,11 +2,11 @@
 
 Le contrat interne est `chart/v1` ; les producteurs construisent ce contrat à
 partir de résultats déjà calculés, le validateur le vérifie récursivement, puis
-l'adaptateur produit le contrat public actuel (`bar`). Le modèle ne fournit
+l'adaptateur produit le contrat public (`bar` ou `line`). Le modèle ne fournit
 jamais de valeurs ni de spécification non validée.
 
-Catalogue activé dans cet incrément : `bar` et `line` (validation seulement,
-aucun producteur de courbe ni rendu public de courbe).
+Catalogue activé : `bar` et `line`, tous deux produits, validés, adaptés et
+rendus publiquement (incrément 4 pour `line`).
 """
 
 from __future__ import annotations
@@ -37,6 +37,7 @@ EXPORT_FORMATS = ("svg", "png", "csv")
 COLOR_TOKENS = ("accent", "ok", "warn", "bad", "muted", "neutral")
 
 _TEMPORAL_KEY = re.compile(r"^(\d{4})-(0[1-9]|1[0-2])(?:-((?:0[1-9]|[12]\d|3[01])))?$")
+_MONTH_KEY = re.compile(r"^([1-9]\d{3})-(0[1-9]|1[0-2])$")
 _SAFE_FILENAME = re.compile(r"^[A-Za-z0-9._-]+$")
 
 
@@ -72,6 +73,14 @@ def _text(value: Any, field: str, *, max_len: int = MAX_TEXT) -> str:
     if len(cleaned) > max_len:
         raise ChartSpecError(f"{field} dépasse {max_len} caractères.")
     return cleaned
+
+
+def _is_clean_text(value: Any, *, max_len: int = MAX_TEXT) -> bool:
+    return (
+        isinstance(value, str)
+        and bool(value.strip())
+        and len(value.strip()) <= max_len
+    )
 
 
 def _number(value: Any, field: str) -> float:
@@ -605,16 +614,19 @@ def validate_chart_v1(spec: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def to_public_chart(spec: Mapping[str, Any]) -> dict[str, Any]:
-    """Adaptateur rétrocompatible `chart/v1` -> contrat public `bar` actuel.
+    """Adaptateur rétrocompatible `chart/v1` -> contrat public `bar` ou `line`.
 
     Refuse explicitement les types non représentables, les spécifications
     multi-séries (le rendu public actuel ne dessine que la première série) et
-    les valeurs manquantes (le contrat public n'a pas de représentation).
+    les valeurs manquantes (le contrat public n'a pas de représentation). Pour
+    `line`, l'ordre chronologique est déjà garanti par le validateur et les
+    points conservent les libellés de `data.x` dans cet ordre.
     """
     validated = validate_chart_v1(spec)
-    if validated["type"] != "bar":
+    chart_type = validated["type"]
+    if chart_type not in ("bar", "line"):
         raise ChartSpecError(
-            f"Le contrat public actuel ne représente pas le type {validated['type']!r}."
+            f"Le contrat public actuel ne représente pas le type {chart_type!r}."
         )
     series = validated["data"]["series"]
     if len(series) != 1:
@@ -623,7 +635,11 @@ def to_public_chart(spec: Mapping[str, Any]) -> dict[str, Any]:
             "multi-séries refusée explicitement."
         )
     serie = series[0]
-    emphases = serie.get("emphasis") or ["neutral"] * len(validated["data"]["x"])
+    emphases = (
+        serie.get("emphasis") or ["neutral"] * len(validated["data"]["x"])
+        if chart_type == "bar"
+        else None
+    )
     points: list[dict[str, Any]] = []
     for index, item in enumerate(validated["data"]["x"]):
         value = serie["values"][index]
@@ -631,17 +647,17 @@ def to_public_chart(spec: Mapping[str, Any]) -> dict[str, Any]:
             raise ChartSpecError(
                 "Le contrat public actuel ne représente pas les valeurs manquantes."
             )
-        points.append(
-            {
-                "label": item["label"],
-                "value": value,
-                "emphasis": emphases[index],
-            }
-        )
+        point: dict[str, Any] = {"label": item["label"], "value": value}
+        if emphases is not None:
+            point["emphasis"] = emphases[index]
+        points.append(point)
     chart: dict[str, Any] = {
-        "type": "bar",
+        "type": chart_type,
         "title": validated["title"],
-        "x": {"label": validated["axes"]["x"]["label"], "type": "category"},
+        "x": {
+            "label": validated["axes"]["x"]["label"],
+            "type": "temporal" if chart_type == "line" else "category",
+        },
         "y": {
             "label": validated["axes"]["y"]["label"],
             "unit": validated["axes"]["y"]["unit"],
@@ -829,3 +845,115 @@ def contribution_chart_v1(
         source=source,
         summary=summary,
     )
+
+
+def evolution_chart_v1(
+    evolution: Mapping[str, Any], *, source: str = "olist_postgres"
+) -> dict[str, Any] | None:
+    """Spécification interne `chart/v1` de la série mensuelle déjà calculée.
+
+    Aucune période n'est ajoutée ni interpolée : seuls les mois fournis par le
+    workflow sont représentés, dans leur ordre chronologique. Les mois partiels
+    signalés par le workflow restent visibles dans le sous-titre et la provenance.
+    """
+    raw_points = evolution.get("points")
+    if not isinstance(raw_points, (list, tuple)) or not raw_points:
+        return None
+    x_items: list[dict[str, str]] = []
+    values: list[float] = []
+    for point in raw_points:
+        if not isinstance(point, Mapping):
+            return None
+        month = point.get("month")
+        label = point.get("label")
+        value = point.get("revenue")
+        if not _is_clean_text(month) or not _MONTH_KEY.match(str(month).strip()):
+            return None
+        if not _is_clean_text(label):
+            return None
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(float(value))
+        ):
+            return None
+        x_items.append({"key": str(month).strip(), "label": str(label).strip()})
+        values.append(float(value))
+
+    unit = evolution.get("currency") or "BRL"
+    partial = [str(item) for item in (evolution.get("partial_months") or ())]
+    period = evolution.get("period") or {}
+    title = "Revenu mensuel"
+    subtitle = f"{period.get('start')} → {period.get('end')}"
+    if partial:
+        subtitle += " ; mois partiels : " + ", ".join(partial)
+    summary = (
+        f"{title} : {len(values)} mois, de {x_items[0]['label']} "
+        f"({_fr(values[0])} {unit}) à {x_items[-1]['label']} "
+        f"({_fr(values[-1])} {unit})."
+    )
+    if partial:
+        summary += " Mois partiels : " + ", ".join(partial) + "."
+    warnings = [str(item) for item in (evolution.get("warnings") or ())]
+    provenance: dict[str, Any] = {
+        "source": source,
+        "capability": "revenue_evolution",
+        "warnings": warnings[:MAX_MESSAGES],
+        "limitations": ["Série mensuelle descriptive, sans prévision."],
+    }
+    metric = evolution.get("metric")
+    version = evolution.get("metric_version")
+    if _is_clean_text(metric) and isinstance(version, int) and not isinstance(version, bool):
+        provenance["metric"] = str(metric).strip()
+        provenance["metric_version"] = version
+    spec: dict[str, Any] = {
+        "schema_version": SCHEMA_VERSION,
+        "type": "line",
+        "title": title,
+        "subtitle": subtitle,
+        "data": {
+            "x": x_items,
+            "series": [
+                {
+                    "id": "revenue",
+                    "label": "revenu mensuel",
+                    "values": values,
+                }
+            ],
+        },
+        "axes": {
+            "x": {
+                "label": "Mois",
+                "kind": "temporal",
+                "scale": "time",
+                "unit": None,
+                "order": "asc",
+            },
+            "y": {
+                "label": "Revenu produits",
+                "kind": "quantitative",
+                "scale": "linear",
+                "unit": unit,
+                "zero": False,
+            },
+        },
+        "format": {
+            "values": "currency_BRL_fr" if unit == "BRL" else "decimal_fr",
+            "x": "month_fr",
+            "decimals": 2,
+        },
+        "presentation": {
+            "legend": {"show": False, "position": "bottom"},
+            "tooltip": {"show": True, "fields": ["label", "value", "unit"]},
+            "missing": "reject",
+            "sort": {"by": "input", "top_n": None, "others_label": None},
+            "stacking": None,
+            "emphasis_legend": False,
+        },
+        "provenance": provenance,
+        "accessibility": {
+            "summary": summary,
+            "table": {"show": True, "caption": title},
+        },
+    }
+    return validate_chart_v1(spec)

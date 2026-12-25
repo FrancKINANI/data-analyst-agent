@@ -278,6 +278,17 @@ class RevenueCompareRequest(BaseModel):
     )
 
 
+class RevenueEvolutionRequest(BaseModel):
+    """Corps de `POST /api/revenue/evolution` (courbe mensuelle)."""
+
+    start_date: date = Field(description="Début de la période (ISO).")
+    end_date: date = Field(description="Fin de la période, incluse.")
+    status_filter: str | None = Field(
+        default=None,
+        description="Statut unique à retenir ; absent = tous sauf canceled et unavailable.",
+    )
+
+
 class RevenueDriversRequest(RevenueCompareRequest):
     """Corps de `POST /api/revenue/drivers` (US2)."""
 
@@ -475,6 +486,56 @@ def revenue_compare(request: RevenueCompareRequest) -> dict[str, Any]:
     )
 
 
+@app.post("/api/revenue/evolution", tags=["analyse"])
+def revenue_evolution(request: RevenueEvolutionRequest) -> dict[str, Any]:
+    """Expose le revenu mensuel (série existante de `get_monthly_revenue`).
+
+    Aucune nouvelle formule, aucune période fabriquée : seuls les mois présents
+    sont renvoyés, et la preuve de complétude signale mois partiels, manquants
+    ou résultat tronqué.
+    """
+    from agent.packs.olist.workflows.revenue_evolution import RevenueEvolutionStep
+
+    state = RunState(
+        question=(
+            f"évolution mensuelle du revenu {request.start_date}→{request.end_date}"
+        ),
+        data={
+            "evolution_request": {
+                "start": request.start_date.isoformat(),
+                "end": request.end_date.isoformat(),
+                "status_filter": request.status_filter,
+            },
+            "capability": capability_metadata("revenue_evolution"),
+        },
+    )
+    runner = _runner(
+        {"revenue_evolution": RevenueEvolutionStep()},
+        lambda s: s.data.get("next", "revenue_evolution"),
+    )
+    state = runner.run(state)
+    if state.status.value != "done":
+        raise HTTPException(
+            status_code=_failure_status(state),
+            detail=state.error or "La série mensuelle n'a pas abouti.",
+        )
+
+    evolution = state.data.get("evolution")
+    if evolution is None:
+        raise HTTPException(status_code=500, detail="Run terminé sans série mensuelle.")
+
+    chart = _visualization(state, "revenue_evolution", evolution)
+    return sanitize(
+        {
+            **evolution,
+            "run_id": state.run_id,
+            "capability": capability_metadata("revenue_evolution"),
+            "charts": [chart] if chart else [],
+            "visualization": chart,
+        }
+    )
+
+
 @app.post("/api/revenue/drivers", tags=["analyse"])
 def revenue_drivers(request: RevenueDriversRequest) -> dict[str, Any]:
     """Décompose la variation de revenu par catégorie ou par État (US2).
@@ -560,6 +621,7 @@ def ask(
     from agent.packs.olist.workflows.order_count import OrderCountStep
     from agent.packs.olist.workflows.revenue_change import RevenueComparisonStep
     from agent.packs.olist.workflows.revenue_drivers import RevenueDriversStep
+    from agent.packs.olist.workflows.revenue_evolution import RevenueEvolutionStep
     from agent.packs.olist.workflows.temporal import TemporalFollowupStep
 
     request_id = uuid4().hex[:12]
@@ -615,6 +677,7 @@ def ask(
             ),
             "revenue_comparison": RevenueComparisonStep(),
             "revenue_drivers": RevenueDriversStep(),
+            "revenue_evolution": RevenueEvolutionStep(),
             "order_count": OrderCountStep(),
         },
         lambda state: state.data.get(
@@ -733,6 +796,26 @@ def ask(
                 tenant_id=principal.tenant_id,
             )
         return sanitize(_order_count_payload(state, order_count, request))
+
+    if state.data.get("evolution"):
+        evolution = state.data["evolution"]
+        if request.thread_id:
+            conversation_store.append_turn(
+                request.thread_id,
+                request.question,
+                rewritten_question=state.data.get("rewritten_question"),
+                periods={"evolution": evolution.get("period")},
+                result={
+                    "capability": "revenue_evolution",
+                    "metric": evolution.get("metric"),
+                    "period": evolution.get("period"),
+                    "completeness": evolution.get("completeness"),
+                },
+                run_id=state.run_id,
+                user_id=principal.user_id,
+                tenant_id=principal.tenant_id,
+            )
+        return sanitize(_evolution_payload(state, evolution, request))
 
     comparison = state.data.get("comparison", {})
 
@@ -1078,6 +1161,7 @@ def _ask_payload(
                 for trace in traces
                 if trace.get("sql_generated")
             ),
+            "completeness": comparison.get("completeness"),
         },
         "result": {
             "valeur_principale": formatted_value,
@@ -1086,6 +1170,7 @@ def _ask_payload(
                 "base": base,
                 "current": current,
                 "change": comparison.get("change"),
+                "completeness": comparison.get("completeness"),
             },
         },
         "trace": {
@@ -1143,6 +1228,119 @@ def _charts(chart: dict[str, Any] | None) -> list[dict[str, Any]]:
     return [chart] if chart else []
 
 
+def _evolution_payload(
+    state: RunState, evolution: dict[str, Any], request: AskRequest
+) -> dict[str, Any]:
+    """Réponse d'évolution mensuelle, au format ADR-008."""
+    definition = semantic.get_measure(evolution.get("metric") or "revenue")
+    traces = list(evolution.get("traces") or ())
+    warnings = list(evolution.get("warnings") or ())
+    period = evolution.get("period") or {}
+    points = list(evolution.get("points") or ())
+    chart = _visualization(state, "revenue_evolution", evolution)
+
+    status = evolution.get("status_filter")
+    if status is None:
+        status_filter = ", ".join(schema.EXCLUDED_STATUSES) + " exclus"
+    else:
+        status_filter = f"seul le statut {status!r} est retenu"
+
+    durations = [
+        int(trace["execution_time_ms"])
+        for trace in traces
+        if isinstance(trace.get("execution_time_ms"), (int, float))
+    ]
+    rows = [
+        int(trace["row_count"])
+        for trace in traces
+        if isinstance(trace.get("row_count"), (int, float))
+    ]
+    span = f"{period.get('start')} → {period.get('end')}"
+
+    return {
+        "status": "done",
+        "run_id": state.run_id,
+        "thread_id": request.thread_id,
+        "question": state.question,
+        "rewritten_question": state.data.get("rewritten_question"),
+        "capability": capability_metadata("revenue_evolution"),
+        "response": evolution.get("answer"),
+        "evidence": {
+            "indicator": definition.id,
+            "indicator_version": definition.version,
+            "formula": definition.formula,
+            "definition": definition.definition,
+            "canonical_definition": canonical_definition(definition),
+            "effective_calculation": effective_calculation(
+                definition,
+                status_filter=status,
+                period=span,
+                limitations=warnings,
+            ),
+            "grain": definition.grain_description or definition.grain,
+            "tables_used": sorted(
+                {f"olist.{column.split('.')[0]}" for column in definition.required_columns}
+            ),
+            "columns_used": [
+                column.split(".")[-1] for column in definition.required_columns
+            ],
+            "filters_applied": {
+                "period": span,
+                "status": status_filter,
+                "region": "aucun filtre",
+                "category": "aucun filtre",
+            },
+            "sql_query": "\n\n".join(
+                str(trace.get("sql_generated"))
+                for trace in traces
+                if trace.get("sql_generated")
+            ),
+            "limitations": warnings,
+            "completeness": evolution.get("completeness"),
+        },
+        "result": {
+            "valeur_principale": None,
+            "unite": schema.CURRENCY,
+            "valeurs_annexes": {
+                "period": period,
+                "points": points,
+                "partial_months": evolution.get("partial_months") or [],
+                "missing_months": evolution.get("missing_months") or [],
+                "completeness": evolution.get("completeness"),
+            },
+        },
+        "trace": {
+            "tool": "get_monthly_revenue",
+            "input": {"periods": state.data.get("evolution_request")},
+            "execution_time_ms": sum(durations) if durations else None,
+            "row_count": sum(rows) if rows else None,
+            "tools": traces,
+            "steps": [
+                event
+                for event in state.event_log
+                if event.get("type") == "step_started"
+            ],
+        },
+        "limitations_globales": {
+            "hors_couverture": (
+                f"Les données Olist couvrent {schema.COVERAGE_START} → "
+                f"{schema.COVERAGE_END}."
+            ),
+            "donnees_manquantes": (
+                "Non évalué par ce parcours ; voir evidence.completeness et "
+                "evidence.limitations."
+            ),
+            "hypotheses": (
+                "Série mensuelle descriptive, sans prévision ; mois absents non "
+                f"fabriqués ; statuts appliqués : {status_filter}."
+            ),
+        },
+        "interpretation": state.data.get("interpretation"),
+        "charts": _charts(chart),
+        "visualization": chart,
+    }
+
+
 def _drivers_payload(
     state: RunState, decomposition: dict[str, Any], request: AskRequest
 ) -> dict[str, Any]:
@@ -1197,6 +1395,7 @@ def _drivers_payload(
             ),
             "limitations": warnings,
             "reconciled": decomposition.get("reconciled"),
+            "completeness": decomposition.get("completeness"),
         },
         "result": {
             "valeur_principale": None,
@@ -1207,6 +1406,7 @@ def _drivers_payload(
                 "change": decomposition.get("change"),
                 "segments": decomposition.get("segments"),
                 "others": decomposition.get("others"),
+                "completeness": decomposition.get("completeness"),
             },
         },
         "trace": {

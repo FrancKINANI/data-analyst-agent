@@ -142,6 +142,7 @@ barre de progression inventée.
 | `GET /api/capabilities` | `list_capabilities()` |
 | `POST /api/ask` | question → réponse structurée (`result`, `charts`, `trace`, `limitations`) ; capacité choisie par le modèle (`capability`) ; `thread_id` optionnel pour un suivi |
 | `POST /api/revenue/drivers` | décomposition de la variation par `category` ou `customer_state`, réconciliée au centime ; pas de causalité |
+| `POST /api/revenue/evolution` | série mensuelle du revenu produits sur une période (issue de `get_monthly_revenue`), avec preuve de complétude et graphique `line` mono-série |
 | `GET /api/conversations/{thread_id}` | tours d'une conversation : question, réécriture, périodes, run, résumé |
 | `POST /api/conversations/{thread_id}/summary` | génère le résumé de session (action explicite, coût d'un appel modèle) |
 | `POST /api/dashboards` | créer / enregistrer une page de tableau de bord |
@@ -163,10 +164,11 @@ s'ajoutent `charts` et `visualization` (premier graphique, ou `null`).
 ### Spec de graphique (ADR-012, amendée par ADR-019)
 
 Une spécification est **déclarative** : l'interface la rend, elle ne l'exécute
-pas. Le seul type livré est `bar` (barres horizontales divergentes, appelées
-« histogramme » dans les premiers textes) ; le rendu multi-séries n'est pas
-implémenté. Un besoin non couvert renvoie `charts: []`, jamais un graphique
-improvisé.
+pas. Deux types sont livrés : `bar` (barres horizontales divergentes, appelées
+« histogramme » dans les premiers textes) et, depuis l'incrément 4, `line`
+(courbe temporelle mono-série sans `emphasis`, sans aire ni interpolation). Le
+rendu multi-séries n'est pas implémenté. Un besoin non couvert renvoie
+`charts: []`, jamais un graphique improvisé.
 
 La cible architecturale est le contrat versionné
 [`chart/v1`](architecture/chart-v1-spec.md) (ADR-019). Les incréments 1 et 2
@@ -186,6 +188,17 @@ négatives restent à droite de zéro pour ne pas heurter les libellés de
 catégorie sur les fenêtres étroites (correctif du 2026-12-24). Preuve et
 mesures de bundle :
 [`chart-v1-increment-3-2026-12-23.md`](validation/chart-v1-increment-3-2026-12-23.md).
+L'incrément 4, livré le 2026-12-25, ajoute le type `line` et le parcours
+`revenue_evolution` (série mensuelle existante de `get_monthly_revenue`, preuve
+structurée générique de complétude, recommandation LLM purement indicative).
+Le renderer `line` Recharts est chargé dans son propre chunk différé
+(`next/dynamic`, `ssr: false`, fallback `role="status"`), trace des segments
+linéaires sans aire (`fill="none"`, `connectNulls={false}`), expose le même
+socle accessible (nom, résumé, tableau alternatif sans colonne d'emphase,
+clavier, thèmes, mouvement réduit) et refuse explicitement une courbe à moins
+de deux points, multi-séries, avec emphase ou sur axe non temporel. Preuve et
+mesures :
+[`chart-v1-increment-4-2026-12-25.md`](validation/chart-v1-increment-4-2026-12-25.md).
 
 ```json
 {
@@ -290,11 +303,11 @@ Deux zones restent aveugles dans l'interface, et elle ne doit pas les combler :
 
 ## Ce qui reste à décider
 
-- Bibliothèque de graphiques : le seul type livré (`bar`) est rendu par
-  Recharts (`recharts@3.11.3`, isolé dans un chunk chargé en différé depuis
-  l'incrément 3) ; les autres types (`line`, barres groupées/empilées,
-  histogramme, etc.) restent hors périmètre jusqu'à leurs incréments
-  respectifs.
+- Bibliothèque de graphiques : les types livrés (`bar` et `line`) sont rendus
+  par Recharts (`recharts@3.11.3`, chacun dans un chunk chargé en différé
+  depuis l'incrément 3, étendu à `line` par l'incrément 4) ; les autres types
+  (barres groupées/empilées, histogramme, nuage, boîte à moustaches, heatmap)
+  restent hors périmètre jusqu'à leurs incréments respectifs.
 - Pagination et export (CSV, PNG) des cartes : export différé par ADR-019.
 - Fédération OIDC et partage entre utilisateurs : hors périmètre du MVP local.
   Les appels passent par le BFF Next.js et l'API exige un principal ;

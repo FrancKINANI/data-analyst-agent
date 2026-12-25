@@ -7,5 +7,17 @@ from agent.packs.olist.workflows.revenue_change import (
     RevenueComparisonStep,
     compare_revenue_periods,
 )
+from agent.packs.olist.workflows.revenue_evolution import (
+    RevenueEvolution,
+    RevenueEvolutionStep,
+    monthly_revenue_evolution,
+)
 
-__all__ = ["RevenueComparison", "RevenueComparisonStep", "compare_revenue_periods"]
+__all__ = [
+    "RevenueComparison",
+    "RevenueComparisonStep",
+    "RevenueEvolution",
+    "RevenueEvolutionStep",
+    "compare_revenue_periods",
+    "monthly_revenue_evolution",
+]
