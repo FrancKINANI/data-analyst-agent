@@ -66,10 +66,10 @@ class LLMConfig:
     # Jamais dans un repr, un log ou une trace d'exception de test.
     api_key: str = field(repr=False)
     base_url: str = "https://integrate.api.nvidia.com/v1"
-    model: str = "nvidia/nemotron-3-ultra-550b-a55b"
+    model: str = "nvidia/nemotron-3.5-super-vl-120b-a12b"
     # Repli optionnel si le modèle principal est indisponible (panne, 429/5xx,
     # délai dépassé). Une chaîne vide désactive le repli.
-    fallback_model: str | None = "nvidia/nemotron-3.5-lightning-30b-a3b"
+    fallback_model: str | None = "nvidia/nemotron-3-ultra-550b-a55b"
     timeout_s: float = 30.0
     temperature: float = 0.0
     # Tarifs facultatifs, par million de tokens. Sans tarif configuré, aucun

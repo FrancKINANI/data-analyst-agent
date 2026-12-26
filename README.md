@@ -220,10 +220,10 @@ avec l’API OpenAI dans l’environnement du processus FastAPI :
 export LLM_API_KEY="votre-clé"
 # Facultatif : surcharge du fournisseur ou du modèle
 export LLM_BASE_URL="https://integrate.api.nvidia.com/v1"
-export LLM_MODEL="nvidia/nemotron-3-ultra-550b-a55b"
+export LLM_MODEL="nvidia/nemotron-3.5-super-vl-120b-a12b"
 # Facultatif : repli si le modèle principal est indisponible
-# (défaut : nvidia/nemotron-3.5-lightning-30b-a3b ; vide désactive le repli)
-export LLM_FALLBACK_MODEL="nvidia/nemotron-3.5-lightning-30b-a3b"
+# (défaut : nvidia/nemotron-3-ultra-550b-a55b ; vide désactive le repli)
+export LLM_FALLBACK_MODEL="nvidia/nemotron-3-ultra-550b-a55b"
 ```
 
 `NVIDIA_NIM_API_KEY` est également accepté à la place de `LLM_API_KEY`. Sans

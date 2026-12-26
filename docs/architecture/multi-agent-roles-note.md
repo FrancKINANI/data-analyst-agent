@@ -57,9 +57,14 @@ pas recommandation.
 **Décision reportée :** le moment venu, les modèles candidats seront testés
 avant de choisir ; cette section n'est qu'une prise de notes en attendant.
 
+**Mise à jour du 2026-12-26** : les défauts du socle sont désormais
+`nvidia/nemotron-3.5-super-vl-120b-a12b` (principal) et
+`nvidia/nemotron-3-ultra-550b-a55b` (repli). Le tableau ci-dessous reste la
+photographie du 2026-12-16.
+
 | Rôle | Modèle NIM retenu | Repli / alternative NIM | Pourquoi ce choix | Mesuré ? |
 |---|---|---|---|---|
-| Planner/Orchestrator | `nvidia/nemotron-3-ultra-550b-a55b` | `nvidia/nemotron-3.5-lightning-30b-a3b` | modèle principal actuel du socle | principal en HTTP 503 le 2026-12-16 ; repli utilisé et mesuré en campagne D1 |
+| Planner/Orchestrator | `nvidia/nemotron-3-ultra-550b-a55b` | `nvidia/nemotron-3.5-lightning-30b-a3b` | modèle principal du socle au 2026-12-16 | principal en HTTP 503 le 2026-12-16 ; repli utilisé et mesuré en campagne D1 |
 | Code Generator | `bigcode/starcoder2-15b` | `poolside/laguna-xs-2.1`, `qwen/qwen4-35b-a3b` | seul identifiant explicitement orienté code du catalogue | non testé |
 | Code Reviewer | `poolside/laguna-xs-2.1` | `bigcode/starcoder2-15b`, `moonshotai/kimi-k3.1-pro` | famille code ; « gros contexte » non vérifiable via `/models` | non testé |
 | Math/Stats Reasoning | `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` | `nvidia/nemotron-3.5-lightning-30b-a3b`, `qwen/qwen4-35b-a3b` | seul identifiant `reasoning` explicite du catalogue | non testé |

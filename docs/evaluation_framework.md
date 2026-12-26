@@ -77,8 +77,8 @@ export LLM_PRICE_OUTPUT_PER_1M=…
 # Facultatif, défaut 30000 ms :
 export LLM_EVAL_LATENCY_MS=30000
 # Facultatif : repli si le modèle principal est indisponible
-# (défaut : nvidia/nemotron-3.5-lightning-30b-a3b ; vide désactive le repli)
-export LLM_FALLBACK_MODEL="nvidia/nemotron-3.5-lightning-30b-a3b"
+# (défaut : nvidia/nemotron-3-ultra-550b-a55b ; vide désactive le repli)
+export LLM_FALLBACK_MODEL="nvidia/nemotron-3-ultra-550b-a55b"
 PYTHONPATH=src python -m pytest -m llm -q
 ```
 

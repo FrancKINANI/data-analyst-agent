@@ -305,7 +305,7 @@ bornée aux sources autorisées (ADR-004, docs/knowledge/semantic-layer.md).
 
 ### Note d'exécution — feature 004, repli et campagne 2026-12-16
 
-- **Repli modèle** : `LLM_FALLBACK_MODEL` (défaut
+- **Repli modèle** : `LLM_FALLBACK_MODEL` (défaut à cette date
   `nvidia/nemotron-3.5-lightning-30b-a3b`) bascule une seule fois sur 429/5xx,
   panne réseau ou délai ; pas de repli sur 401/403 ni sur réponse invalide. Les
   traces consignent le modèle réellement utilisé, le repli et les erreurs des
@@ -374,7 +374,7 @@ déclarent non livré. Elle ne crée aucune phase et ne coche rien par analogie.
 - [x] Rejouer les captures avec le vrai fournisseur et vérifier que les états restent identiques — cinq écrans réels dans `docs/validation/screenshots/provider-real/`, reproductibles par `npm run validate:browser:real` ; les états de panne et de retry restent couverts par les fournisseurs factices
 - [ ] Étendre le test de redémarrage PostgreSQL aux accès concurrents (N5 n'a été mesuré que séquentiellement)
 - [ ] Fiabiliser le chemin LLM du suivi temporel (ambiguïté signalée, dates explicites, mois/trimestres nommés, décalages faux, délais) — 24/36 corrects le 2026-12-16 sous repli ; aucun prompt modifié
-- [ ] Re-mesurer les suivis après correctif et mesurer le modèle principal (`nvidia/nemotron-3-ultra-550b-a55b`) dès qu'il répond (HTTP 503 pendant la campagne)
+- [ ] Re-mesurer les suivis après correctif avec les défauts LLM actuels (principal `nvidia/nemotron-3.5-super-vl-120b-a12b`, repli `nvidia/nemotron-3-ultra-550b-a55b`) ; aucun essai réel avec ces défauts à ce jour (le principal `nvidia/nemotron-3-ultra-550b-a55b` avait répondu HTTP 503 pendant la campagne du 2026-12-16)
 - [ ] D4 : mesurer le coût USD (tarifs `LLM_PRICE_*` non configurés) et la charge multi-principaux
 - [ ] Réessai de validation avec message d'erreur dans l'interpréteur (manque MGH non livré)
 

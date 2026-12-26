@@ -72,8 +72,11 @@ def test_config_prefers_llm_api_key_and_reads_environment(monkeypatch) -> None:
 
 def test_config_has_a_fallback_model_and_can_disable_it_with_env(monkeypatch) -> None:
     monkeypatch.setenv("NVIDIA_NIM_API_KEY", "nim-key")
+    monkeypatch.delenv("LLM_MODEL", raising=False)
     monkeypatch.delenv("LLM_FALLBACK_MODEL", raising=False)
-    assert LLMConfig.from_env().fallback_model == "nvidia/nemotron-3.5-lightning-30b-a3b"
+    config = LLMConfig.from_env()
+    assert config.model == "nvidia/nemotron-3.5-super-vl-120b-a12b"
+    assert config.fallback_model == "nvidia/nemotron-3-ultra-550b-a55b"
 
     monkeypatch.setenv("LLM_FALLBACK_MODEL", " modele-repli ")
     assert LLMConfig.from_env().fallback_model == "modele-repli"

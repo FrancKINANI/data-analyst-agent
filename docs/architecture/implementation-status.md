@@ -17,7 +17,10 @@ correctif frontend du **2026-12-24** (marqueur ponctuel pour une valeur nulle,
 puis pour l'**incrément 4 livré le 2026-12-25** (type `line` de bout en bout,
 parcours `revenue_evolution` sur la série existante de `get_monthly_revenue`,
 preuve structurée générique de complétude, recommandation indicative tracée,
-renderer Recharts `line` chargé en différé). Les documents d’architecture, le
+renderer Recharts `line` chargé en différé). Enfin, le **2026-12-26**, les
+défauts LLM passent à `nvidia/nemotron-3.5-super-vl-120b-a12b` (principal) et
+`nvidia/nemotron-3-ultra-550b-a55b` (repli), et la preuve de complétude valide
+strictement les booléens et les périodes ISO. Les documents d’architecture, le
 README et la roadmap résument ce fichier.
 `implemented` signifie que le parcours est réalisé et qu’un test correspondant
 existe. `partial` indique une capacité utilisable dont une partie importante du
@@ -36,7 +39,7 @@ distinguées des preuves E2E et ne sont pas réputées validées en intégration
 | Lecture SQL bornée et outils analytiques | implemented | `src/agent/core/guard.py`, `postgres.py`, `src/agent/packs/olist/tools.py` | `tests/test_guard.py`, `tests/test_tools.py`, `tests/test_integration.py` | SQL statique par outil ; linter lexical en défense complémentaire ; plafond/timeout configurés | 2026-12-12 |
 | Introspection de schéma autorisé | implemented | `src/agent/core/introspection.py`, route `/api/sources/{id}/schema` | `tests/test_introspection.py`, `tests/test_api.py` | métadonnées seulement ; tables de l’allowlist ; plafond et troncature ; aucune exploration des lignes | 2026-12-12 |
 | Sélection de capacités par modèle | implemented | `src/agent/core/capabilities.py`, `src/api/main.py` (`/api/ask`) | `tests/test_capabilities.py`, `tests/test_api.py` | catalogue fermé et arguments validés ; limité aux capacités enregistrées | 2026-12-12 |
-| Interprétation en langage naturel | implemented | `src/agent/packs/olist/workflows/interpret_question.py`, `src/agent/core/llm/` | `tests/test_interpret_question.py`, `tests/test_llm.py`, `tests/test_llm_tracing.py` | fournisseur compatible OpenAI configuré requis ; modèle retourne des paramètres, pas du SQL ; repli optionnel `LLM_FALLBACK_MODEL` sur indisponibilité (défaut `nvidia/nemotron-3.5-lightning-30b-a3b`) sans masquer l'échec d'authentification ni les réponses invalides | 2026-12-16 |
+| Interprétation en langage naturel | implemented | `src/agent/packs/olist/workflows/interpret_question.py`, `src/agent/core/llm/` | `tests/test_interpret_question.py`, `tests/test_llm.py`, `tests/test_llm_tracing.py` | fournisseur compatible OpenAI configuré requis ; modèle retourne des paramètres, pas du SQL ; repli optionnel `LLM_FALLBACK_MODEL` sur indisponibilité (défaut `nvidia/nemotron-3-ultra-550b-a55b`) sans masquer l'échec d'authentification ni les réponses invalides | 2026-12-16 |
 | SQL généré contrôlé (Text-to-SQL) | planned | Aucun exécuteur de SQL généré | `tests/test_guard.py` prouve le refus de requêtes dangereuses, pas une génération contrôlée | Les six conditions d’ADR-005 restent un verrou ; aucune génération libre ou exécution de SQL de modèle n’est activée | 2026-12-12 |
 | Comparaison des périodes de revenu (US1) | implemented | `src/agent/packs/olist/workflows/revenue_change.py`, `analysis/period_comparison.py`, `analysis/variation_qualification.py` | `tests/test_period_comparison.py`, `tests/test_evaluation.py`, `tests/test_variation_qualification.py`, `tests/test_integration.py` | définition Olist du revenu seulement ; mois incomplets et mois vides signalés ; une variation sur base faible est qualifiée (N1) mais le seuil reste un choix produit documenté | 2026-12-14 |
 | Contrat de preuve et métadonnée de capacité (ADR-008, ADR-018) | implemented | `src/api/main.py` (`capability_metadata`, `canonical_definition`, `effective_calculation`), `src/agent/core/capabilities.py` | `tests/test_api.py`, `tests/test_capabilities.py` | définit la formule canonique, le filtre effectif et la portée ; la définition de `measures.json` n'est jamais réécrite ; `kind=conversation` documenté, sans espace de travail | 2026-12-14 |
@@ -170,11 +173,15 @@ possible par `BUDGET_DAILY_CALLS`, `BUDGET_DAILY_TOKENS` ou
 
 ## Repli de modèle — 2026-12-16
 
-Le modèle principal par défaut reste `nvidia/nemotron-3-ultra-550b-a55b`. Lors
-d’une campagne réelle, le fournisseur a répondu HTTP 503 à chaque appel de ce
-modèle. `OpenAICompatibleLLM` bascule désormais **une seule fois** vers
-`LLM_FALLBACK_MODEL` (défaut `nvidia/nemotron-3.5-lightning-30b-a3b`, chaîne
-vide pour désactiver) si le modèle principal est indisponible : HTTP 429/5xx,
+Lors de la campagne réelle du 2026-12-16, le modèle principal d’alors
+(`nvidia/nemotron-3-ultra-550b-a55b`) a répondu HTTP 503 à chaque appel.
+**Défauts au 2026-12-26** : modèle principal
+`nvidia/nemotron-3.5-super-vl-120b-a12b`, repli
+`nvidia/nemotron-3-ultra-550b-a55b` (chaîne vide pour désactiver). Ces nouveaux
+défauts sont couverts par les tests de configuration, pas par une campagne
+réelle ; aucune stabilité LLM n’est déclarée. `OpenAICompatibleLLM` bascule
+**une seule fois** vers `LLM_FALLBACK_MODEL` si le modèle principal est
+indisponible : HTTP 429/5xx,
 erreur réseau ou délai dépassé. Les erreurs 401/403 et les réponses invalides
 ne déclenchent pas de repli. Les traces consignent le modèle réellement utilisé,
 `fallback_used` et `model_attempt_errors` ; la clé n’est jamais journalisée.
@@ -193,8 +200,8 @@ La couche repli LLM est mesurée séparément par
 `tests/test_followup_stability.py` (`-m llm`) sur 36 essais (matrice contextes
 trimestre/mois × décalages trimestre/mois/année + cas ambigu, trois
 répétitions). Le 2026-12-16, le modèle principal a répondu HTTP 503 à chaque
-appel : tous les essais ont utilisé `nvidia/nemotron-3.5-lightning-30b-a3b` via
-`LLM_FALLBACK_MODEL`. Résultat : **24/36 corrects**, 7 clarifications
+appel : tous les essais ont utilisé le repli d’alors
+`nvidia/nemotron-3.5-lightning-30b-a3b` via `LLM_FALLBACK_MODEL`. Résultat : **24/36 corrects**, 7 clarifications
 inattendues, 2 décalages faux, 3 ambiguïtés résolues sans clarification ;
 68 appels sur 73 avec usage rapporté, 268 206 jetons rapportés, latence médiane
 112,5 s par essai. Aucun prompt n’a été modifié. Détail, classification des

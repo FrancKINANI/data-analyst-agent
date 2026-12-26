@@ -36,7 +36,7 @@ actuels ; constats de la validation de bout en bout.
     (ci-dessous) : D4 n’est pas déclaré clôturé.
   - **Disponibilité du modèle (2026-12-16)** : le client compatible OpenAI
     bascule une seule fois vers `LLM_FALLBACK_MODEL` (défaut
-    `nvidia/nemotron-3.5-lightning-30b-a3b`) si le modèle principal est
+    `nvidia/nemotron-3-ultra-550b-a55b`) si le modèle principal est
     indisponible (429/5xx, réseau, délai), sans repli sur 401/403 ni sur une
     réponse invalide. Les traces consignent le modèle réellement utilisé et le
     repli éventuel ; les tests unitaires couvrent ce contrat.
