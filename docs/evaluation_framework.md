@@ -79,9 +79,8 @@ export LLM_FALLBACK_PRICE_OUTPUT_PER_1M=…
 # Facultatif, défaut 30000 ms :
 export LLM_EVAL_LATENCY_MS=30000
 # Facultatif : repli si le modèle principal est indisponible
-# (défaut : nvidia/nemotron-3-ultra-550b-a55b ; vide désactive le repli)
-# Vérifié le 2026-12-26 : ce défaut répond HTTP 404 sur le compte testé.
-export LLM_FALLBACK_MODEL="nvidia/nemotron-3-ultra-550b-a55b"
+# (défaut : nvidia/nemotron-3.5-lightning-30b-a3b ; vide désactive le repli)
+export LLM_FALLBACK_MODEL="nvidia/nemotron-3.5-lightning-30b-a3b"
 PYTHONPATH=src python -m pytest -m llm -q
 ```
 
@@ -130,9 +129,10 @@ La campagne réduite du 2026-12-26 (6 scénarios, 1 répétition, timeout 30 s,
 modèles isolés) mesure le nouveau principal `super-vl-120b-a12b` à **11/12
 corrects** (échec unique : ambiguïté résolue sans clarification), 49 120 jetons
 rapportés et une latence médiane de 20,4 s par essai. `lightning-30b-a3b` tombe
-à **0/12** à 30 s (34 timeouts sur 43 tentatives), et le repli par défaut
-`ultra-550b-a55b` répond HTTP 404. Une seule répétition : ces résultats ne sont
-pas comparables terme à terme aux 24/36 du 2026-12-16. Détail :
+à **0/12** à 30 s (34 timeouts sur 43 tentatives) et devient le repli par défaut
+après le retrait du repli précédent, qui répondait HTTP 404. Une seule
+répétition : ces résultats ne sont pas comparables terme à terme aux 24/36 du
+2026-12-16. Détail :
 [`validation/llm-reliability-2026-12-26.md`](validation/llm-reliability-2026-12-26.md).
 
 ## 3. Évaluation humaine — prévue
@@ -201,7 +201,7 @@ avant exécution pour éviter de juger après coup.
 | Critère | Définition mesurable | Recueil | Statut |
 |---|---|---|---|
 | Compréhension de l’intention | Part des tours où la capacité (ou la clarification) observée correspond à l’étiquette attendue, sur un jeu d’au moins 30 questions dont 10 non analytiques | Étiquettes écrites avant exécution ; comparaison automatique | Non instrumenté ; les tests `llm` couvrent 3 cas analytiques |
-| Rétention du contexte | Part des suivis dont la période, la dimension et les filtres réécrits correspondent à l’attendu, sur trois formulations répétées | Réécriture comparée à une référence ; répétition pour la stabilité | **24/36 le 2026-12-16** (36 essais, repli `lightning-30b-a3b`, modèle principal en HTTP 503) ; 12 échecs (7 clarifications, 2 décalages faux, 3 ambiguïtés non clarifiées) ; **11/12 le 2026-12-26** pour le principal `super-vl-120b-a12b` (12 essais, 1 répétition, timeout 30 s ; ambiguïté non clarifiée), **0/12** pour `lightning-30b-a3b` à 30 s ; 9/9 le 2026-12-14 reste historique (n = 9, `ultra-550b`) ; résolveur déterministe : 37 tests sans réseau, non mélangés ; petits échantillons, pas une garantie |
+| Rétention du contexte | Part des suivis dont la période, la dimension et les filtres réécrits correspondent à l’attendu, sur trois formulations répétées | Réécriture comparée à une référence ; répétition pour la stabilité | **24/36 le 2026-12-16** (36 essais, repli `lightning-30b-a3b`, modèle principal en HTTP 503) ; 12 échecs (7 clarifications, 2 décalages faux, 3 ambiguïtés non clarifiées) ; **11/12 le 2026-12-26** pour le principal `super-vl-120b-a12b` (12 essais, 1 répétition, timeout 30 s ; ambiguïté non clarifiée), **0/12** pour `lightning-30b-a3b` à 30 s ; 9/9 le 2026-12-14 reste historique (n = 9, modèle retiré depuis) ; résolveur déterministe : 37 tests sans réseau, non mélangés ; petits échantillons, pas une garantie |
 | Qualité de la clarification | (a) part des clarifications suivies d’un tour réussi ; (b) part des clarifications inutiles, c’est-à-dire portant sur une question que le catalogue permettait de traiter ; (c) note humaine 1–5 de spécificité | Journal des tours + grille humaine | Non mesuré ; observations qualitatives seulement |
 | Pertinence des suggestions | Part des suggestions suivies d’une action de l’utilisateur, et respect du plafond d’une suggestion par réponse | Journal des suggestions + clics | Non mesuré |
 | Taux d’outils non nécessaires | Part des tours étiquetés « conversation » ayant déclenché au moins un outil de données | Spans `step.*` et traces d’outils par exécution | Mesurable sans nouveau code ; non mesuré |

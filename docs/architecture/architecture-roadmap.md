@@ -42,14 +42,15 @@ actuels ; constats de la validation de bout en bout.
     D4 n’est pas déclaré clôturé.
   - **Disponibilité du modèle (2026-12-16, vérifiée le 2026-12-26)** : le client
     compatible OpenAI bascule une seule fois vers `LLM_FALLBACK_MODEL` (défaut
-    `nvidia/nemotron-3-ultra-550b-a55b`) si le modèle principal est
+    `nvidia/nemotron-3.5-lightning-30b-a3b`) si le modèle principal est
     indisponible (429/5xx, réseau, délai), sans repli sur 401/403 ni sur une
     réponse invalide. Les traces consignent le modèle réellement utilisé et le
     repli éventuel ; les tests unitaires couvrent ce contrat. La vérification
     réelle du 2026-12-26 montre que le principal
     `nvidia/nemotron-3.5-super-vl-120b-a12b` répond (11/12 sur la campagne
-    réduite à 30 s), mais que le repli par défaut `ultra-550b-a55b` renvoie
-    **HTTP 404** et que `lightning-30b-a3b` échoue à 30 s (0/12, timeouts).
+    réduite à 30 s) ; le candidat de repli précédent, en **HTTP 404**, a été
+    retiré. `lightning-30b-a3b` est le repli par défaut mais échoue à 30 s
+    (0/12, timeouts) et reste à re-mesurer à timeout plus élevé.
 - **Mesuré ou vérifié, sans garantie générale**
   - **D1 — résolveur déterministe** : vérifié par 37 tests sans réseau
     (`tests/test_temporal.py`). Les expressions relatives reconnues
@@ -90,9 +91,9 @@ actuels ; constats de la validation de bout en bout.
     temporel par repli LLM échouait sur 12 des 36 essais mesurés le 2026-12-16
     (dont l’ambiguïté 3/3) et le modèle principal mesure 11/12 le 2026-12-26
     sur une campagne réduite à une répétition (ambiguïté toujours non
-    clarifiée). Le repli par défaut `ultra-550b-a55b` répond HTTP 404 ; la
-    matrice ne couvre ni la qualité des réponses, ni les conversations qui
-    changent de sujet. Aucun prompt n’a été modifié.
+    clarifiée). Le repli par défaut est `lightning-30b-a3b` ; la matrice ne
+    couvre ni la qualité des réponses, ni les conversations qui changent de
+    sujet. Aucun prompt n’a été modifié.
 - **Reporté aux phases suivantes**
   - Niveaux 3–4 de persistance des conversations (liste, reprise dans
     l’interface, cycle de vie) → phase 1.
@@ -294,7 +295,7 @@ graphique, supervision), reproductible par `npm run validate:browser:real`.
 Le point encore ouvert est la stabilité des suivis relatifs (D1). Le résolveur
 déterministe est vérifié séparément (37 tests sans réseau). Le 2026-12-14,
 9 suivis sur 9 étaient corrects sur trois formulations répétées avec un seul
-modèle (`ultra-550b`) : absence de défaut sur neuf essais, pas une garantie.
+modèle (retiré depuis) : absence de défaut sur neuf essais, pas une garantie.
 L’extension du 2026-12-16 a exécuté 36 essais (décalages trimestre/mois/année et
 seconde formulation de contexte) ; tous sont passés par le repli
 `lightning-30b-a3b` car le principal répondait HTTP 503, et **24 sur 36

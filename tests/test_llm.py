@@ -76,7 +76,7 @@ def test_config_has_a_fallback_model_and_can_disable_it_with_env(monkeypatch) ->
     monkeypatch.delenv("LLM_FALLBACK_MODEL", raising=False)
     config = LLMConfig.from_env()
     assert config.model == "nvidia/nemotron-3.5-super-vl-120b-a12b"
-    assert config.fallback_model == "nvidia/nemotron-3-ultra-550b-a55b"
+    assert config.fallback_model == "nvidia/nemotron-3.5-lightning-30b-a3b"
 
     monkeypatch.setenv("LLM_FALLBACK_MODEL", " modele-repli ")
     assert LLMConfig.from_env().fallback_model == "modele-repli"

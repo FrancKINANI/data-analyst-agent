@@ -222,10 +222,8 @@ export LLM_API_KEY="votre-clé"
 export LLM_BASE_URL="https://integrate.api.nvidia.com/v1"
 export LLM_MODEL="nvidia/nemotron-3.5-super-vl-120b-a12b"
 # Facultatif : repli si le modèle principal est indisponible
-# (défaut : nvidia/nemotron-3-ultra-550b-a55b ; vide désactive le repli)
-# Vérifié le 2026-12-26 : ce modèle de repli par défaut répond HTTP 404 sur le
-# compte testé ; le principal super-vl-120b-a12b répond, lui, correctement.
-export LLM_FALLBACK_MODEL="nvidia/nemotron-3-ultra-550b-a55b"
+# (défaut : nvidia/nemotron-3.5-lightning-30b-a3b ; vide désactive le repli)
+export LLM_FALLBACK_MODEL="nvidia/nemotron-3.5-lightning-30b-a3b"
 ```
 
 `NVIDIA_NIM_API_KEY` est également accepté à la place de `LLM_API_KEY`. Sans
@@ -318,8 +316,8 @@ sur PostgreSQL, puis le lint, les tests et le build de l’interface.
   — résolveur déterministe vérifié, campagne de repli LLM (24/36 corrects sous
   `lightning-30b-a3b`, modèle principal indisponible) et limites.
 - [Fiabilité LLM — nouveaux modèles (2026-12-26)](docs/validation/llm-reliability-2026-12-26.md)
-  — principal `super-vl-120b-a12b` 11/12 corrects à 30 s, repli par défaut
-  `ultra-550b-a55b` en HTTP 404, `lightning-30b-a3b` à 0/12 à 30 s.
+  — principal `super-vl-120b-a12b` 11/12 corrects à 30 s ; l’ancien repli
+  (HTTP 404) est remplacé par `lightning-30b-a3b`, mesuré à 0/12 à 30 s.
 - [Guide de l’interface](web/README.md) — pages, relais API et commandes de
   l’interface frontale.
 - [Spécification](specs/001-enterprise-data-agent/spec.md) et

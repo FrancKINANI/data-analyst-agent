@@ -1,10 +1,11 @@
 # Fiabilité LLM — campagne du 2026-12-26 (nouveaux modèles)
 
-Cette campagne courte vérifie le changement de configuration effectué le
-2026-12-26 (principal `nvidia/nemotron-3.5-super-vl-120b-a12b`, repli
-`nvidia/nemotron-3-ultra-550b-a55b`) et compare le principal au repli candidat
-`nvidia/nemotron-3.5-lightning-30b-a3b` sur les scénarios de suivi temporel.
-Elle ne déclare ni la stabilité conversationnelle acquise, ni D4 clôturé.
+Cette campagne courte vérifie la configuration du 2026-12-26 (principal
+`nvidia/nemotron-3.5-super-vl-120b-a12b`, repli
+`nvidia/nemotron-3.5-lightning-30b-a3b`) et compare le principal au repli sur
+les scénarios de suivi temporel. Un candidat de repli testé ce jour-là a
+renvoyé HTTP 404 et a été retiré. Elle ne déclare ni la stabilité
+conversationnelle acquise, ni D4 clôturé.
 
 ## 1. Environnement et protocole
 
@@ -27,17 +28,17 @@ comparer directement les taux avec les 24/36 du 2026-12-16. Le harnais
 `last_attempts` du client (modèle, statut, erreur, usage par tentative) afin
 d’appliquer la comptabilité D4 par tentative.
 
-### Pré-vol (deux appels minimaux, hors matrice)
+### Pré-vol (appels minimaux, hors matrice)
 
 | Modèle | Résultat | Latence | Usage |
 |---|---|---:|---|
 | `nvidia/nemotron-3.5-super-vl-120b-a12b` | OK | ~1,5 s | 30 entrée / 96 sortie |
-| `nvidia/nemotron-3-ultra-550b-a55b` (repli par défaut) | **HTTP 404** (`provider_invalid_response`) | ~0,4 s | aucun |
+| Candidat de repli testé ce jour-là (retiré depuis) | **HTTP 404** (`provider_invalid_response`) | ~0,4 s | aucun |
 | `nvidia/nemotron-3.5-lightning-30b-a3b` | OK | ~3,3 s | 30 entrée / 218 sortie |
 
-`ultra-550b-a55b` figure pourtant dans `GET /models` ; deux tentatives réelles
-ont renvoyé HTTP 404. **Le repli par défaut actuel est inutilisable** et n’a
-donc pas été inclus dans la matrice.
+Ce candidat figurait pourtant dans `GET /models` ; deux tentatives réelles ont
+renvoyé HTTP 404. **Il était inutilisable comme repli** et n’a donc pas été
+inclus dans la matrice ; il a été retiré et remplacé par `lightning-30b-a3b`.
 
 ## 2. Résultats par modèle
 
@@ -88,8 +89,8 @@ donc pas été inclus dans la matrice.
 **Établi le 2026-12-26 :**
 - `super-vl-120b-a12b` répond correctement aux 11 scénarios non ambigus dans le
   délai par défaut de 30 s, avec un usage fournisseur complet.
-- Le repli par défaut `ultra-550b-a55b` renvoie HTTP 404 et ne peut pas servir
-  de repli.
+- Le candidat de repli testé ce jour-là renvoie HTTP 404 et ne peut pas servir
+  de repli ; il a été retiré.
 - `lightning-30b-a3b` échoue à 30 s sur cette matrice (timeouts massifs) ; son
   usage précédent à 120 s reste incomplet (24/36).
 - L’ambiguïté « et celle d’avant ? » n’est toujours pas clarifiée par le

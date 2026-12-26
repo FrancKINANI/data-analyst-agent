@@ -57,21 +57,21 @@ pas recommandation.
 **Décision reportée :** le moment venu, les modèles candidats seront testés
 avant de choisir ; cette section n'est qu'une prise de notes en attendant.
 
-**Mise à jour du 2026-12-26** : les défauts du socle sont désormais
+**Mise à jour du 2026-12-26** : les défauts du socle sont
 `nvidia/nemotron-3.5-super-vl-120b-a12b` (principal) et
-`nvidia/nemotron-3-ultra-550b-a55b` (repli). La campagne réduite du 2026-12-26
-mesure le principal à 11/12 corrects à 30 s ; le repli `ultra-550b-a55b` répond
-HTTP 404 et `lightning-30b-a3b` échoue à 30 s (0/12). Le tableau ci-dessous
-reste la photographie du 2026-12-16.
+`nvidia/nemotron-3.5-lightning-30b-a3b` (repli). La campagne réduite du
+2026-12-26 mesure le principal à 11/12 corrects à 30 s ; `lightning-30b-a3b`
+échoue à 30 s (0/12). Le tableau ci-dessous reste la photographie du
+2026-12-16.
 
 | Rôle | Modèle NIM retenu | Repli / alternative NIM | Pourquoi ce choix | Mesuré ? |
 |---|---|---|---|---|
-| Planner/Orchestrator | `nvidia/nemotron-3-ultra-550b-a55b` | `nvidia/nemotron-3.5-lightning-30b-a3b` | modèle principal du socle au 2026-12-16 | principal en HTTP 503 le 2026-12-16 ; repli utilisé et mesuré en campagne D1 |
+| Planner/Orchestrator | `nvidia/nemotron-3.5-super-vl-120b-a12b` | `nvidia/nemotron-3.5-lightning-30b-a3b` | modèle principal du socle depuis le 2026-12-26 | principal 11/12 le 2026-12-26 ; repli 0/12 à 30 s |
 | Code Generator | `bigcode/starcoder2-15b` | `poolside/laguna-xs-2.1`, `qwen/qwen4-35b-a3b` | seul identifiant explicitement orienté code du catalogue | non testé |
 | Code Reviewer | `poolside/laguna-xs-2.1` | `bigcode/starcoder2-15b`, `moonshotai/kimi-k3.1-pro` | famille code ; « gros contexte » non vérifiable via `/models` | non testé |
 | Math/Stats Reasoning | `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` | `nvidia/nemotron-3.5-lightning-30b-a3b`, `qwen/qwen4-35b-a3b` | seul identifiant `reasoning` explicite du catalogue | non testé |
 | Chart/Dashboard Analysis | `nvidia/nemotron-3.5-super-vl-120b-a12b` | `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` | seul modèle vision-langage explicite (`vl`) | non testé |
-| Financial Metrics | **aucun modèle finance sur ce NIM** ; garder la couche sémantique déterministe | à défaut `nvidia/nemotron-3-ultra-550b-a55b` ou `moonshotai/kimi-k3.1-pro` | la justesse des KPI vient de la couche sémantique et de l'oracle SQL, pas d'un modèle | couche déterministe couverte par tests ; rôle LLM non testé |
+| Financial Metrics | **aucun modèle finance sur ce NIM** ; garder la couche sémantique déterministe | à défaut `moonshotai/kimi-k3.1-pro` | la justesse des KPI vient de la couche sémantique et de l'oracle SQL, pas d'un modèle | couche déterministe couverte par tests ; rôle LLM non testé |
 
 Modèles utiles aux phases ultérieures (également présents, non testés) :
 

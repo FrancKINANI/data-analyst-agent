@@ -17,7 +17,7 @@ Archive locale facultative : définir `FOLLOWUP_EVIDENCE_DIR` pour écrire un JS
 par scénario. Les réponses brutes du modèle (JSON analysé + usage rapporté) y
 sont conservées ; aucune clé ni en-tête d'authentification n'est enregistrée.
 Le client réel bascule sur `LLM_FALLBACK_MODEL` (défaut
-`nvidia/nemotron-3-ultra-550b-a55b`) si le modèle principal est
+`nvidia/nemotron-3.5-lightning-30b-a3b`) si le modèle principal est
 indisponible ; chaque essai consigne le modèle réellement utilisé et les échecs
 d'accessibilité du modèle principal.
 """

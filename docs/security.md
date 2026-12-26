@@ -83,7 +83,7 @@ honnête ou une clarification — jamais un SQL approximatif.
   retire aussi de son `repr` (un échec de test ne peut pas la recopier dans le
   journal de campagne).
 - Le client compatible OpenAI peut se replier **une seule fois** vers
-  `LLM_FALLBACK_MODEL` (défaut `nvidia/nemotron-3-ultra-550b-a55b`) si le
+  `LLM_FALLBACK_MODEL` (défaut `nvidia/nemotron-3.5-lightning-30b-a3b`) si le
   modèle principal est indisponible (délai dépassé, panne réseau, HTTP 429 ou
   5xx). Le repli utilise la même clé et la même URL de base ; il n'intervient
   ni sur une erreur d'authentification (401/403) ni sur une réponse invalide.
