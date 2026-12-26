@@ -24,7 +24,11 @@ def _read_limit(name: str, default: int) -> int:
 
 
 class DailyUsageBudget:
-    """Compteurs SQLite atomiques partagés entre requêtes et workers."""
+    """Compteurs SQLite atomiques partagés entre requêtes et workers.
+
+    `calls` compte les requêtes fournisseur réellement tentées, repli compris :
+    un appel logique qui bascule sur le modèle de repli consomme deux appels.
+    """
 
     def __init__(
         self,
@@ -83,7 +87,7 @@ class DailyUsageBudget:
                 )
 
     def reserve_call(self, principal_id: str) -> None:
-        """Réserve un appel avant de contacter le LLM."""
+        """Réserve un appel avant chaque tentative réseau, repli compris."""
         with self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             calls, tokens, _ = self._usage(connection, principal_id)
@@ -107,7 +111,7 @@ class DailyUsageBudget:
         *,
         usage_estimated: bool,
     ) -> None:
-        """Débite l'usage réel ou le pire-cas après chaque appel LLM."""
+        """Débite l'usage réel ou le pire-cas de chaque tentative LLM."""
         token_count = prompt_tokens + completion_tokens
         exceeded = False
         with self._connect() as connection:
@@ -158,6 +162,10 @@ class DailyUsageBudget:
             # consommation mesurée. Le budget est débité du total, dont une
             # partie seulement est rapportée par le fournisseur.
             "accounting": {
+                "calls_source": (
+                    "tentatives fournisseur réelles, repli compris : un appel "
+                    "logique qui bascule sur le repli compte deux appels"
+                ),
                 "reported_tokens": reported,
                 "reported_source": "usage renvoyé par le fournisseur",
                 "estimated_tokens": estimated,

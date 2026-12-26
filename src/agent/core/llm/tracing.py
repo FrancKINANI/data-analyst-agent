@@ -5,6 +5,11 @@ réseau tel qu'il est, sans mélanger le temps du modèle avec le temps de
 validation ou de SQL. Aucun contenu de prompt n'est tracé : seulement le
 fournisseur, le modèle, le statut et la durée.
 
+Un appel logique peut produire plusieurs tentatives fournisseur (principal puis
+repli). Chaque tentative réelle est comptée par le budget et détaillée dans la
+span `model_attempts` : appels, jetons et coût reflètent ce qui a été demandé
+au fournisseur, pas seulement la tentative qui a répondu.
+
 La span porte le `run_id` mais pas encore de `parent_id` : le runner ne partage
 pas l'identifiant de sa span d'étape avec les étapes. La corrélation se fait
 donc par run, ce qui suffit au monitoring actuel.
@@ -38,7 +43,7 @@ class UsageBudget(Protocol):
 
 
 class TracedLLM:
-    """Délègue à un client `LLM` en écrivant une span par appel."""
+    """Délègue à un client `LLM` en écrivant une span par appel logique."""
 
     def __init__(
         self,
@@ -68,7 +73,18 @@ class TracedLLM:
 
     def complete_json(self, system: str, user: str) -> dict[str, Any]:
         if self._budget is not None and self._principal_id is not None:
-            self._budget.reserve_call(self._principal_id)
+            installer = getattr(self._inner, "set_attempt_guard", None)
+            if callable(installer):
+                # Le client réel appelle le garde avant chaque tentative réseau :
+                # un repli réserve donc bien un second appel avant de partir.
+                previous_guard = installer(self._reserve_attempt)
+            else:
+                # Clients minimaux (fakes, tests) : une seule tentative connue.
+                previous_guard = None
+                self._reserve_attempt(None)
+        else:
+            installer = None
+            previous_guard = None
 
         span = self._recorder.start(
             SPAN_NAME,
@@ -78,76 +94,131 @@ class TracedLLM:
             provider=type(self._inner).__name__,
             model=self.model,
         )
+        error: Exception | None = None
+        result: dict[str, Any] | None = None
         try:
             result = self._inner.complete_json(system, user)
-        except Exception as error:
-            try:
-                usage = self._usage_metrics()
-                self._charge_usage(usage)
-            except Exception as budget_error:
-                error = budget_error
-            span.finish(
-                status="error",
-                error=f"{type(error).__name__}: {error}",
-                **self._observability(usage),
-            )
-            self._recorder.record(span)
-            raise error
+        except Exception as caught:
+            error = caught
+        finally:
+            if callable(installer):
+                installer(previous_guard)
 
-        usage = self._usage_metrics()
-        attributes = self._observability(usage)
-        try:
-            self._charge_usage(usage)
-        except Exception as error:
+        attempts = self._attempt_metrics(error)
+        budget_error: Exception | None = None
+        for attempt in attempts:
+            try:
+                self._charge_usage(attempt)
+            except Exception as caught:
+                if budget_error is None:
+                    budget_error = caught
+        if budget_error is not None:
+            error = budget_error
+
+        attributes = self._observability(attempts)
+        if error is not None:
             span.finish(
                 status="error",
                 error=f"{type(error).__name__}: {error}",
                 **attributes,
             )
             self._recorder.record(span)
-            raise
+            raise error
+
         span.finish(status="ok", **attributes)
         self._recorder.record(span)
+        assert result is not None
         return result
 
-    def _usage_metrics(self) -> dict[str, Any]:
-        usage = getattr(self._inner, "last_usage", None)
-        if (
-            isinstance(usage, dict)
-            and _is_token_count(usage.get("prompt_tokens"))
-            and _is_token_count(usage.get("completion_tokens"))
-        ):
-            prompt_tokens = usage["prompt_tokens"]
-            completion_tokens = usage["completion_tokens"]
-            estimated = False
-        elif self._budget is not None and self._principal_id is not None:
-            prompt_tokens = self._budget.worst_case_tokens
-            completion_tokens = 0
-            estimated = True
+    def _reserve_attempt(self, _model: str | None) -> None:
+        if self._budget is not None and self._principal_id is not None:
+            self._budget.reserve_call(self._principal_id)
+
+    def _attempt_metrics(self, error: Exception | None) -> list[dict[str, Any]]:
+        """Normalise les tentatives réelles, avec usage et coût par tentative."""
+        raw_attempts = getattr(self._inner, "last_attempts", None)
+        if hasattr(self._inner, "last_attempts"):
+            source = raw_attempts if isinstance(raw_attempts, list) else []
+            records = [item for item in source if isinstance(item, dict)]
         else:
-            return self._usage_attributes()
+            # Client sans journal de tentatives (fakes de test) : une tentative.
+            records = [
+                {
+                    "model": getattr(self._inner, "last_model", None) or self.model,
+                    "status": "error" if error is not None else "ok",
+                    "error": str(error) if error is not None else None,
+                    "error_kind": getattr(error, "kind", None),
+                    "usage": getattr(self._inner, "last_usage", None),
+                }
+            ]
 
-        return {
-            "prompt_tokens": prompt_tokens,
-            "completion_tokens": completion_tokens,
-            "total_tokens": prompt_tokens + completion_tokens,
-            "usage_estimated": estimated,
-        }
+        metrics: list[dict[str, Any]] = []
+        for record in records:
+            model = record.get("model")
+            if not isinstance(model, str) or not model:
+                model = self.model
+            status = record.get("status")
+            if status not in ("ok", "error"):
+                status = "error" if record.get("error") else "ok"
+            prompt, completion, estimated = self._token_usage(record.get("usage"))
+            total = (
+                prompt + completion
+                if prompt is not None and completion is not None
+                else None
+            )
+            metric: dict[str, Any] = {
+                "model": model,
+                "status": status,
+                "prompt_tokens": prompt,
+                "completion_tokens": completion,
+                "total_tokens": total,
+                "usage_estimated": estimated,
+                "cost_usd": self._estimate_cost(model, prompt, completion),
+            }
+            if record.get("error_kind"):
+                metric["error_kind"] = str(record["error_kind"])
+            if record.get("error"):
+                metric["error"] = str(record["error"])
+            metrics.append(metric)
+        return metrics
 
-    def _observability(self, usage: dict[str, Any]) -> dict[str, Any]:
-        """Corrélation, tentative et coût estimé — jamais présenté comme mesuré."""
-        attributes = dict(usage)
+    def _token_usage(self, raw_usage: Any) -> tuple[int | None, int | None, bool]:
+        if (
+            isinstance(raw_usage, dict)
+            and _is_token_count(raw_usage.get("prompt_tokens"))
+            and _is_token_count(raw_usage.get("completion_tokens"))
+        ):
+            return (
+                raw_usage["prompt_tokens"],
+                raw_usage["completion_tokens"],
+                False,
+            )
+        if self._budget is not None and self._principal_id is not None:
+            return self._budget.worst_case_tokens, 0, True
+        return None, None, True
+
+    def _estimate_cost(
+        self, model: str | None, prompt_tokens: int | None, completion: int | None
+    ) -> float | None:
+        if prompt_tokens is None or completion is None:
+            return None
+        estimator = getattr(self._inner, "estimate_cost_for_model", None)
+        if callable(estimator):
+            return estimator(model, prompt_tokens, completion)
+        estimator = getattr(self._inner, "estimate_cost", None)
+        if callable(estimator):
+            return estimator(prompt_tokens, completion)
+        return None
+
+    def _observability(self, attempts: list[dict[str, Any]]) -> dict[str, Any]:
+        """Corrélation, tentatives et coût estimé — jamais présenté comme mesuré."""
+        attributes = _aggregate_usage(attempts)
+        attributes["model_attempts"] = [dict(attempt) for attempt in attempts]
         attributes["request_id"] = self._request_id
         attributes["attempt"] = self._attempt
-        estimate = getattr(self._inner, "estimate_cost", None)
-        prompt_tokens = usage.get("prompt_tokens")
-        completion_tokens = usage.get("completion_tokens")
-        if (
-            callable(estimate)
-            and isinstance(prompt_tokens, int)
-            and isinstance(completion_tokens, int)
-        ):
-            attributes["cost_usd"] = estimate(prompt_tokens, completion_tokens)
+        costs = [attempt.get("cost_usd") for attempt in attempts]
+        if attempts and all(cost is not None for cost in costs):
+            attributes["cost_usd"] = round(sum(costs), 6)
         else:
             attributes["cost_usd"] = None
         # Le coût vient de tarifs configurés : c'est une estimation, pas une facture.
@@ -172,22 +243,42 @@ class TracedLLM:
             ]
         return attributes
 
-    def _charge_usage(self, usage: dict[str, Any]) -> None:
-        if self._budget is not None and self._principal_id is not None:
-            self._budget.record_tokens(
-                self._principal_id,
-                usage["prompt_tokens"],
-                usage["completion_tokens"],
-                usage_estimated=usage["usage_estimated"],
-            )
+    def _charge_usage(self, attempt: dict[str, Any]) -> None:
+        if self._budget is None or self._principal_id is None:
+            return
+        prompt = attempt.get("prompt_tokens")
+        completion = attempt.get("completion_tokens")
+        if not isinstance(prompt, int) or not isinstance(completion, int):
+            return
+        self._budget.record_tokens(
+            self._principal_id,
+            prompt,
+            completion,
+            usage_estimated=bool(attempt.get("usage_estimated")),
+        )
 
-    def _usage_attributes(self) -> dict[str, Any]:
+
+def _aggregate_usage(attempts: list[dict[str, Any]]) -> dict[str, Any]:
+    if not attempts:
         return {
             "prompt_tokens": None,
             "completion_tokens": None,
             "total_tokens": None,
             "usage_estimated": True,
         }
+    prompts = [attempt.get("prompt_tokens") for attempt in attempts]
+    completions = [attempt.get("completion_tokens") for attempt in attempts]
+    totals = [attempt.get("total_tokens") for attempt in attempts]
+    known = all(isinstance(value, int) for value in prompts + completions)
+    total_known = all(isinstance(value, int) for value in totals)
+    return {
+        "prompt_tokens": sum(prompts) if known else None,
+        "completion_tokens": sum(completions) if known else None,
+        "total_tokens": sum(totals) if total_known else None,
+        "usage_estimated": any(
+            bool(attempt.get("usage_estimated")) for attempt in attempts
+        ),
+    }
 
 
 def _is_token_count(value: Any) -> bool:

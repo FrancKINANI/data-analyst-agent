@@ -20,8 +20,11 @@ preuve structurée générique de complétude, recommandation indicative tracée
 renderer Recharts `line` chargé en différé). Enfin, le **2026-12-26**, les
 défauts LLM passent à `nvidia/nemotron-3.5-super-vl-120b-a12b` (principal) et
 `nvidia/nemotron-3-ultra-550b-a55b` (repli), et la preuve de complétude valide
-strictement les booléens et les périodes ISO. Les documents d’architecture, le
-README et la roadmap résument ce fichier.
+strictement les booléens et les périodes ISO. Puis, le 2026-12-26, la
+comptabilité D4 est passée par tentative fournisseur réelle (repli compris) :
+appels, jetons et coût estimé par tentative, budget réservé avant chaque requête
+réseau. Les documents d’architecture, le README et la roadmap résument ce
+fichier.
 `implemented` signifie que le parcours est réalisé et qu’un test correspondant
 existe. `partial` indique une capacité utilisable dont une partie importante du
 périmètre manque. `planned` désigne une capacité non livrée. La présence d’un
@@ -186,9 +189,38 @@ erreur réseau ou délai dépassé. Les erreurs 401/403 et les réponses invalid
 ne déclenchent pas de repli. Les traces consignent le modèle réellement utilisé,
 `fallback_used` et `model_attempt_errors` ; la clé n’est jamais journalisée.
 Tests : `tests/test_llm.py`, `tests/test_llm_tracing.py` (config, 503, timeout,
-401, réponse invalide, repli désactivé, même modèle, traçage). Le budget réserve
-un appel logique par `complete_json` ; un repli peut produire une seconde
-requête fournisseur sans seconde réservation.
+401, réponse invalide, repli désactivé, même modèle, traçage). Depuis le
+correctif D4 du 2026-12-26 ci-dessous, le budget réserve chaque tentative
+fournisseur avant son envoi : un repli produit bien une seconde réservation.
+
+## Correctif D4 du 2026-12-26 — comptabilité par tentative fournisseur
+
+`OpenAICompatibleLLM` journalise chaque tentative réelle (`last_attempts`) et
+expose un garde appelé avant chaque requête réseau. `TracedLLM` réserve un
+appel par tentative, puis débite chaque tentative séparément : usage rapporté
+par le fournisseur s'il existe (y compris quand le contenu JSON est invalide),
+sinon pire cas `BUDGET_WORST_CASE_TOKENS` marqué estimé. Une tentative
+principale échouée avant repli est donc comptée et débitée, comme la tentative
+de repli. Les spans exposent `model_attempts` (modèle, statut, usage, coût,
+erreur) et additionnent usage et coût des tentatives. `/api/usage` et
+`/api/stats` reflètent les tentatives réelles : un repli réussi donne
+`calls: 2`, un usage rapporté du repli et un pire cas estimé pour l'échec
+principal. La réservation avant la seconde tentative empêche l'envoi du repli
+quand le plafond d'appels est atteint.
+
+Les tarifs documentés `LLM_PRICE_INPUT_PER_1M` / `LLM_PRICE_OUTPUT_PER_1M`
+sont lus (alias `*_PER_M` conservé) et le repli accepte ses propres tarifs
+`LLM_FALLBACK_PRICE_*_PER_1M` ; sans tarif connu pour une tentative, le coût
+total de l'appel reste `null`.
+
+Preuves : `tests/test_llm.py` (journal des tentatives, garde avant réseau,
+usage conservé sur contenu invalide, variables de tarif),
+`tests/test_llm_tracing.py` (repli réussi et échoué, repli bloqué par le
+budget d'appels, dépassement de jetons débitant toutes les tentatives, coût par
+tentative et tarif de repli absent), `tests/test_api_security.py` (/api/usage,
+/api/stats et span avec un repli réel simulé). D4 n'est pas déclaré clos : le
+coût USD réel n'est mesuré que si les tarifs sont configurés, et la charge
+multi-principaux reste non mesurée.
 
 ## Suivi temporel — campagne du 2026-12-16
 

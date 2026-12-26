@@ -368,3 +368,126 @@ def test_invalid_response_does_not_trigger_the_fallback(monkeypatch) -> None:
 
     assert seen_models == ["principal"]
     assert llm.last_fallback_used is False
+
+
+# ---------------------------------------------------------------------------
+# D4 : chaque tentative fournisseur réelle est connue du client
+# ---------------------------------------------------------------------------
+
+
+def test_config_reads_documented_price_variables_and_fallback_prices(
+    monkeypatch,
+) -> None:
+    monkeypatch.setenv("LLM_API_KEY", "k")
+    for name in (
+        "LLM_PRICE_INPUT_PER_M",
+        "LLM_PRICE_OUTPUT_PER_M",
+        "LLM_FALLBACK_PRICE_INPUT_PER_M",
+        "LLM_FALLBACK_PRICE_OUTPUT_PER_M",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("LLM_PRICE_INPUT_PER_1M", "1.5")
+    monkeypatch.setenv("LLM_PRICE_OUTPUT_PER_1M", "3")
+    monkeypatch.setenv("LLM_FALLBACK_PRICE_INPUT_PER_1M", "0.5")
+    monkeypatch.setenv("LLM_FALLBACK_PRICE_OUTPUT_PER_1M", "1")
+
+    config = LLMConfig.from_env()
+
+    assert config.price_input_per_m == 1.5
+    assert config.price_output_per_m == 3.0
+    assert config.fallback_price_input_per_m == 0.5
+    assert config.fallback_price_output_per_m == 1.0
+
+
+def test_config_keeps_legacy_price_variable_alias(monkeypatch) -> None:
+    monkeypatch.setenv("LLM_API_KEY", "k")
+    monkeypatch.delenv("LLM_PRICE_INPUT_PER_1M", raising=False)
+    monkeypatch.delenv("LLM_PRICE_OUTPUT_PER_1M", raising=False)
+    monkeypatch.setenv("LLM_PRICE_INPUT_PER_M", "2")
+    monkeypatch.setenv("LLM_PRICE_OUTPUT_PER_M", "4")
+
+    config = LLMConfig.from_env()
+
+    assert config.price_input_per_m == 2.0
+    assert config.price_output_per_m == 4.0
+
+
+def test_each_failed_attempt_is_recorded_without_usage(monkeypatch) -> None:
+    def fake_urlopen(request: urllib.request.Request, timeout=None):
+        model = json.loads(request.data or b"{}")["model"]
+        if model == "principal":
+            raise _error_response(request, 503)
+        return _Response(_envelope('{"ok": true}'))
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    llm = OpenAICompatibleLLM(
+        LLMConfig(api_key="k", model="principal", fallback_model="repli")
+    )
+
+    assert llm.complete_json("système", "question") == {"ok": True}
+
+    assert [(item["model"], item["status"]) for item in llm.last_attempts] == [
+        ("principal", "error"),
+        ("repli", "ok"),
+    ]
+    assert llm.last_attempts[0]["usage"] is None
+    assert llm.last_attempts[0]["error_kind"] == "provider_unavailable"
+    assert llm.last_attempts[1]["usage"] is None
+
+
+def test_attempt_guard_runs_before_each_network_request(monkeypatch) -> None:
+    seen_models: list[str] = []
+    guard_calls: list[str] = []
+
+    def fake_urlopen(request: urllib.request.Request, timeout=None):
+        seen_models.append(json.loads(request.data or b"{}")["model"])
+        raise _error_response(request, 503)
+
+    class GuardStop(RuntimeError):
+        pass
+
+    def guard(model: str) -> None:
+        guard_calls.append(model)
+        if model == "repli":
+            raise GuardStop("budget épuisé")
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    llm = OpenAICompatibleLLM(
+        LLMConfig(api_key="k", model="principal", fallback_model="repli")
+    )
+    llm.set_attempt_guard(guard)
+
+    with pytest.raises(GuardStop):
+        llm.complete_json("système", "question")
+
+    assert seen_models == ["principal"]
+    assert guard_calls == ["principal", "repli"]
+    assert len(llm.last_attempts) == 1
+    assert llm.last_attempts[0]["model"] == "principal"
+    assert llm.last_fallback_used is False
+
+
+def test_invalid_content_after_usage_keeps_the_attempt_usage(monkeypatch) -> None:
+    body = json.dumps(
+        {
+            "choices": [{"message": {"content": "pas du json"}}],
+            "usage": {"prompt_tokens": 7, "completion_tokens": 3},
+        }
+    ).encode()
+
+    monkeypatch.setattr(
+        urllib.request, "urlopen", lambda request, timeout=None: _Response(body)
+    )
+    llm = OpenAICompatibleLLM(
+        LLMConfig(api_key="k", model="principal", fallback_model="repli")
+    )
+
+    with pytest.raises(LLMInvalidResponse):
+        llm.complete_json("système", "question")
+
+    assert len(llm.last_attempts) == 1
+    attempt = llm.last_attempts[0]
+    assert attempt["status"] == "error"
+    assert attempt["error_kind"] == "provider_invalid_response"
+    assert attempt["usage"] == {"prompt_tokens": 7, "completion_tokens": 3}
+    assert llm.last_fallback_used is False

@@ -157,18 +157,22 @@ Cette distinction doit apparaître dans `trust-boundaries.md` et guider l'implé
 
 - `BUDGET_DAILY_CALLS` (défaut 100) et `BUDGET_DAILY_TOKENS` (défaut 250 000)
   appliquent des plafonds UTC par principal, persistés dans SQLite (`BUDGET_DB`).
-  Le compteur d'appels est réservé avant le réseau ; les jetons sont débités
-  après la réponse. Ces valeurs par défaut ne doivent pas être augmentées sans
-  décision explicite : le durcissement de la comptabilité (réel / estimé /
-  débité) ne les modifie pas, et un dépassement reste un `429`. Un appel
-  logique peut contacter le modèle principal puis son repli (au plus deux
-  requêtes fournisseur) ; le budget réserve un appel logique et débite l'usage
-  rapporté par le modèle qui a répondu. Si le modèle principal expire sans
-  rapporter d'usage, une éventuelle consommation côté fournisseur reste
-  inconnue.
-- Les traces LLM incluent `prompt_tokens`, `completion_tokens` et
-  `usage_estimated`. Si le fournisseur n'envoie pas l'usage, le budget débite
-  `BUDGET_WORST_CASE_TOKENS` (8 192 par défaut) et marque l'estimation.
+  Chaque tentative fournisseur réelle est réservée avant le réseau : un appel
+  logique qui bascule sur le modèle de repli consomme deux appels. Les jetons
+  sont débités après chaque tentative. Ces valeurs par défaut ne doivent pas
+  être augmentées sans décision explicite : le durcissement de la comptabilité
+  (réel / estimé / débité) ne les modifie pas, et un dépassement reste un `429`.
+- Chaque tentative est comptabilisée séparément :
+  - si elle renvoie un usage exploitable (même si le contenu JSON est ensuite
+    invalide), cet usage est débité comme rapporté ;
+  - sinon (délai, 429/5xx, panne réseau, usage absent), elle est débitée du pire
+    cas `BUDGET_WORST_CASE_TOKENS` (8 192 par défaut) et marquée estimée. La
+    consommation réelle d'une tentative échouée côté fournisseur reste
+    inconnue : le pire cas est un plafond de sécurité, pas une mesure.
+- Les traces LLM incluent l'usage agrégé des tentatives (`prompt_tokens`,
+  `completion_tokens`, `usage_estimated`), le détail `model_attempts` par
+  tentative (modèle, statut, usage, coût, erreur) et `model_attempt_errors`.
+  Aucune clé ni contenu de prompt n'y figure.
 - **Usage réel et usage estimé ne sont pas confondus** :
   - `tokens_reported` = usage renvoyé par le fournisseur (réel) ;
   - `tokens_estimated` = pire cas réservé quand il n'en renvoie pas ;
@@ -179,8 +183,14 @@ Cette distinction doit apparaître dans `trust-boundaries.md` et guider l'implé
   `GET /api/usage`, et en résumé (`calls`, `remaining`, `tokens_reported`,
   `tokens_estimated`) dans `GET /api/stats`. Un plafond de sécurité n'est jamais
   présenté comme une consommation mesurée.
-- Le coût en USD n'est pas calculé en ligne. L'évaluation hors ligne conserve les
-  tarifs explicites `LLM_PRICE_INPUT_PER_1M` et `LLM_PRICE_OUTPUT_PER_1M`.
+- Le coût en USD est estimé par tentative uniquement si les tarifs sont
+  configurés : `LLM_PRICE_INPUT_PER_1M` et `LLM_PRICE_OUTPUT_PER_1M` pour le
+  modèle principal, `LLM_FALLBACK_PRICE_INPUT_PER_1M` et
+  `LLM_FALLBACK_PRICE_OUTPUT_PER_1M` pour le repli (les anciens noms `*_PER_M`
+  restent acceptés). Si un tarif manque pour une tentative, le coût total de
+  l'appel reste `null` : il n'est jamais inventé. Ces montants sont des
+  estimations fondées sur des tarifs configurés, pas des factures ; le coût
+  réel et la charge multi-principaux ne sont pas mesurés en production.
 - Les questions sont limitées à 4 000 caractères ; les limites de pagination
   sont bornées par le serveur.
 

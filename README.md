@@ -232,7 +232,10 @@ conversationnelle ne peut pas appeler le modèle. Si le modèle principal est
 indisponible (délai dépassé, erreur réseau, HTTP 429 ou 5xx), le client réessaie
 **une seule fois** avec `LLM_FALLBACK_MODEL`. Les erreurs d’authentification
 et les réponses invalides ne déclenchent pas de repli ; le modèle réellement
-utilisé et le repli éventuel figurent dans les traces.
+utilisé et le repli éventuel figurent dans les traces. Chaque tentative
+fournisseur, repli compris, est comptée par le budget et tracée dans
+`model_attempts` ; un repli réussi consomme donc deux appels et l’échec
+principal est débité au pire cas estimé si aucun usage n’a été renvoyé.
 
 ### 4. Démarrer l’interface web (facultatif)
 

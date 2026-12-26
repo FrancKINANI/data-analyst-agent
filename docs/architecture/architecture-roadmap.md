@@ -32,8 +32,12 @@ actuels ; constats de la validation de bout en bout.
     `BUDGET_DAILY_TOKENS=250 000`, `BUDGET_WORST_CASE_TOKENS=8 192` rétablis le
     2026-12-16 après une hausse silencieuse le 2026-12-13. Un test garde-fou
     fige ces défauts ; toute augmentation exige une décision explicite et
-    documentée. Le volet coût et charge multi-principaux reste incomplet
-    (ci-dessous) : D4 n’est pas déclaré clôturé.
+    documentée. Le 2026-12-26, la comptabilité passe par tentative fournisseur
+    réelle : un repli consomme un second appel, chaque tentative est débitée
+    (usage rapporté ou pire cas estimé) et tracée dans `model_attempts` ; le
+    coût estimé par tentative exige des tarifs configurés, dont ceux du repli.
+    Le volet coût USD réel et charge multi-principaux reste incomplet : D4
+    n’est pas déclaré clôturé.
   - **Disponibilité du modèle (2026-12-16)** : le client compatible OpenAI
     bascule une seule fois vers `LLM_FALLBACK_MODEL` (défaut
     `nvidia/nemotron-3-ultra-550b-a55b`) si le modèle principal est

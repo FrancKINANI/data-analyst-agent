@@ -305,3 +305,104 @@ def test_default_budget_limits_stay_at_the_low_baseline(tmp_path, monkeypatch) -
     assert budget.daily_call_limit == 100
     assert budget.daily_token_limit == 250_000
     assert budget.worst_case_tokens == 8_192
+
+
+def test_usage_and_stats_count_every_provider_attempt_including_fallback(
+    api, api_module, monkeypatch
+) -> None:
+    """D4 : repli réussi = 2 appels, usage rapporté + pire cas de l'échec."""
+    import io
+    import urllib.error
+    import urllib.request
+
+    from agent.core.llm.base import LLMConfig
+    from agent.core.llm.openai_compatible import OpenAICompatibleLLM
+
+    class Response:
+        def __init__(self, body: bytes) -> None:
+            self._body = body
+
+        def __enter__(self) -> "Response":
+            return self
+
+        def __exit__(self, *exc_info) -> bool:
+            return False
+
+        def read(self) -> bytes:
+            return self._body
+
+    def fake_urlopen(request: urllib.request.Request, timeout=None):
+        model = json.loads(request.data or b"{}")["model"]
+        if model == "principal":
+            raise urllib.error.HTTPError(
+                request.full_url,
+                503,
+                "Unavailable",
+                {},
+                io.BytesIO(b"{}"),
+            )
+        content = json.dumps(
+            {
+                "clarification_required": True,
+                "clarification_question": "Quelle période comparez-vous ?",
+            }
+        )
+        return Response(
+            json.dumps(
+                {
+                    "choices": [{"message": {"content": content}}],
+                    "usage": {"prompt_tokens": 30, "completion_tokens": 12},
+                }
+            ).encode()
+        )
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    client = OpenAICompatibleLLM(
+        LLMConfig(api_key="nvapi-test", model="principal", fallback_model="repli")
+    )
+    monkeypatch.setattr(
+        "agent.core.llm.OpenAICompatibleLLM.from_env",
+        classmethod(lambda cls: client),
+    )
+
+    response = api.post(
+        "/api/ask",
+        json={"question": "compare le revenu du T1 2017 et du T1 2018"},
+    )
+
+    assert response.status_code == 200, response.text
+    assert "nvapi-test" not in response.text
+    usage = api.get("/api/usage").json()
+    assert usage["calls"] == 2
+    assert usage["tokens_reported"] == 42
+    assert usage["tokens_estimated"] == 8192
+    assert usage["tokens_total"] == 8234
+    assert usage["remaining"] == {
+        "calls": 98,
+        "tokens": 250_000 - 8234,
+    }
+    assert "repli" in usage["accounting"]["calls_source"]
+
+    stats = api.get("/api/stats").json()
+    assert stats["llm_usage"]["calls"] == 2
+    assert stats["llm_usage"]["tokens_reported"] == 42
+    assert stats["llm_usage"]["tokens_estimated"] == 8192
+
+    spans = [
+        json.loads(line)
+        for line in api_module.span_recorder.path.read_text().splitlines()
+        if "llm.complete_json" in line
+    ]
+    assert len(spans) == 1
+    attributes = spans[0]["attributes"]
+    assert attributes["fallback_used"] is True
+    assert attributes["model"] == "repli"
+    assert attributes["prompt_tokens"] == 8192 + 30
+    assert attributes["completion_tokens"] == 12
+    assert attributes["total_tokens"] == 8234
+    assert attributes["usage_estimated"] is True
+    assert [attempt["status"] for attempt in attributes["model_attempts"]] == [
+        "error",
+        "ok",
+    ]
+    assert "nvapi-test" not in api_module.span_recorder.path.read_text()

@@ -73,9 +73,13 @@ class LLMConfig:
     timeout_s: float = 30.0
     temperature: float = 0.0
     # Tarifs facultatifs, par million de tokens. Sans tarif configuré, aucun
-    # coût n'est inventé : la télémétrie laisse `cost_usd` à null.
+    # coût n'est inventé : la télémétrie laisse `cost_usd` à null. Les tarifs du
+    # repli restent distincts : un modèle de repli n'est pas facturé au prix du
+    # principal, et un repli sans tarif connu laisse son coût à null.
     price_input_per_m: float | None = None
     price_output_per_m: float | None = None
+    fallback_price_input_per_m: float | None = None
+    fallback_price_output_per_m: float | None = None
 
     @classmethod
     def from_env(cls) -> LLMConfig:
@@ -94,15 +98,19 @@ class LLMConfig:
                 "Aucune clé de modèle configurée. Exportez LLM_API_KEY "
                 "(ou NVIDIA_NIM_API_KEY) avant de lancer le service."
             )
-        def _price(name: str) -> float | None:
-            raw = os.environ.get(name, "").strip()
-            if not raw:
-                return None
-            try:
-                value = float(raw)
-            except ValueError:
-                return None
-            return value if value >= 0 else None
+        def _price(*names: str) -> float | None:
+            # `_PER_1M` est le nom documenté ; `_PER_M` reste accepté pour
+            # compatibilité avec les configurations existantes.
+            for name in names:
+                raw = os.environ.get(name, "").strip()
+                if not raw:
+                    continue
+                try:
+                    value = float(raw)
+                except ValueError:
+                    return None
+                return value if value >= 0 else None
+            return None
 
         fallback_raw = os.environ.get("LLM_FALLBACK_MODEL", cls.fallback_model)
         fallback_model = fallback_raw.strip() if isinstance(fallback_raw, str) else None
@@ -116,8 +124,20 @@ class LLMConfig:
             fallback_model=fallback_model,
             timeout_s=float(os.environ.get("LLM_TIMEOUT_S", cls.timeout_s)),
             temperature=float(os.environ.get("LLM_TEMPERATURE", cls.temperature)),
-            price_input_per_m=_price("LLM_PRICE_INPUT_PER_M"),
-            price_output_per_m=_price("LLM_PRICE_OUTPUT_PER_M"),
+            price_input_per_m=_price(
+                "LLM_PRICE_INPUT_PER_1M", "LLM_PRICE_INPUT_PER_M"
+            ),
+            price_output_per_m=_price(
+                "LLM_PRICE_OUTPUT_PER_1M", "LLM_PRICE_OUTPUT_PER_M"
+            ),
+            fallback_price_input_per_m=_price(
+                "LLM_FALLBACK_PRICE_INPUT_PER_1M",
+                "LLM_FALLBACK_PRICE_INPUT_PER_M",
+            ),
+            fallback_price_output_per_m=_price(
+                "LLM_FALLBACK_PRICE_OUTPUT_PER_1M",
+                "LLM_FALLBACK_PRICE_OUTPUT_PER_M",
+            ),
         )
 
 

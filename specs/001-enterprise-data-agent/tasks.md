@@ -375,7 +375,7 @@ déclarent non livré. Elle ne crée aucune phase et ne coche rien par analogie.
 - [ ] Étendre le test de redémarrage PostgreSQL aux accès concurrents (N5 n'a été mesuré que séquentiellement)
 - [ ] Fiabiliser le chemin LLM du suivi temporel (ambiguïté signalée, dates explicites, mois/trimestres nommés, décalages faux, délais) — 24/36 corrects le 2026-12-16 sous repli ; aucun prompt modifié
 - [ ] Re-mesurer les suivis après correctif avec les défauts LLM actuels (principal `nvidia/nemotron-3.5-super-vl-120b-a12b`, repli `nvidia/nemotron-3-ultra-550b-a55b`) ; aucun essai réel avec ces défauts à ce jour (le principal `nvidia/nemotron-3-ultra-550b-a55b` avait répondu HTTP 503 pendant la campagne du 2026-12-16)
-- [ ] D4 : mesurer le coût USD (tarifs `LLM_PRICE_*` non configurés) et la charge multi-principaux
+- [ ] D4 : mesurer le coût USD (tarifs `LLM_PRICE_*` non configurés) et la charge multi-principaux — comptabilité par tentative fournisseur livrée le 2026-12-26 (repli compris, `model_attempts`, `/api/usage` et `/api/stats`) ; D4 reste ouvert pour le coût réel et la charge concurrente
 - [ ] Réessai de validation avec message d'erreur dans l'interpréteur (manque MGH non livré)
 
 ### Incrément 5 — preuves et modèle réel

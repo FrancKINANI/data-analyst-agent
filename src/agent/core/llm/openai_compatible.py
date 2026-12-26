@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import urllib.error
 import urllib.request
-from typing import Any
+from typing import Any, Callable
 
 from agent.core.llm.base import (
     LLMAuthError,
@@ -35,6 +35,11 @@ class OpenAICompatibleLLM:
         self.last_fallback_used: bool = False
         # Échecs d'accessibilité avant le succès (ou échec final), sans secret.
         self.last_attempt_errors: list[dict[str, str]] = []
+        # Chaque requête fournisseur réellement tentée, avec son usage propre.
+        # Un repli en produit deux : le budget et les traces lisent cette liste.
+        self.last_attempts: list[dict[str, Any]] = []
+        # Appelé avant chaque tentative réseau (réservation de budget).
+        self._attempt_guard: Callable[[str], None] | None = None
 
     @classmethod
     def from_env(cls) -> "OpenAICompatibleLLM":
@@ -55,12 +60,44 @@ class OpenAICompatibleLLM:
     def provider(self) -> str:
         return type(self).__name__
 
-    def estimate_cost(
-        self, prompt_tokens: int, completion_tokens: int
+    def set_attempt_guard(
+        self, guard: Callable[[str], None] | None
+    ) -> Callable[[str], None] | None:
+        """Installe un garde appelé avant chaque tentative réseau.
+
+        Retourne le garde précédent pour que l'appelant puisse le restaurer.
+        Le garde peut lever `BudgetExceeded` : aucune requête n'est alors émise.
+        """
+        previous = self._attempt_guard
+        self._attempt_guard = guard
+        return previous
+
+    def _prices_for(
+        self, model: str | None
+    ) -> tuple[float | None, float | None]:
+        if (
+            model is not None
+            and model != self._config.model
+            and model == self._config.fallback_model
+        ):
+            return (
+                self._config.fallback_price_input_per_m,
+                self._config.fallback_price_output_per_m,
+            )
+        if model is not None and model not in (
+            self._config.model,
+            self._config.fallback_model,
+        ):
+            return (None, None)
+        return (
+            self._config.price_input_per_m,
+            self._config.price_output_per_m,
+        )
+
+    def _estimate(
+        self, model: str | None, prompt_tokens: int, completion_tokens: int
     ) -> float | None:
-        """Coût estimé, uniquement si les tarifs sont configurés."""
-        price_in = self._config.price_input_per_m
-        price_out = self._config.price_output_per_m
+        price_in, price_out = self._prices_for(model)
         if price_in is None or price_out is None:
             return None
         return round(
@@ -69,11 +106,24 @@ class OpenAICompatibleLLM:
             6,
         )
 
+    def estimate_cost(
+        self, prompt_tokens: int, completion_tokens: int
+    ) -> float | None:
+        """Coût estimé du modèle configuré, si ses tarifs sont configurés."""
+        return self._estimate(None, prompt_tokens, completion_tokens)
+
+    def estimate_cost_for_model(
+        self, model: str | None, prompt_tokens: int, completion_tokens: int
+    ) -> float | None:
+        """Coût estimé d'une tentative, avec les tarifs de son modèle."""
+        return self._estimate(model, prompt_tokens, completion_tokens)
+
     def complete_json(self, system: str, user: str) -> dict[str, Any]:
         self.last_usage = None
         self.last_model = None
         self.last_fallback_used = False
         self.last_attempt_errors = []
+        self.last_attempts = []
 
         models = [self._config.model]
         fallback = self._config.fallback_model
@@ -81,24 +131,50 @@ class OpenAICompatibleLLM:
             models.append(fallback)
 
         for index, model in enumerate(models):
+            # Le garde précède toute requête réseau : la tentative de repli est
+            # comptée et plafonnée comme la tentative principale.
+            if self._attempt_guard is not None:
+                self._attempt_guard(model)
+            if index > 0:
+                # Le repli n'est déclaré utilisé qu'une fois sa requête
+                # réellement autorisée par le garde de budget.
+                self.last_fallback_used = True
+            self.last_usage = None
+            attempt: dict[str, Any] = {
+                "model": model,
+                "status": "ok",
+                "error": None,
+                "error_kind": None,
+                "usage": None,
+            }
+            self.last_attempts.append(attempt)
+            self.last_model = model
             try:
                 result = self._complete_with_model(model, system, user)
             except (LLMTimeout, LLMUnavailable) as error:
                 # Le modèle principal est indisponible : tenter le repli une
                 # seule fois, sur la même question. Les erreurs d'authentification
                 # ou de réponse invalide ne déclenchent pas de repli.
+                attempt["status"] = "error"
+                attempt["error"] = str(error)
+                attempt["error_kind"] = error.kind
+                if isinstance(self.last_usage, dict):
+                    attempt["usage"] = dict(self.last_usage)
                 self.last_attempt_errors.append(
                     {"model": model, "error": str(error)}
                 )
-                self.last_model = model
                 if index + 1 < len(models):
-                    self.last_fallback_used = True
                     continue
                 raise
-            except Exception:
-                self.last_model = model
+            except Exception as error:
+                attempt["status"] = "error"
+                attempt["error"] = str(error)
+                attempt["error_kind"] = getattr(error, "kind", None)
+                if isinstance(self.last_usage, dict):
+                    attempt["usage"] = dict(self.last_usage)
                 raise
-            self.last_model = model
+            if isinstance(self.last_usage, dict):
+                attempt["usage"] = dict(self.last_usage)
             return result
 
         # Inatteignable : `models` contient au moins le modèle principal.
