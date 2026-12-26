@@ -59,8 +59,10 @@ avant de choisir ; cette section n'est qu'une prise de notes en attendant.
 
 **Mise à jour du 2026-12-26** : les défauts du socle sont désormais
 `nvidia/nemotron-3.5-super-vl-120b-a12b` (principal) et
-`nvidia/nemotron-3-ultra-550b-a55b` (repli). Le tableau ci-dessous reste la
-photographie du 2026-12-16.
+`nvidia/nemotron-3-ultra-550b-a55b` (repli). La campagne réduite du 2026-12-26
+mesure le principal à 11/12 corrects à 30 s ; le repli `ultra-550b-a55b` répond
+HTTP 404 et `lightning-30b-a3b` échoue à 30 s (0/12). Le tableau ci-dessous
+reste la photographie du 2026-12-16.
 
 | Rôle | Modèle NIM retenu | Repli / alternative NIM | Pourquoi ce choix | Mesuré ? |
 |---|---|---|---|---|

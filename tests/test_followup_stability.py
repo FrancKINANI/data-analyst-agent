@@ -43,7 +43,11 @@ from agent.packs.olist.workflows.temporal import TemporalFollowupStep, detect_sh
 
 pytestmark = pytest.mark.llm
 
-REPETITIONS = 3
+# La matrice historique utilise 3 répétitions. Une campagne de fumée peut
+# réduire ce nombre explicitement sans modifier les défauts documentés.
+REPETITIONS = int(os.environ.get("FOLLOWUP_REPETITIONS", "3"))
+if REPETITIONS < 1:
+    raise ValueError("FOLLOWUP_REPETITIONS doit être un entier positif.")
 
 CONTEXTS: dict[str, dict[str, Any]] = {
     "quarter_2017_2018": {
@@ -174,6 +178,11 @@ class RecordingLLM:
     def model(self) -> str:
         return self._inner.model
 
+    def _attempts(self) -> list[dict[str, Any]]:
+        """Photographie les tentatives fournisseur réelles (D4)."""
+        raw = getattr(self._inner, "last_attempts", [])
+        return copy.deepcopy(raw) if isinstance(raw, list) else []
+
     def complete_json(self, system: str, user: str) -> dict[str, Any]:
         started = time.perf_counter()
         try:
@@ -189,6 +198,7 @@ class RecordingLLM:
                     "attempt_errors": list(
                         getattr(self._inner, "last_attempt_errors", []) or []
                     ),
+                    "attempts": self._attempts(),
                     "response": None,
                     "usage": None,
                     "error": f"{type(error).__name__}: {error}",
@@ -206,6 +216,7 @@ class RecordingLLM:
                 "attempt_errors": list(
                     getattr(self._inner, "last_attempt_errors", []) or []
                 ),
+                "attempts": self._attempts(),
                 "response": response,
                 "usage": dict(usage) if isinstance(usage, dict) else None,
                 "error": None,
@@ -404,6 +415,10 @@ def _run_trial(
             "fallback_model": config.fallback_model,
             "temperature": config.temperature,
             "timeout_s": config.timeout_s,
+            "price_input_per_m": config.price_input_per_m,
+            "price_output_per_m": config.price_output_per_m,
+            "fallback_price_input_per_m": config.fallback_price_input_per_m,
+            "fallback_price_output_per_m": config.fallback_price_output_per_m,
         },
         "latency_ms": latency_ms,
         "usage": {
@@ -414,6 +429,7 @@ def _run_trial(
                     "model": call.get("model"),
                     "fallback_used": call.get("fallback_used", False),
                     "attempt_errors": call.get("attempt_errors", []),
+                    "attempts": call.get("attempts", []),
                     "usage": call["usage"],
                     "error": call["error"],
                     "response": call["response"],

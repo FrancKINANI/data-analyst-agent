@@ -191,6 +191,10 @@ Cette distinction doit apparaître dans `trust-boundaries.md` et guider l'implé
   l'appel reste `null` : il n'est jamais inventé. Ces montants sont des
   estimations fondées sur des tarifs configurés, pas des factures ; le coût
   réel et la charge multi-principaux ne sont pas mesurés en production.
+- La concurrence locale des réservations SQLite est couverte par
+  `tests/test_provider_errors.py` (plafond respecté sous 40 réservations
+  concurrentes ; quotas et jetons isolés entre quatre principaux). Cela ne
+  remplace pas une mesure de charge fournisseur multi-principaux.
 - Les questions sont limitées à 4 000 caractères ; les limites de pagination
   sont bornées par le serveur.
 

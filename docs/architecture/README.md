@@ -28,6 +28,7 @@ tenu dans `implementation-status.md`.
 | 16 | `multi-agent-roles-note.md` | Quels modèles pour quels rôles si un pipeline multi-agents était envisagé ? (hypothèse non normative) |
 | 17 | `../capabilities.md` | Quelles capacités peuvent être choisies aujourd'hui, et comment en ajouter une ? |
 | 18 | `../validation/e2e-2026-12-13.md` | Qu'a mesuré la campagne réelle, quels défauts (D1–D5, N1–N6) restent ouverts ? |
+| 19 | `../validation/llm-reliability-2026-12-26.md` | Que valent les nouveaux modèles par défaut sur les suivis temporels, et quel repli est utilisable ? |
 
 ## Légende des statuts
 

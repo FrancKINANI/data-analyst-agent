@@ -75,3 +75,100 @@ def test_usage_endpoint_is_served(api) -> None:
     assert payload["tokens_reported"] >= 0
     assert payload["tokens_estimated"] >= 0
     assert payload["limits"]["tokens"] > 0
+
+
+def test_concurrent_call_reservations_do_not_exceed_the_daily_limit(
+    tmp_path,
+) -> None:
+    """D4 : la réservation d'appel est atomique sous concurrence locale."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from api.budget import BudgetExceeded
+
+    db = tmp_path / "budget.sqlite3"
+    DailyUsageBudget(
+        db,
+        daily_call_limit=10,
+        daily_token_limit=100_000,
+        worst_case_tokens=100,
+    )
+
+    def reserve(_index: int) -> str:
+        budget = DailyUsageBudget(
+            db,
+            daily_call_limit=10,
+            daily_token_limit=100_000,
+            worst_case_tokens=100,
+        )
+        try:
+            budget.reserve_call("alice")
+        except BudgetExceeded:
+            return "blocked"
+        return "ok"
+
+    with ThreadPoolExecutor(max_workers=16) as executor:
+        results = list(executor.map(reserve, range(40)))
+
+    assert results.count("ok") == 10
+    assert results.count("blocked") == 30
+    snapshot = DailyUsageBudget(
+        db,
+        daily_call_limit=10,
+        daily_token_limit=100_000,
+        worst_case_tokens=100,
+    ).snapshot("alice")
+    assert snapshot["calls"] == 10
+    assert snapshot["remaining"]["calls"] == 0
+
+
+def test_concurrent_principals_have_isolated_quotas_and_token_accounting(
+    tmp_path,
+) -> None:
+    """D4 : des principals concurrents ne partagent ni appels ni jetons."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from api.budget import BudgetExceeded
+
+    db = tmp_path / "budget.sqlite3"
+    DailyUsageBudget(
+        db,
+        daily_call_limit=5,
+        daily_token_limit=100_000,
+        worst_case_tokens=100,
+    )
+    principals = [f"principal-{index}" for index in range(4)]
+
+    def work(index: int) -> tuple[str, str]:
+        principal = principals[index % len(principals)]
+        budget = DailyUsageBudget(
+            db,
+            daily_call_limit=5,
+            daily_token_limit=100_000,
+            worst_case_tokens=100,
+        )
+        try:
+            budget.reserve_call(principal)
+        except BudgetExceeded:
+            return principal, "blocked"
+        budget.record_tokens(principal, 10, 5, usage_estimated=False)
+        return principal, "ok"
+
+    with ThreadPoolExecutor(max_workers=16) as executor:
+        results = list(executor.map(work, range(40)))
+
+    assert results.count(("principal-0", "ok")) == 5
+    assert results.count(("principal-1", "ok")) == 5
+    assert results.count(("principal-2", "ok")) == 5
+    assert results.count(("principal-3", "ok")) == 5
+    budget = DailyUsageBudget(
+        db,
+        daily_call_limit=5,
+        daily_token_limit=100_000,
+        worst_case_tokens=100,
+    )
+    for principal in principals:
+        snapshot = budget.snapshot(principal)
+        assert snapshot["calls"] == 5
+        assert snapshot["tokens_reported"] == 75
+        assert snapshot["tokens_estimated"] == 0
+        assert snapshot["remaining"] == {"calls": 0, "tokens": 100_000 - 75}

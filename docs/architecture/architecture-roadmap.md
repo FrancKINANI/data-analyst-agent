@@ -36,14 +36,20 @@ actuels ; constats de la validation de bout en bout.
     réelle : un repli consomme un second appel, chaque tentative est débitée
     (usage rapporté ou pire cas estimé) et tracée dans `model_attempts` ; le
     coût estimé par tentative exige des tarifs configurés, dont ceux du repli.
-    Le volet coût USD réel et charge multi-principaux reste incomplet : D4
-    n’est pas déclaré clôturé.
-  - **Disponibilité du modèle (2026-12-16)** : le client compatible OpenAI
-    bascule une seule fois vers `LLM_FALLBACK_MODEL` (défaut
+    Le 2026-12-26, des tests déterministes couvrent la concurrence locale des
+    réservations SQLite (même principal plafonné, principaux et jetons isolés).
+    Le volet coût USD réel et charge multi-principaux réelle reste incomplet :
+    D4 n’est pas déclaré clôturé.
+  - **Disponibilité du modèle (2026-12-16, vérifiée le 2026-12-26)** : le client
+    compatible OpenAI bascule une seule fois vers `LLM_FALLBACK_MODEL` (défaut
     `nvidia/nemotron-3-ultra-550b-a55b`) si le modèle principal est
     indisponible (429/5xx, réseau, délai), sans repli sur 401/403 ni sur une
     réponse invalide. Les traces consignent le modèle réellement utilisé et le
-    repli éventuel ; les tests unitaires couvrent ce contrat.
+    repli éventuel ; les tests unitaires couvrent ce contrat. La vérification
+    réelle du 2026-12-26 montre que le principal
+    `nvidia/nemotron-3.5-super-vl-120b-a12b` répond (11/12 sur la campagne
+    réduite à 30 s), mais que le repli par défaut `ultra-550b-a55b` renvoie
+    **HTTP 404** et que `lightning-30b-a3b` échoue à 30 s (0/12, timeouts).
 - **Mesuré ou vérifié, sans garantie générale**
   - **D1 — résolveur déterministe** : vérifié par 37 tests sans réseau
     (`tests/test_temporal.py`). Les expressions relatives reconnues
@@ -62,9 +68,14 @@ actuels ; constats de la validation de bout en bout.
     mois/trimestres nommés, 4 après délai de 120 s de la réécriture), 2
     décalages faux, 3 ambiguïtés résolues sans clarification. Détail et limites :
     [`validation/temporal-followup-2026-12-16.md`](../validation/temporal-followup-2026-12-16.md).
-    La stabilité du repli LLM n’est donc pas acquise, et le modèle principal
-    reste non mesuré. La qualité rédactionnelle et les changements de sujet
-    restent non notés.
+    La stabilité du repli LLM n’est donc pas acquise. La campagne réduite du
+    2026-12-26 (12 essais par modèle, timeout 30 s, 1 répétition) mesure pour la
+    première fois le modèle principal `super-vl-120b-a12b` : **11/12 corrects**
+    (seule l’ambiguïté « et celle d’avant ? » échoue encore, résolue
+    silencieusement), tandis que `lightning-30b-a3b` tombe à **0/12** (9
+    clarifications inattendues, 3 timeouts, 34 tentatives expirées). Détail :
+    [`validation/llm-reliability-2026-12-26.md`](../validation/llm-reliability-2026-12-26.md).
+    La qualité rédactionnelle et les changements de sujet restent non notés.
   - **D5** : captures navigateur avec fournisseur factice
     (`screenshots/feature-003/`) et avec le vrai modèle
     (`screenshots/provider-real/`) ; Chromium seul, les pannes et reprises
@@ -72,12 +83,16 @@ actuels ; constats de la validation de bout en bout.
 - **Incomplet**
   - La politique budgétaire ne comporte aucune marge implicite : les défauts
     sont au socle documenté, mais le coût en USD reste `null` sans tarifs
-    configurés et aucune campagne de charge multi-principaux n’est mesurée.
+    configurés ; la concurrence locale du budget SQLite est couverte par tests
+    déterministes, mais aucune campagne de charge multi-principaux réelle
+    contre le fournisseur n’est mesurée.
   - La fiabilité conversationnelle générale reste partielle : le suivi
-    temporel par repli LLM échoue sur 12 des 36 essais mesurés le 2026-12-16
-    (dont l’ambiguïté 3/3) ; la matrice ne couvre ni la qualité des réponses,
-    ni les conversations qui changent de sujet. Aucun prompt n’a été modifié
-    pour ne pas invalider la mesure sans modèle principal disponible.
+    temporel par repli LLM échouait sur 12 des 36 essais mesurés le 2026-12-16
+    (dont l’ambiguïté 3/3) et le modèle principal mesure 11/12 le 2026-12-26
+    sur une campagne réduite à une répétition (ambiguïté toujours non
+    clarifiée). Le repli par défaut `ultra-550b-a55b` répond HTTP 404 ; la
+    matrice ne couvre ni la qualité des réponses, ni les conversations qui
+    changent de sujet. Aucun prompt n’a été modifié.
 - **Reporté aux phases suivantes**
   - Niveaux 3–4 de persistance des conversations (liste, reprise dans
     l’interface, cycle de vie) → phase 1.
