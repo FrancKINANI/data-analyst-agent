@@ -166,3 +166,11 @@ def test_system_prompt_defines_relative_offsets() -> None:
     """
     assert "décalage relatif" in SYSTEM_PROMPT
     assert "T4 2016" in SYSTEM_PROMPT and "T4 2017" in SYSTEM_PROMPT
+
+
+def test_system_prompt_requires_clarification_without_an_explicit_unit() -> None:
+    """« et celle d'avant ? » : pas d'unité, donc null plutôt qu'un trimestre deviné."""
+    assert "sans unité explicite" in SYSTEM_PROMPT
+    assert "et celle d'avant ?" in SYSTEM_PROMPT
+    assert "la période précédente" in SYSTEM_PROMPT
+    assert "`standalone_question: null`" in SYSTEM_PROMPT

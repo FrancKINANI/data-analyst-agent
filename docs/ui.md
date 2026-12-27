@@ -164,11 +164,13 @@ s'ajoutent `charts` et `visualization` (premier graphique, ou `null`).
 ### Spec de graphique (ADR-012, amendée par ADR-019)
 
 Une spécification est **déclarative** : l'interface la rend, elle ne l'exécute
-pas. Deux types sont livrés : `bar` (barres horizontales divergentes, appelées
-« histogramme » dans les premiers textes) et, depuis l'incrément 4, `line`
-(courbe temporelle mono-série sans `emphasis`, sans aire ni interpolation). Le
-rendu multi-séries n'est pas implémenté. Un besoin non couvert renvoie
-`charts: []`, jamais un graphique improvisé.
+pas. Quatre types sont livrés : `bar` (barres horizontales divergentes, appelées
+« histogramme » dans les premiers textes), `line` depuis l'incrément 4 (courbe
+temporelle mono-série sans `emphasis`, sans aire ni interpolation) et, depuis
+l'incrément 5, `grouped_bar` et `stacked_bar` (barres verticales multi-séries,
+2 à 8 séries alignées, sans `emphasis`, négatif refusé à l'empilement). Le
+rendu multi-séries reste refusé pour `bar` et `line`. Un besoin non couvert
+renvoie `charts: []`, jamais un graphique improvisé.
 
 La cible architecturale est le contrat versionné
 [`chart/v1`](architecture/chart-v1-spec.md) (ADR-019). Les incréments 1 et 2
@@ -199,6 +201,17 @@ clavier, thèmes, mouvement réduit) et refuse explicitement une courbe à moins
 de deux points, multi-séries, avec emphase ou sur axe non temporel. Preuve et
 mesures :
 [`chart-v1-increment-4-2026-12-25.md`](validation/chart-v1-increment-4-2026-12-25.md).
+L'incrément 5, livré le 2026-12-26, ajoute `grouped_bar` (comparaison par
+segment) et `stacked_bar` (composition) depuis le résultat de
+`revenue_drivers`, sélectionnés par les objectifs `segment_comparison` et
+`composition` (le défaut `decomposition` reste `bar`). L'enveloppe
+`MultiSeriesBarChart` rend une légende avec couleur et motif de contour, un
+résumé contrôlé, un tableau multi-séries et un renderer Recharts vertical
+différé (`stackId` pour l'empilement) ; un sélecteur « Vue du graphique » est
+proposé dans la page Décomposition. Refus explicites : séries désalignées,
+2 à 8 séries hors borne, emphase, valeur non finie, négatif sur empilement ;
+`bar`/`line` restent mono-série. Preuve :
+[`chart-v1-increment-5-2026-12-26.md`](validation/chart-v1-increment-5-2026-12-26.md).
 
 ```json
 {
@@ -303,11 +316,11 @@ Deux zones restent aveugles dans l'interface, et elle ne doit pas les combler :
 
 ## Ce qui reste à décider
 
-- Bibliothèque de graphiques : les types livrés (`bar` et `line`) sont rendus
-  par Recharts (`recharts@3.11.3`, chacun dans un chunk chargé en différé
-  depuis l'incrément 3, étendu à `line` par l'incrément 4) ; les autres types
-  (barres groupées/empilées, histogramme, nuage, boîte à moustaches, heatmap)
-  restent hors périmètre jusqu'à leurs incréments respectifs.
+- Bibliothèque de graphiques : les types livrés (`bar`, `line`, `grouped_bar`,
+  `stacked_bar`) sont rendus par Recharts (`recharts@3.11.3`, chacun dans un
+  chunk chargé en différé — incréments 3 à 5) ; les autres types
+  (histogramme, nuage, boîte à moustaches, heatmap) restent hors périmètre
+  jusqu'à leurs incréments respectifs.
 - Pagination et export (CSV, PNG) des cartes : export différé par ADR-019.
 - Fédération OIDC et partage entre utilisateurs : hors périmètre du MVP local.
   Les appels passent par le BFF Next.js et l'API exige un principal ;

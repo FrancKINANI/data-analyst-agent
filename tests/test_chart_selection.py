@@ -87,12 +87,41 @@ def decomposition_result(**overrides) -> dict:
         "dimension_version": 1,
         "currency": "BRL",
         "segments": [
-            {"label": "A", "change": 50.0, "unknown": False},
-            {"label": "catégorie inconnue", "change": 5.0, "unknown": True},
-            {"label": "B", "change": -2.0, "unknown": False},
-            {"label": "C", "change": 0.0, "unknown": False},
+            {
+                "label": "A",
+                "base": 100.0,
+                "current": 150.0,
+                "change": 50.0,
+                "unknown": False,
+            },
+            {
+                "label": "catégorie inconnue",
+                "base": 10.0,
+                "current": 15.0,
+                "change": 5.0,
+                "unknown": True,
+            },
+            {
+                "label": "B",
+                "base": 40.0,
+                "current": 38.0,
+                "change": -2.0,
+                "unknown": False,
+            },
+            {
+                "label": "C",
+                "base": 20.0,
+                "current": 20.0,
+                "change": 0.0,
+                "unknown": False,
+            },
         ],
-        "others": {"label": "autres", "change": 12.0},
+        "others": {
+            "label": "autres",
+            "base": 30.0,
+            "current": 42.0,
+            "change": 12.0,
+        },
         "reconciled": True,
         "completeness": proof(),
     }
@@ -162,14 +191,14 @@ def evolution_intent(**overrides) -> ChartIntent:
 
 
 def test_catalog_distinguishes_schema_catalog_and_public_renderer() -> None:
-    for name in ("bar", "line"):
+    for name in ("bar", "line", "grouped_bar", "stacked_bar"):
         state = CHART_CATALOG[name]
         assert (state.schema_known, state.catalog_enabled, state.public_renderer) == (
             True,
             True,
             True,
         )
-    for name in ("histogram", "grouped_bar", "stacked_bar", "scatter", "boxplot", "heatmap"):
+    for name in ("histogram", "scatter", "boxplot", "heatmap"):
         state = CHART_CATALOG[name]
         assert state.schema_known is False
         assert state.catalog_enabled is False
@@ -211,6 +240,94 @@ def test_valid_decomposition_selects_bar_and_preserves_public_contract() -> None
     )
     assert built.status == STATUS_SELECTED
     assert chart == to_public_chart(contribution_chart_v1(decomposition_result()))
+
+
+def test_composition_and_segment_comparison_select_grouped_and_stacked() -> None:
+    stacked = select_chart(
+        ChartIntent(objective="composition", capability="revenue_drivers"),
+        decomposition_result(),
+    )
+    assert stacked.status == STATUS_SELECTED
+    assert stacked.chart_type == "stacked_bar"
+
+    grouped = select_chart(
+        ChartIntent(objective="segment_comparison", capability="revenue_drivers"),
+        decomposition_result(),
+    )
+    assert grouped.status == STATUS_SELECTED
+    assert grouped.chart_type == "grouped_bar"
+
+    stacked_chart, stacked_decision = build_public_chart(
+        "revenue_drivers",
+        decomposition_result(),
+        executed_capability="revenue_drivers",
+        objective="composition",
+    )
+    assert stacked_decision.status == STATUS_SELECTED
+    assert stacked_chart is not None
+    assert stacked_chart["type"] == "stacked_bar"
+    assert len(stacked_chart["series"]) == 5
+    assert all(len(serie["points"]) == 2 for serie in stacked_chart["series"])
+
+    grouped_chart, grouped_decision = build_public_chart(
+        "revenue_drivers",
+        decomposition_result(),
+        executed_capability="revenue_drivers",
+        objective="segment_comparison",
+    )
+    assert grouped_decision.status == STATUS_SELECTED
+    assert grouped_chart is not None
+    assert grouped_chart["type"] == "grouped_bar"
+    assert [serie["name"] for serie in grouped_chart["series"]] == [
+        "Référence",
+        "Comparée",
+    ]
+    assert [point["value"] for point in grouped_chart["series"][0]["points"]] == [
+        100.0,
+        10.0,
+        40.0,
+        20.0,
+        30.0,
+    ]
+    assert [point["value"] for point in grouped_chart["series"][1]["points"]] == [
+        150.0,
+        15.0,
+        38.0,
+        20.0,
+        42.0,
+    ]
+
+
+def test_grouped_and_stacked_require_complete_proof_and_finite_values() -> None:
+    incomplete = decomposition_result(
+        completeness=proof(complete=False, partial=("2017-03",)),
+    )
+    for objective in ("composition", "segment_comparison"):
+        decision = select_chart(
+            ChartIntent(objective=objective, capability="revenue_drivers"),
+            incomplete,
+        )
+        assert decision.status == STATUS_REJECTED
+        assert decision.reason == "data_incomplete"
+
+    missing_value = decomposition_result()
+    del missing_value["segments"][0]["base"]
+    decision = select_chart(
+        ChartIntent(objective="segment_comparison", capability="revenue_drivers"),
+        missing_value,
+    )
+    assert decision.status == STATUS_REJECTED
+    assert decision.reason == "data_incompatible"
+
+    negative = decomposition_result()
+    negative["segments"][0]["current"] = -1.0
+    decision = select_chart(
+        ChartIntent(objective="composition", capability="revenue_drivers"),
+        negative,
+    )
+    assert decision.status == STATUS_REJECTED
+    assert decision.reason == "data_incompatible"
+    assert "négatif" in decision.detail
 
 
 def test_trend_selects_line_and_preserves_public_contract() -> None:

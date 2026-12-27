@@ -26,8 +26,11 @@ comptabilité D4 est passée par tentative fournisseur réelle (repli compris) :
 appels, jetons et coût estimé par tentative, budget réservé avant chaque requête
 réseau. La même journée, une campagne réduite de suivi temporel (12 essais par
 modèle, timeout 30 s) a mesuré `super-vl-120b-a12b` à 11/12 corrects et
-`lightning-30b-a3b` à 0/12 (34 timeouts). Les documents d’architecture, le
-README et la roadmap résument ce fichier.
+`lightning-30b-a3b` à 0/12 (34 timeouts). Enfin, le **2026-12-26**, l'incrément
+5 de visualisation est livré : types `grouped_bar` et `stacked_bar` de bout en
+bout depuis `revenue_drivers`, objectifs `composition` et
+`segment_comparison`, renderer Recharts multi-séries chargé en différé.
+Les documents d’architecture, le README et la roadmap résument ce fichier.
 `implemented` signifie que le parcours est réalisé et qu’un test correspondant
 existe. `partial` indique une capacité utilisable dont une partie importante du
 périmètre manque. `planned` désigne une capacité non livrée. La présence d’un
@@ -45,7 +48,7 @@ distinguées des preuves E2E et ne sont pas réputées validées en intégration
 | Lecture SQL bornée et outils analytiques | implemented | `src/agent/core/guard.py`, `postgres.py`, `src/agent/packs/olist/tools.py` | `tests/test_guard.py`, `tests/test_tools.py`, `tests/test_integration.py` | SQL statique par outil ; linter lexical en défense complémentaire ; plafond/timeout configurés | 2026-12-12 |
 | Introspection de schéma autorisé | implemented | `src/agent/core/introspection.py`, route `/api/sources/{id}/schema` | `tests/test_introspection.py`, `tests/test_api.py` | métadonnées seulement ; tables de l’allowlist ; plafond et troncature ; aucune exploration des lignes | 2026-12-12 |
 | Sélection de capacités par modèle | implemented | `src/agent/core/capabilities.py`, `src/api/main.py` (`/api/ask`) | `tests/test_capabilities.py`, `tests/test_api.py` | catalogue fermé et arguments validés ; limité aux capacités enregistrées | 2026-12-12 |
-| Interprétation en langage naturel | implemented | `src/agent/packs/olist/workflows/interpret_question.py`, `src/agent/core/llm/` | `tests/test_interpret_question.py`, `tests/test_llm.py`, `tests/test_llm_tracing.py` | fournisseur compatible OpenAI configuré requis ; modèle retourne des paramètres, pas du SQL ; repli optionnel `LLM_FALLBACK_MODEL` sur indisponibilité (défaut `nvidia/nemotron-3.5-lightning-30b-a3b` ; un candidat précédent en HTTP 404 a été retiré) sans masquer l'échec d'authentification ni les réponses invalides ; campagne 2026-12-26 : principal `super-vl-120b-a12b` 11/12 à 30 s, `lightning-30b-a3b` 0/12 à 30 s | 2026-12-26 |
+| Interprétation en langage naturel | implemented | `src/agent/packs/olist/workflows/interpret_question.py`, `src/agent/core/llm/` | `tests/test_interpret_question.py`, `tests/test_llm.py`, `tests/test_llm_tracing.py` | fournisseur compatible OpenAI configuré requis ; modèle retourne des paramètres, pas du SQL ; repli optionnel `LLM_FALLBACK_MODEL` sur indisponibilité (défaut `nvidia/nemotron-3.5-lightning-30b-a3b` ; un candidat précédent en HTTP 404 a été retiré) avec délai propre `LLM_FALLBACK_TIMEOUT_S=120` distinct de `LLM_TIMEOUT_S=30`, sans masquer l'échec d'authentification ni les réponses invalides ; campagne 2026-12-26 : principal `super-vl-120b-a12b` 11/12 à 30 s puis **12/12** après correctif d’ambiguïté, et **36/36** sur la matrice complète à 3 répétitions ; `lightning-30b-a3b` 0/12 à 30 s et 4/4 replis réussis à 120 s | 2026-12-26 |
 | SQL généré contrôlé (Text-to-SQL) | planned | Aucun exécuteur de SQL généré | `tests/test_guard.py` prouve le refus de requêtes dangereuses, pas une génération contrôlée | Les six conditions d’ADR-005 restent un verrou ; aucune génération libre ou exécution de SQL de modèle n’est activée | 2026-12-12 |
 | Comparaison des périodes de revenu (US1) | implemented | `src/agent/packs/olist/workflows/revenue_change.py`, `analysis/period_comparison.py`, `analysis/variation_qualification.py` | `tests/test_period_comparison.py`, `tests/test_evaluation.py`, `tests/test_variation_qualification.py`, `tests/test_integration.py` | définition Olist du revenu seulement ; mois incomplets et mois vides signalés ; une variation sur base faible est qualifiée (N1) mais le seuil reste un choix produit documenté | 2026-12-14 |
 | Contrat de preuve et métadonnée de capacité (ADR-008, ADR-018) | implemented | `src/api/main.py` (`capability_metadata`, `canonical_definition`, `effective_calculation`), `src/agent/core/capabilities.py` | `tests/test_api.py`, `tests/test_capabilities.py` | définit la formule canonique, le filtre effectif et la portée ; la définition de `measures.json` n'est jamais réécrite ; `kind=conversation` documenté, sans espace de travail | 2026-12-14 |
@@ -58,13 +61,13 @@ distinguées des preuves E2E et ne sont pas réputées validées en intégration
 | Preuves, traces et réconciliation | partial | parcours Olist, `src/agent/core/telemetry/`, charges utiles de `src/api/main.py` | `tests/test_evaluation.py`, `tests/test_llm_tracing.py`, `tests/test_span.py` | preuves analytiques structurées et réconciliation US2 existent ; vérificateur indépendant général et audit complet prévus | 2026-12-12 |
 | Évaluation déterministe | implemented | `tests/fixtures/evaluation_reference.json`, `tests/test_evaluation.py` | le banc d’essai lui-même : oracle SQL indépendant, refus, ancrage dans les preuves, réconciliation, tolérances/seuils, réconciliation de `canonical_definition`, `effective_calculation` et `change.qualification` avec l'oracle (T043) | tests de base nécessitent PostgreSQL ; constantes détaillées valides pour Olist complet ; base CI réduite vérifie surtout les invariants et l’oracle ; la réconciliation des champs de preuve passe sur les deux régimes | 2026-12-14 |
 | Évaluation avec modèle réel | partial | `tests/test_llm_evaluation.py`, `tests/test_followup_stability.py`, `docs/validation/e2e-2026-12-14.md`, `docs/validation/temporal-followup-2026-12-16.md`, `docs/validation/llm-reliability-2026-12-26.md` | tests `llm` activés à la demande ; rejeu réel des scénarios N1–N3 le 2026-12-14 ; campagne de suivi temporel du 2026-12-16 (36 essais) ; campagne réduite du 2026-12-26 (12 essais par modèle, timeout 30 s) | 3 cas automatisés ; clé fournisseur et DSN requis ; latence/jetons mesurés ; coût seulement si tarifs fournis ; non exécuté en CI ; le rejeu du 2026-12-14 reste une exécution unique ; la campagne du 2026-12-16 mesure 24/36 corrects via le repli (principal en 503), donc pas de fiabilité acquise ni de mesure du modèle principal ; la campagne du 2026-12-26 mesure le principal `super-vl-120b-a12b` à 11/12 (1 répétition, ambiguïté non clarifiée) et `lightning-30b-a3b` à 0/12 à 30 s ; le repli par défaut est `lightning-30b-a3b` | 2026-12-26 |
-| Interface Next.js et visualisations | partial | `web/src/app/`, `web/src/components/`, `src/agent/core/visualizations.py`, `src/agent/core/chart_selection.py`, `src/agent/core/completeness.py`, `src/agent/packs/olist/workflows/revenue_evolution.py`, `web/scripts/browser-validation.mjs`, `browser-validation-real.mjs` | `web/src/app/api/[...path]/route.test.ts`, `web/src/lib/chart.test.ts`, `web/src/components/bar-chart.test.tsx`, `web/src/components/line-chart.test.tsx`, `web/src/lib/view.test.ts`, `tests/test_visualizations.py`, `tests/test_chart_selection.py`, `tests/test_completeness.py`, `tests/test_revenue_evolution.py`, `tests/test_api.py`, workflow CI lint/test/build ; captures `docs/validation/screenshots/feature-003/` (factice), `provider-real/` (modèle réel), `chart-v1-increment-3/` (avant/après) et `chart-v1-increment-4/` (`line`) ; `docs/validation/chart-v1-increment-1-2026-12-16.md`, `docs/validation/chart-v1-increment-2-2026-12-16.md`, `docs/validation/chart-v1-increment-3-2026-12-23.md`, `docs/validation/chart-v1-increment-4-2026-12-25.md` | états d’inactivité, de chargement, vide, d’erreur et tronqué rendus ; réponse, graphique, clarification, panne fournisseur, retry et supervision remplie vérifiés au navigateur le 2026-12-14 avec fournisseur factice, puis dialogue, réponse, suivi réécrit, graphique et supervision avec le vrai modèle ; pas de reprise de conversation après rechargement, deux types de graphiques rendus (`bar` et `line` mono-série, multi-séries refusé explicitement), aucun export ; calculs côté serveur ; Chromium seul ; incrément 1 `chart/v1` livré le 2026-12-16 (contrat interne, validateur récursif, adaptateur rétrocompatible, producteurs migrés) ; incrément 2 livré le 2026-12-16 (politique déterministe de sélection branchée aux quatre points de production, refus explicite avec repli texte/tableau, aucun nouveau rendu) ; incrément 3 livré le 2026-12-23 (renderer Recharts de `bar` chargé en différé, parité du socle, résumé accessible, tableau alternatif, clavier, thèmes, mouvement réduit, audit d'accessibilité et mesures de bundle baseline/eager/lazy), correctif post-livraison du 2026-12-24 (zéro ponctuel sans barre minimale, étiquettes nulles/négatives à droite de zéro, test navigateur 432–480 px avec valeur négative proche de la borne et libellé long) ; incrément 4 livré le 2026-12-25 (type `line` de bout en bout via `POST /api/revenue/evolution` et `/api/ask` sur la série mensuelle existante de `get_monthly_revenue`, preuve structurée générique de complétude lue par la politique, recommandation LLM purement indicative tracée dans `recommendation_status`, renderer Recharts `line` chargé en différé avec tableau alternatif sans emphase, captures et validation navigateur clair/sombre 432 px) ; les prompts ne produisent pas encore de recommandation ; audit lecteur d'écran réel et WCAG complet non réalisés | 2026-12-25 |
+| Interface Next.js et visualisations | partial | `web/src/app/`, `web/src/components/`, `src/agent/core/visualizations.py`, `src/agent/core/chart_selection.py`, `src/agent/core/completeness.py`, `src/agent/packs/olist/workflows/revenue_evolution.py`, `web/scripts/browser-validation.mjs`, `browser-validation-real.mjs` | `web/src/app/api/[...path]/route.test.ts`, `web/src/lib/chart.test.ts`, `web/src/components/bar-chart.test.tsx`, `web/src/components/line-chart.test.tsx`, `web/src/components/multi-series-bar-chart.test.tsx`, `web/src/lib/view.test.ts`, `tests/test_visualizations.py`, `tests/test_chart_selection.py`, `tests/test_completeness.py`, `tests/test_revenue_evolution.py`, `tests/test_api.py`, workflow CI lint/test/build ; captures `docs/validation/screenshots/feature-003/` (factice), `provider-real/` (modèle réel), `chart-v1-increment-3/` (avant/après) et `chart-v1-increment-4/` (`line`) ; `docs/validation/chart-v1-increment-1-2026-12-16.md`, `docs/validation/chart-v1-increment-2-2026-12-16.md`, `docs/validation/chart-v1-increment-3-2026-12-23.md`, `docs/validation/chart-v1-increment-4-2026-12-25.md`, `docs/validation/chart-v1-increment-5-2026-12-26.md` | états d’inactivité, de chargement, vide, d’erreur et tronqué rendus ; réponse, graphique, clarification, panne fournisseur, retry et supervision remplie vérifiés au navigateur le 2026-12-14 avec fournisseur factice, puis dialogue, réponse, suivi réécrit, graphique et supervision avec le vrai modèle ; pas de reprise de conversation après rechargement, quatre types de graphiques rendus (`bar`/`line` mono-série, `grouped_bar`/`stacked_bar` multi-séries), aucun export ; calculs côté serveur ; Chromium seul ; incrément 1 `chart/v1` livré le 2026-12-16 ; incrément 2 livré le 2026-12-16 ; incrément 3 livré le 2026-12-23 (renderer Recharts de `bar` chargé en différé, accessibilité, bundle), correctif post-livraison du 2026-12-24 ; incrément 4 livré le 2026-12-25 (`line` de bout en bout, preuve générique de complétude, recommandation indicative) ; incrément 5 livré le 2026-12-26 (types `grouped_bar`/`stacked_bar` depuis `revenue_drivers`, objectifs explicites, renderer multi-séries différé, sélecteur de vue) sans validation navigateur rejouée ; les prompts ne produisent pas encore de recommandation ; audit lecteur d'écran réel et WCAG complet non réalisés | 2026-12-26 |
 | Authentification API locale et isolation | implemented | `src/api/security.py`, `src/api/main.py`, `src/agent/core/conversation/store.py` | `tests/test_api_security.py`, `tests/test_conversations_api.py` | jeton statique/local, pas d’OIDC ni d’autorisation métier/documentaire complète | 2026-12-12 |
 | Dialogue général ancré dans le registre | partial (tests unitaires et rejeu réel du 2026-12-14 ; pas de campagne multi-tours) | `src/agent/packs/olist/workflows/converse.py`, API et interpréteur modifiés | `tests/test_converse.py`, `docs/validation/e2e-2026-12-14.md` | contexte Olist borné; suggestions filtrées contre le registre et mesure combinée refusée (N2), vérifié sur le vrai fournisseur ; pas d'historique général complet confirmé, d'objectif d’espace de travail ou de continuité de projet | 2026-12-14 |
 | Mémoire conversationnelle côté serveur et résumé | implemented (prototype local) | `src/agent/core/conversation/`, SQLite | `tests/test_conversation_store.py`, `tests/test_summary.py`, routes API | couvre les niveaux 1 et 2 de la section « Persistance des conversations » ; résumé dérivé ; suivi relatif : 9/9 essais le 2026-12-14 (ultra, un seul modèle) puis 24/36 le 2026-12-16 sous repli lightning (D1, modèle principal en 503) ; liste, reprise, rétention et cycle de vie non livrés | 2026-12-16 |
 | Espaces de travail et état de projet structuré | planned | Aucun domaine d’espace de travail ni de gestion des membres | Aucun | objectifs, tâches, décisions, hypothèses, reprise, promotion et liens d'artefacts non implémentés | 2026-12-13 |
 | Python et exécution isolée pour la science des données | planned | Aucun environnement d’exécution pour les tâches Python | Aucun | pas de bac à sable ni d'isolation de processus; ne pas exécuter du code arbitraire dans l'API | 2026-12-13 |
-| Visualisations extensibles et artefacts persistés | partial | `src/agent/core/visualizations.py`, `src/agent/core/chart_selection.py`, `src/agent/core/completeness.py`, `web/src/components/bar-chart-recharts.tsx`, `web/src/components/bar-chart.tsx`, `web/src/components/line-chart-recharts.tsx`, `web/src/components/line-chart.tsx` | `tests/test_visualizations.py`, `tests/test_chart_selection.py`, `tests/test_completeness.py`, `tests/test_api.py`, `web/src/lib/chart.test.ts`, `web/src/components/bar-chart.test.tsx`, `web/src/components/line-chart.test.tsx`, `docs/validation/chart-v1-increment-3-2026-12-23.md`, `docs/validation/chart-v1-increment-4-2026-12-25.md` | contrat interne `chart/v1`, validateur, adaptateur et politique déterministe de sélection livrés (incréments 1 et 2) ; catalogue explicite schéma/catalogue/rendu ; `bar` et `line` mono-série sont les deux seuls types rendus par les renderers Recharts chargés en différé (incrément 3 et correctif zéro/libellés du 2026-12-24 ; `line` en incrément 4, sans aire ni interpolation), multi-séries refusé explicitement ; preuve structurée générique de complétude (`complete`, `partial_periods`, `missing_periods`, `truncated`) lue par la politique à la place de `change.comparable`/`reconciled` ; recommandation LLM purement indicative tracée (`recommendation_status`) ; aucun autre type rendu, aucun export ; aucun artefact ou lignage durable des espaces de travail | 2026-12-25 |
+| Visualisations extensibles et artefacts persistés | partial | `src/agent/core/visualizations.py`, `src/agent/core/chart_selection.py`, `src/agent/core/completeness.py`, `web/src/components/bar-chart-recharts.tsx`, `web/src/components/bar-chart.tsx`, `web/src/components/line-chart-recharts.tsx`, `web/src/components/line-chart.tsx`, `web/src/components/multi-series-bar-chart-recharts.tsx`, `web/src/components/multi-series-bar-chart.tsx` | `tests/test_visualizations.py`, `tests/test_chart_selection.py`, `tests/test_completeness.py`, `tests/test_api.py`, `web/src/lib/chart.test.ts`, `web/src/components/bar-chart.test.tsx`, `web/src/components/line-chart.test.tsx`, `web/src/components/multi-series-bar-chart.test.tsx`, `docs/validation/chart-v1-increment-3-2026-12-23.md`, `docs/validation/chart-v1-increment-4-2026-12-25.md`, `docs/validation/chart-v1-increment-5-2026-12-26.md` | contrat interne `chart/v1`, validateur, adaptateur et politique déterministe de sélection livrés (incréments 1 et 2) ; catalogue explicite schéma/catalogue/rendu ; quatre types rendus par des renderers Recharts chargés en différé : `bar` et `line` mono-série (incréments 3–4), `grouped_bar` et `stacked_bar` multi-séries 2 à 8 (incrément 5, seau inconnu et `others` conservés, négatif refusé à l'empilement) ; preuve structurée générique de complétude lue par la politique ; recommandation LLM purement indicative tracée (`recommendation_status`) ; aucun autre type rendu, aucun export ; aucun artefact ou lignage durable des espaces de travail | 2026-12-26 |
 | Cycle de vie de l’apprentissage automatique et des modèles | planned | Aucun | Aucun | formulation, référence de base, entraînement, validation, expériences et stockage non implémentés | 2026-12-13 |
 | Base de connaissances avec récupération et contrôle d’accès | planned | documents de conception `docs/knowledge/`; aucun processus applicatif | Aucun test de récupération | ingestion, index, vérification préalable des permissions, citations et évaluation non implémentés | 2026-12-13 |
 | Préparation à l’entreprise, sources multiples et déploiement | planned | — | aucun test de déploiement ou de second domaine | rôle PostgreSQL dédié, OIDC, contrôles d’accès documentaires, second pack, sauvegarde/TLS/audit opérationnel restent à construire | 2026-12-12 |
@@ -184,6 +187,8 @@ Lors de la campagne réelle du 2026-12-16, le modèle principal d’alors
 chaque appel. **Défauts au 2026-12-26** : modèle principal
 `nvidia/nemotron-3.5-super-vl-120b-a12b`, repli
 `nvidia/nemotron-3.5-lightning-30b-a3b` (chaîne vide pour désactiver). Le
+principal garde `LLM_TIMEOUT_S=30` ; le repli a son propre délai
+`LLM_FALLBACK_TIMEOUT_S=120` (le délai global n’a pas été relevé). Le
 candidat de repli précédent a répondu HTTP 404 le 2026-12-26 et a été retiré.
 Le principal est mesuré à 11/12 sur la campagne réduite ; aucune stabilité LLM
 n’est déclarée. `OpenAICompatibleLLM` bascule
@@ -224,10 +229,17 @@ budget d'appels, dépassement de jetons débitant toutes les tentatives, coût p
 tentative et tarif de repli absent), `tests/test_api_security.py` (/api/usage,
 /api/stats et span avec un repli réel simulé), `tests/test_provider_errors.py`
 (réservations concurrentes plafonnées et quotas/ jetons isolés entre
-principaux sur SQLite local). D4 n'est pas déclaré clos : le coût USD réel
-n'est mesuré que si les tarifs sont configurés, et la charge multi-principaux
-réelle contre le fournisseur reste non mesurée (la concurrence locale SQLite
-ne prouve pas une charge fournisseur).
+principaux sur SQLite local). Mesure réelle du 2026-12-26 : 4 principaux
+concurrents, 1 appel `super-vl` chacun, compteurs isolés et 4/4 réussites (792
+jetons rapportés), et un test de charge soutenue multi-principaux
+(`tests/test_multi_principal_load.py`, marqueur `llm`, 4 principaux × 4 appels
+réels, compteurs et jetons isolés). La documentation officielle NVIDIA indique
+un endpoint hébergé gratuit pour le prototypage sans facturation par jeton
+(limite indicative 40 rpm) et une licence AI Enterprise en production à partir
+de 4 500 USD/GPU/an ; aucun tarif par jeton n’est publié pour ces deux modèles
+sur l’endpoint utilisé. **Décision du 2026-12-26** : le coût USD réel est
+ignoré sur cet endpoint gratuit ; `cost_usd` reste `null` sans tarif configuré,
+sans invention, et D4 est considéré clos sur le périmètre décidé.
 
 ## Campagne de fiabilité du 2026-12-26 — nouveaux modèles
 
@@ -258,6 +270,56 @@ les tentatives réelles par appel (`attempts`) et accepte
 - **Limites** : une seule répétition, aucune mesure de qualité rédactionnelle,
   de `converse`, des questions libres ou des conversations multi-tours ; aucun
   prompt modifié. Détail : [`validation/llm-reliability-2026-12-26.md`](../validation/llm-reliability-2026-12-26.md).
+
+## Correctif et revalidation du 2026-12-26 (avant incrément 5)
+
+- **Délai du repli** : `LLM_FALLBACK_TIMEOUT_S=120` pour le repli,
+  `LLM_TIMEOUT_S=30` conservé pour le principal ; les deux tentatives restent
+  comptées par D4 (`tests/test_llm.py`).
+- **Ambiguïté** : règle explicite dans le prompt `resolve_followup.py` (sans
+  unité explicite → `standalone_question: null`) et garde déterministe dans
+  `temporal.py` (`celle/celui d’avant` → `ambiguous`) ; tests dans
+  `tests/test_temporal.py` et `tests/test_resolve_followup.py`.
+- **Campagne courte principal seul** : **12/12 corrects** — 11 essais LLM
+  (22 appels, 22 tentatives OK, 0 timeout, 0 réessai, 46 439 jetons rapportés,
+  latence médiane 19,1 s par essai) et l’ambiguïté clarifiée sans appel modèle.
+- **Repli `lightning` à 120 s** : 4 appels réels via le chemin de repli, 4/4
+  réussis, délai 120 s observé sur le repli (30 s sur le principal), 16 278
+  jetons rapportés.
+- **Charge D4** : 4 principaux concurrents, 4 appels réels réussis, un appel et
+  l’usage rapporté par principal, aucun jeton croisé, `tokens_estimated=0`.
+- **USD** : source officielle NVIDIA consultée ; endpoint gratuit sans
+  facturation par jeton, licence AI Enterprise en production (4 500 USD/GPU/an),
+  aucun tarif par jeton publié pour ces modèles ; décision du 2026-12-26 :
+  coût USD réel ignoré sur l’endpoint gratuit, D4 clos sur ce périmètre.
+  Détail : [`validation/llm-reliability-2026-12-26-fix.md`](../validation/llm-reliability-2026-12-26-fix.md).
+- **Matrice complète à 3 répétitions** : principal isolé, **36/36 corrects**
+  (33 essais LLM, 66 tentatives OK, 0 timeout, 0 réessai, 140 994 jetons
+  rapportés ; 3 clarifications ambiguës déterministes sans appel modèle).
+  **Charge soutenue multi-principaux** : `tests/test_multi_principal_load.py`
+  (4 principaux × 4 appels réels) : 16/16 réussis, compteurs et jetons isolés.
+  Détail : [`validation/temporal-followup-2026-12-26-full.md`](../validation/temporal-followup-2026-12-26-full.md).
+
+## Incrément 5 de visualisation — 2026-12-26
+
+- **Types livrés** : `grouped_bar` et `stacked_bar` validés, produits depuis le
+  résultat déjà calculé de `revenue_drivers` (mêmes montants, seau inconnu et
+  `others` conservés), adaptés en public multi-séries (2 à 8 séries alignées,
+  sans `emphasis`, négatif refusé à l'empilement) et rendus par un renderer
+  Recharts dédié chargé en différé.
+- **Sélection** : objectifs `composition` → `stacked_bar` et
+  `segment_comparison` → `grouped_bar` pour `revenue_drivers` ; `decomposition`
+  → `bar` reste le défaut ; complétude obligatoire.
+- **API** : `objective` sur `/api/revenue/drivers` et transmission par
+  `/api/ask` ; `bar` et `line` inchangés.
+- **Frontend** : `MultiSeriesBarChart` (légende, résumé, tableau multi-séries,
+  fallback accessible), dispatch `/` et `/drivers`, sélecteur « Vue du
+  graphique ».
+- **Vérifications** : backend **530 passed, 42 skipped, 2 xfailed** ; frontend
+  **51 tests passés**, lint et build OK. Validation navigateur non rejouée dans
+  cette session.
+- Détail, limites et mesures :
+  [`validation/chart-v1-increment-5-2026-12-26.md`](../validation/chart-v1-increment-5-2026-12-26.md).
 
 ## Suivi temporel — campagne du 2026-12-16
 

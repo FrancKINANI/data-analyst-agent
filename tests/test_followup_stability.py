@@ -415,6 +415,7 @@ def _run_trial(
             "fallback_model": config.fallback_model,
             "temperature": config.temperature,
             "timeout_s": config.timeout_s,
+            "fallback_timeout_s": config.fallback_timeout_s,
             "price_input_per_m": config.price_input_per_m,
             "price_output_per_m": config.price_output_per_m,
             "fallback_price_input_per_m": config.fallback_price_input_per_m,
@@ -479,10 +480,15 @@ def _run_scenario(
 ) -> list[dict[str, Any]]:
     trials = []
     for slug, followup in scenario["followups"]:
-        assert detect_shift(followup) is None, (
-            f"La formulation {followup!r} doit rester hors du résolveur "
-            "déterministe pour mesurer le repli LLM."
-        )
+        # Le scénario d'ambiguïté est désormais reconnu par le garde
+        # déterministe (`celle d'avant` → statut ambigu) : on vérifie la
+        # clarification demandée, sans appel modèle. Les autres formulations
+        # doivent rester hors du résolveur pour mesurer le repli LLM.
+        if not scenario["expect_clarification"]:
+            assert detect_shift(followup) is None, (
+                f"La formulation {followup!r} doit rester hors du résolveur "
+                "déterministe pour mesurer le repli LLM."
+            )
         for repetition in range(1, REPETITIONS + 1):
             trials.append(_run_trial(scenario, slug, followup, repetition, config))
     return trials

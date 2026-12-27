@@ -50,8 +50,12 @@ def test_plain_question_is_not_relative() -> None:
     assert detect_shift("compare le revenu du T1 2017 et du T1 2018") is None
 
 
-def test_bare_period_reference_is_ambiguous() -> None:
-    detected = detect_shift("et la période précédente ?")
+@pytest.mark.parametrize(
+    "question",
+    ["et la période précédente ?", "et celle d'avant ?", "et celui d'avant ?"],
+)
+def test_bare_period_reference_is_ambiguous(question: str) -> None:
+    detected = detect_shift(question)
     assert detected is not None
     assert detected[0] == 0
 
@@ -204,15 +208,18 @@ def test_step_falls_back_to_llm_rewrite_for_a_non_relative_question() -> None:
     assert "periods" not in state.data
 
 
-def test_step_asks_when_the_reference_is_ambiguous() -> None:
-    state = RunState(
-        question="et la période précédente ?", data={"history": HISTORY_COMPARISON}
-    )
+@pytest.mark.parametrize(
+    "question",
+    ["et la période précédente ?", "et celle d'avant ?", "et celui d'avant ?"],
+)
+def test_step_asks_when_the_reference_is_ambiguous(question: str) -> None:
+    state = RunState(question=question, data={"history": HISTORY_COMPARISON})
 
     outcome = TemporalFollowupStep().run(state)
 
     assert outcome.outcome is Outcome.NEEDS_INPUT
     assert "mois, le trimestre ou l'année" in (outcome.message or "")
+    assert "periods" not in state.data
 
 
 def test_step_asks_when_the_shift_leaves_coverage() -> None:
@@ -292,7 +299,13 @@ def test_year_offset_on_month_context_handles_leap_year_clamping() -> None:
 
 
 def test_ambiguous_period_reference_is_not_resolved_by_guessing() -> None:
-    for question in ("et la période précédente ?", "et la période d'avant ?"):
+    for question in (
+        "et la période précédente ?",
+        "et la période d'avant ?",
+        "et celle d'avant ?",
+        "et celui d'avant ?",
+        "and the previous period?",
+    ):
         resolution = resolve_shift(
             question,
             ["2017-01-01", "2017-03-31"],
@@ -317,6 +330,20 @@ def test_llm_fallback_formulations_stay_outside_the_deterministic_resolver(
     question: str,
 ) -> None:
     assert detect_shift(question) is None
+
+
+def test_relative_expression_without_unit_is_deterministically_ambiguous() -> None:
+    """« et celle d'avant ? » ne doit pas dépendre du modèle : statut ambigu."""
+    resolution = resolve_shift(
+        "et celle d'avant ?",
+        ["2017-01-01", "2017-03-31"],
+        ["2018-01-01", "2018-03-31"],
+    )
+
+    assert resolution is not None
+    assert resolution.status == "ambiguous"
+    assert resolution.base is None and resolution.current is None
+    assert "mois, le trimestre ou l'année" in resolution.message
 
 
 def test_step_changes_dimension_when_the_followup_names_a_new_axis() -> None:

@@ -36,12 +36,18 @@ Réponds UNIQUEMENT avec un objet JSON :
 Règles :
 - Conserve l'indicateur (revenu, commandes, etc.) et les périodes du tour
   précédent quand la nouvelle question n'en donne pas.
-- Si la nouvelle question exprime un **décalage relatif** (« le trimestre
-  précédent », « le mois d'avant », « l'année précédente »), décale les **deux
-  périodes** du tour précédent du même nombre d'unités et conserve leur durée.
-  Exemple : référence T1 2017 et comparée T1 2018, plus « le trimestre
-  précédent » → référence T4 2016 et comparée T4 2017. Les périodes du tour
-  précédent suffisent : ne renvoie pas `null` dans ce cas.
+- Si la nouvelle question exprime un **décalage relatif avec une unité
+  explicite** (« le trimestre précédent », « le mois d'avant », « l'année
+  précédente »), décale les **deux périodes** du tour précédent du même nombre
+  d'unités et conserve leur durée. Exemple : référence T1 2017 et comparée
+  T1 2018, plus « le trimestre précédent » → référence T4 2016 et comparée
+  T4 2017. Les périodes du tour précédent suffisent : ne renvoie pas `null`
+  dans ce cas.
+- Si la nouvelle question exprime un décalage relatif **sans unité explicite**
+  (« et celle d'avant ? », « la période précédente », « et celui d'avant ? »),
+  la période visée est ambiguë : renvoie `standalone_question: null` pour
+  demander une clarification. Ne choisis jamais trimestre, mois ou année à sa
+  place.
 - Conserve aussi le **type d'analyse** : si le tour précédent portait sur une
   décomposition par catégorie ou par État, la question réécrite doit rester une
   demande de décomposition, pas redevenir une simple comparaison.

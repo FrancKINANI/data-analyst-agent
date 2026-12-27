@@ -27,7 +27,7 @@ actuels ; constats de la validation de bout en bout.
   - **N1, N2, N3, N6 et D3** : traités par la feature 003 (qualification des
     variations, refus des mesures combinées, preuve de définition canonique,
     contrat de capacité, période par défaut du décompte exposée explicitement).
-  - **D4 — plafonds de budget et comptabilité (partiel)** : distinction usage
+  - **D4 — plafonds de budget et comptabilité (clos sur le périmètre décidé le 2026-12-26)** : distinction usage
     réel / estimé / débité et plafonds `BUDGET_DAILY_CALLS=100`,
     `BUDGET_DAILY_TOKENS=250 000`, `BUDGET_WORST_CASE_TOKENS=8 192` rétablis le
     2026-12-16 après une hausse silencieuse le 2026-12-13. Un test garde-fou
@@ -38,8 +38,15 @@ actuels ; constats de la validation de bout en bout.
     coût estimé par tentative exige des tarifs configurés, dont ceux du repli.
     Le 2026-12-26, des tests déterministes couvrent la concurrence locale des
     réservations SQLite (même principal plafonné, principaux et jetons isolés).
-    Le volet coût USD réel et charge multi-principaux réelle reste incomplet :
-    D4 n’est pas déclaré clôturé.
+    La charge réelle a été mesurée le 2026-12-26 sur 4 principaux concurrents
+    (4 appels réussis, compteurs et jetons isolés) et couverte par un test de
+    charge soutenue `-m llm` (`tests/test_multi_principal_load.py`). Pour
+    l’USD, la documentation officielle NVIDIA indique un endpoint hébergé
+    gratuit pour le prototypage sans facturation par jeton et une licence AI
+    Enterprise en production (à partir de 4 500 USD/GPU/an), sans tarif par
+    jeton publié pour ces modèles. Décision du 2026-12-26 : le coût USD réel
+    est ignoré sur l’endpoint gratuit ; D4 est clos sur ce périmètre décidé,
+    `cost_usd` restant `null` sans tarifs configurés.
   - **Disponibilité du modèle (2026-12-16, vérifiée le 2026-12-26)** : le client
     compatible OpenAI bascule une seule fois vers `LLM_FALLBACK_MODEL` (défaut
     `nvidia/nemotron-3.5-lightning-30b-a3b`) si le modèle principal est
@@ -48,9 +55,11 @@ actuels ; constats de la validation de bout en bout.
     repli éventuel ; les tests unitaires couvrent ce contrat. La vérification
     réelle du 2026-12-26 montre que le principal
     `nvidia/nemotron-3.5-super-vl-120b-a12b` répond (11/12 sur la campagne
-    réduite à 30 s) ; le candidat de repli précédent, en **HTTP 404**, a été
-    retiré. `lightning-30b-a3b` est le repli par défaut mais échoue à 30 s
-    (0/12, timeouts) et reste à re-mesurer à timeout plus élevé.
+    réduite à 30 s, puis 12/12 après correctif d’ambiguïté ; matrice complète
+    à 3 répétitions en cours de campagne) ; le candidat de repli précédent, en **HTTP 404**, a été
+    retiré. `lightning-30b-a3b` est le repli par défaut avec son propre délai
+    `LLM_FALLBACK_TIMEOUT_S=120` (le principal reste à 30 s) ; il échoue à 30 s
+    (0/12, timeouts) mais 4/4 replis réels ont réussi à 120 s le 2026-12-26.
 - **Mesuré ou vérifié, sans garantie générale**
   - **D1 — résolveur déterministe** : vérifié par 37 tests sans réseau
     (`tests/test_temporal.py`). Les expressions relatives reconnues
@@ -76,6 +85,13 @@ actuels ; constats de la validation de bout en bout.
     silencieusement), tandis que `lightning-30b-a3b` tombe à **0/12** (9
     clarifications inattendues, 3 timeouts, 34 tentatives expirées). Détail :
     [`validation/llm-reliability-2026-12-26.md`](../validation/llm-reliability-2026-12-26.md).
+    Après correctif du 2026-12-26 (garde déterministe `celle/celui d’avant` et
+    règle de prompt), la campagne courte principal seul donne **12/12** (11
+    essais LLM + clarification déterministe), puis la **matrice complète à 3
+    répétitions** donne **36/36** (33 essais LLM, 66 tentatives OK, 3
+    clarifications déterministes ; une exécution). Détails :
+    [`validation/llm-reliability-2026-12-26-fix.md`](../validation/llm-reliability-2026-12-26-fix.md),
+    [`validation/temporal-followup-2026-12-26-full.md`](../validation/temporal-followup-2026-12-26-full.md).
     La qualité rédactionnelle et les changements de sujet restent non notés.
   - **D5** : captures navigateur avec fournisseur factice
     (`screenshots/feature-003/`) et avec le vrai modèle
@@ -84,14 +100,15 @@ actuels ; constats de la validation de bout en bout.
 - **Incomplet**
   - La politique budgétaire ne comporte aucune marge implicite : les défauts
     sont au socle documenté, mais le coût en USD reste `null` sans tarifs
-    configurés ; la concurrence locale du budget SQLite est couverte par tests
-    déterministes, mais aucune campagne de charge multi-principaux réelle
-    contre le fournisseur n’est mesurée.
+    configurés (l’endpoint NVIDIA utilisé ne facture pas au jeton). La
+    concurrence locale du budget SQLite est couverte par tests déterministes
+    et une mesure réelle du 2026-12-26 couvre 4 principaux concurrents sur 4
+    appels ; aucune campagne de charge large n’est mesurée.
   - La fiabilité conversationnelle générale reste partielle : le suivi
     temporel par repli LLM échouait sur 12 des 36 essais mesurés le 2026-12-16
-    (dont l’ambiguïté 3/3) et le modèle principal mesure 11/12 le 2026-12-26
-    sur une campagne réduite à une répétition (ambiguïté toujours non
-    clarifiée). Le repli par défaut est `lightning-30b-a3b` ; la matrice ne
+    (dont l’ambiguïté 3/3) ; le modèle principal mesure 12/12 sur la campagne
+    réduite puis **36/36** sur la matrice complète à 3 répétitions le
+    2026-12-26, en une seule exécution et sur ces seules formulations. Le repli par défaut est `lightning-30b-a3b` ; la matrice ne
     couvre ni la qualité des réponses, ni les conversations qui changent de
     sujet. Aucun prompt n’a été modifié.
 - **Reporté aux phases suivantes**
@@ -210,7 +227,11 @@ parcours `revenue_evolution` sur la série mensuelle existante de
 complétude, recommandation LLM purement indicative, renderer Recharts `line`
 chargé en différé ; preuve dans
 [`chart-v1-increment-4-2026-12-25.md`](../validation/chart-v1-increment-4-2026-12-25.md)) ;
-les autres types (barres groupées/empilées, histogramme, etc.) ne sont pas
+**l'incrément 5 est livré le 2026-12-26** (types `grouped_bar` et `stacked_bar`
+de bout en bout depuis `revenue_drivers`, objectifs `composition` et
+`segment_comparison`, renderer Recharts multi-séries chargé en différé ; preuve
+dans [`chart-v1-increment-5-2026-12-26.md`](../validation/chart-v1-increment-5-2026-12-26.md)) ;
+les autres types (histogramme, nuage, boîte à moustaches, heatmap) ne sont pas
 implémentés.
 
 ## Phase 4 — Capacités d’apprentissage automatique

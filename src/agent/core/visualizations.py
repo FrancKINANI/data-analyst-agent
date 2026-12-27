@@ -5,8 +5,9 @@ partir de résultats déjà calculés, le validateur le vérifie récursivement,
 l'adaptateur produit le contrat public (`bar` ou `line`). Le modèle ne fournit
 jamais de valeurs ni de spécification non validée.
 
-Catalogue activé : `bar` et `line`, tous deux produits, validés, adaptés et
-rendus publiquement (incrément 4 pour `line`).
+Catalogue activé : `bar`, `line`, `grouped_bar` et `stacked_bar`, tous produits,
+validés, adaptés et rendus publiquement (incrément 5 pour les barres groupées
+et empilées).
 """
 
 from __future__ import annotations
@@ -17,7 +18,14 @@ import re
 from typing import Any, Mapping
 
 SCHEMA_VERSION = "chart/v1"
-CHART_TYPES = ("bar", "line")
+CHART_TYPES = ("bar", "line", "grouped_bar", "stacked_bar")
+MULTI_SERIES_CHART_TYPES = ("grouped_bar", "stacked_bar")
+STACKING_BY_TYPE = {
+    "bar": None,
+    "line": None,
+    "grouped_bar": "grouped",
+    "stacked_bar": "stacked",
+}
 MAX_POINTS = 50
 MAX_SERIES = 8
 MAX_TEXT = 200
@@ -253,9 +261,11 @@ def _validate_presentation(value: Any, chart_type: str) -> dict[str, Any]:
         )
 
     stacking = raw["stacking"]
-    if stacking is not None:
+    expected_stacking = STACKING_BY_TYPE.get(chart_type)
+    if stacking != expected_stacking:
         raise ChartSpecError(
-            f"presentation.stacking non supporté pour le type {chart_type!r} dans cet incrément."
+            f"presentation.stacking invalide pour le type {chart_type!r} : "
+            f"attendu {expected_stacking!r}."
         )
 
     colors: dict[str, str] = {}
@@ -278,7 +288,7 @@ def _validate_presentation(value: Any, chart_type: str) -> dict[str, Any]:
         "tooltip": tooltip,
         "missing": missing,
         "sort": {"by": by, "top_n": top_n, "others_label": others_label},
-        "stacking": None,
+        "stacking": expected_stacking,
         "colors": colors,
         "emphasis_legend": emphasis_legend,
     }
@@ -319,13 +329,15 @@ def _validate_axes(value: Any, chart_type: str) -> dict[str, Any]:
         raise ChartSpecError(
             "axes.y doit être quantitative avec l'échelle linear pour ce type."
         )
-    if chart_type == "bar":
+    if chart_type in ("bar", "grouped_bar", "stacked_bar"):
         if x_axis["kind"] != "category" or x_axis["scale"] != "band":
             raise ChartSpecError(
-                "Type bar : axes.x doit être category avec l'échelle band."
+                f"Type {chart_type} : axes.x doit être category avec l'échelle band."
             )
         if y_axis["zero"] is not True:
-            raise ChartSpecError("Type bar : axes.y.zero doit valoir true.")
+            raise ChartSpecError(
+                f"Type {chart_type} : axes.y.zero doit valoir true."
+            )
     elif chart_type == "line":
         if (
             x_axis["kind"] != "temporal"
@@ -373,6 +385,10 @@ def _validate_data(
         raise ChartSpecError("data.series doit contenir au moins une série.")
     if len(series_items_raw) > MAX_SERIES:
         raise ChartSpecError(f"data.series dépasse {MAX_SERIES} séries.")
+    if chart_type in MULTI_SERIES_CHART_TYPES and len(series_items_raw) < 2:
+        raise ChartSpecError(
+            f"Type {chart_type} : data.series doit contenir au moins 2 séries."
+        )
     allow_null = missing_policy == "gap"
     series_items: list[dict[str, Any]] = []
     seen_ids: set[str] = set()
@@ -397,6 +413,14 @@ def _validate_data(
             _value(raw_value, f"data.series[{index}].values[{position}]", allow_null=allow_null)
             for position, raw_value in enumerate(values_raw)
         ]
+        if chart_type == "stacked_bar" and any(
+            value is None or value < 0 for value in values
+        ):
+            raise ChartSpecError(
+                f"Type stacked_bar : data.series[{index}].values doit contenir "
+                "des nombres finis positifs ou nuls ; l'empilement refuse "
+                "toute valeur négative."
+            )
         normalized: dict[str, Any] = {
             "id": series_id,
             "label": _text(entry["label"], f"data.series[{index}].label"),
@@ -624,33 +648,42 @@ def to_public_chart(spec: Mapping[str, Any]) -> dict[str, Any]:
     """
     validated = validate_chart_v1(spec)
     chart_type = validated["type"]
-    if chart_type not in ("bar", "line"):
+    if chart_type not in CHART_TYPES:
         raise ChartSpecError(
             f"Le contrat public actuel ne représente pas le type {chart_type!r}."
         )
     series = validated["data"]["series"]
-    if len(series) != 1:
+    is_multi = chart_type in MULTI_SERIES_CHART_TYPES
+    if is_multi:
+        if len(series) < 2 or len(series) > MAX_SERIES:
+            raise ChartSpecError(
+                f"Le type {chart_type!r} exige entre 2 et {MAX_SERIES} séries."
+            )
+    elif len(series) != 1:
         raise ChartSpecError(
             "Le contrat public actuel ne rend qu'une série : spécification "
             "multi-séries refusée explicitement."
         )
-    serie = series[0]
-    emphases = (
-        serie.get("emphasis") or ["neutral"] * len(validated["data"]["x"])
-        if chart_type == "bar"
-        else None
-    )
-    points: list[dict[str, Any]] = []
-    for index, item in enumerate(validated["data"]["x"]):
-        value = serie["values"][index]
-        if value is None:
-            raise ChartSpecError(
-                "Le contrat public actuel ne représente pas les valeurs manquantes."
-            )
-        point: dict[str, Any] = {"label": item["label"], "value": value}
-        if emphases is not None:
-            point["emphasis"] = emphases[index]
-        points.append(point)
+
+    public_series: list[dict[str, Any]] = []
+    for serie in series:
+        emphases = (
+            serie.get("emphasis") or ["neutral"] * len(validated["data"]["x"])
+            if chart_type == "bar"
+            else None
+        )
+        points: list[dict[str, Any]] = []
+        for index, item in enumerate(validated["data"]["x"]):
+            value = serie["values"][index]
+            if value is None:
+                raise ChartSpecError(
+                    "Le contrat public actuel ne représente pas les valeurs manquantes."
+                )
+            point: dict[str, Any] = {"label": item["label"], "value": value}
+            if emphases is not None:
+                point["emphasis"] = emphases[index]
+            points.append(point)
+        public_series.append({"name": serie["label"], "points": points})
     chart: dict[str, Any] = {
         "type": chart_type,
         "title": validated["title"],
@@ -662,7 +695,7 @@ def to_public_chart(spec: Mapping[str, Any]) -> dict[str, Any]:
             "label": validated["axes"]["y"]["label"],
             "unit": validated["axes"]["y"]["unit"],
         },
-        "series": [{"name": serie["label"], "points": points}],
+        "series": public_series,
         "source": validated["provenance"]["source"],
     }
     if "subtitle" in validated:
@@ -844,6 +877,240 @@ def contribution_chart_v1(
         tooltip_fields=["label", "value", "unit", "emphasis"],
         source=source,
         summary=summary,
+    )
+
+
+def _segment_items(
+    decomposition: Mapping[str, Any],
+) -> list[dict[str, Any]] | None:
+    """Segments exploitables (top + `others`), sans rien inventer ni fusionner."""
+    raw_segments = decomposition.get("segments") or ()
+    if not isinstance(raw_segments, (list, tuple)):
+        return None
+    items: list[Any] = list(raw_segments)
+    others = decomposition.get("others")
+    if others is not None:
+        items.append(others)
+    if not items or len(items) > MAX_POINTS:
+        return None
+    cleaned: list[dict[str, Any]] = []
+    for item in items:
+        if not isinstance(item, Mapping):
+            return None
+        label = item.get("label")
+        if not _is_clean_text(label):
+            return None
+        base = item.get("base")
+        current = item.get("current")
+        if (
+            isinstance(base, bool)
+            or not isinstance(base, (int, float))
+            or not math.isfinite(float(base))
+            or isinstance(current, bool)
+            or not isinstance(current, (int, float))
+            or not math.isfinite(float(current))
+        ):
+            return None
+        cleaned.append(
+            {
+                "label": str(label).strip(),
+                "base": float(base),
+                "current": float(current),
+                "unknown": bool(item.get("unknown")),
+            }
+        )
+    return cleaned
+
+
+def _period_subtitle(decomposition: Mapping[str, Any]) -> str:
+    base = decomposition.get("base") or {}
+    current = decomposition.get("current") or {}
+    if (
+        isinstance(base, Mapping)
+        and isinstance(current, Mapping)
+        and _is_clean_text(base.get("start"))
+        and _is_clean_text(base.get("end"))
+        and _is_clean_text(current.get("start"))
+        and _is_clean_text(current.get("end"))
+    ):
+        return (
+            f"{base.get('start')} → {base.get('end')} vs "
+            f"{current.get('start')} → {current.get('end')}"
+        )
+    return "référence vs comparée"
+
+
+def _build_multi_bar_v1(
+    *,
+    chart_type: str,
+    title: str,
+    subtitle: str,
+    x_label: str,
+    y_label: str,
+    unit: str,
+    x_items: list[dict[str, str]],
+    series: list[dict[str, Any]],
+    summary: str,
+    decomposition: Mapping[str, Any],
+    source: str,
+) -> dict[str, Any]:
+    warnings = [
+        str(item) for item in (decomposition.get("warnings") or ())
+    ][:MAX_MESSAGES]
+    provenance: dict[str, Any] = {
+        "source": source,
+        "capability": "revenue_drivers",
+        "warnings": warnings,
+        "limitations": ["Décomposition descriptive, sans causalité."],
+    }
+    metric = decomposition.get("metric")
+    version = decomposition.get("metric_version")
+    if _is_clean_text(metric) and isinstance(version, int) and not isinstance(version, bool):
+        provenance["metric"] = str(metric).strip()
+        provenance["metric_version"] = version
+    spec: dict[str, Any] = {
+        "schema_version": SCHEMA_VERSION,
+        "type": chart_type,
+        "title": title,
+        "subtitle": subtitle,
+        "data": {"x": x_items, "series": series},
+        "axes": {
+            "x": {
+                "label": x_label,
+                "kind": "category",
+                "scale": "band",
+                "unit": None,
+                "order": "input",
+            },
+            "y": {
+                "label": y_label,
+                "kind": "quantitative",
+                "scale": "linear",
+                "unit": unit,
+                "zero": True,
+            },
+        },
+        "format": {
+            "values": "currency_BRL_fr" if unit == "BRL" else "decimal_fr",
+            "x": "category",
+            "decimals": 2,
+        },
+        "presentation": {
+            "legend": {"show": True, "position": "bottom"},
+            "tooltip": {"show": True, "fields": ["label", "value", "unit"]},
+            "missing": "reject",
+            "sort": {"by": "input", "top_n": None, "others_label": None},
+            "stacking": STACKING_BY_TYPE[chart_type],
+            "emphasis_legend": False,
+        },
+        "provenance": provenance,
+        "accessibility": {
+            "summary": summary,
+            "table": {"show": True, "caption": title},
+        },
+    }
+    return validate_chart_v1(spec)
+
+
+def segment_comparison_chart_v1(
+    decomposition: Mapping[str, Any], *, source: str = "olist_postgres"
+) -> dict[str, Any] | None:
+    """Barres groupées : montants référence/comparée par segment."""
+    items = _segment_items(decomposition)
+    if items is None:
+        return None
+    unit = str(decomposition.get("currency") or "BRL")
+    dimension_label = (
+        decomposition.get("dimension_label") or decomposition.get("dimension") or "segment"
+    )
+    version = decomposition.get("dimension_version")
+    label = str(dimension_label)
+    subtitle = (
+        f"par {label} (v{version}) — {_period_subtitle(decomposition)} ; "
+        "décrit où, pas pourquoi"
+    )
+    title = "Revenu par segment et par période"
+    unknown_note = (
+        " ; seau inconnu inclus" if any(item["unknown"] for item in items) else ""
+    )
+    summary = (
+        f"{title} : {len(items)} segments, 2 séries (référence, comparée), "
+        f"montants en {unit}{unknown_note}."
+    )
+    return _build_multi_bar_v1(
+        chart_type="grouped_bar",
+        title=title,
+        subtitle=subtitle,
+        x_label=label,
+        y_label="revenu produits",
+        unit=unit,
+        x_items=[
+            {"key": f"p{index}", "label": item["label"]}
+            for index, item in enumerate(items)
+        ],
+        series=[
+            {
+                "id": "reference",
+                "label": "Référence",
+                "values": [item["base"] for item in items],
+            },
+            {
+                "id": "courante",
+                "label": "Comparée",
+                "values": [item["current"] for item in items],
+            },
+        ],
+        summary=summary,
+        decomposition=decomposition,
+        source=source,
+    )
+
+
+def segment_composition_chart_v1(
+    decomposition: Mapping[str, Any], *, source: str = "olist_postgres"
+) -> dict[str, Any] | None:
+    """Barres empilées : composition du revenu par segment sur deux périodes."""
+    items = _segment_items(decomposition)
+    if items is None:
+        return None
+    if any(item["base"] < 0 or item["current"] < 0 for item in items):
+        return None
+    unit = str(decomposition.get("currency") or "BRL")
+    dimension_label = (
+        decomposition.get("dimension_label") or decomposition.get("dimension") or "segment"
+    )
+    label = str(dimension_label)
+    subtitle = f"par {label} — {_period_subtitle(decomposition)} ; décrit où, pas pourquoi"
+    title = "Composition du revenu par segment"
+    unknown_note = (
+        " ; seau inconnu inclus" if any(item["unknown"] for item in items) else ""
+    )
+    summary = (
+        f"{title} : 2 périodes, {len(items)} segments empilés, "
+        f"montants en {unit}{unknown_note}."
+    )
+    return _build_multi_bar_v1(
+        chart_type="stacked_bar",
+        title=title,
+        subtitle=subtitle,
+        x_label="période",
+        y_label="revenu produits",
+        unit=unit,
+        x_items=[
+            {"key": "base", "label": "référence"},
+            {"key": "current", "label": "comparée"},
+        ],
+        series=[
+            {
+                "id": f"segment-{index}",
+                "label": item["label"],
+                "values": [item["base"], item["current"]],
+            }
+            for index, item in enumerate(items)
+        ],
+        summary=summary,
+        decomposition=decomposition,
+        source=source,
     )
 
 

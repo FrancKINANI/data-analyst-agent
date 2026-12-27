@@ -224,13 +224,18 @@ export LLM_MODEL="nvidia/nemotron-3.5-super-vl-120b-a12b"
 # Facultatif : repli si le modèle principal est indisponible
 # (défaut : nvidia/nemotron-3.5-lightning-30b-a3b ; vide désactive le repli)
 export LLM_FALLBACK_MODEL="nvidia/nemotron-3.5-lightning-30b-a3b"
+# Facultatif : délais d’appel distincts (principal 30 s par défaut, repli 120 s)
+export LLM_TIMEOUT_S=30
+export LLM_FALLBACK_TIMEOUT_S=120
 ```
 
 `NVIDIA_NIM_API_KEY` est également accepté à la place de `LLM_API_KEY`. Sans
 clé, les routes analytiques explicites restent utilisables, mais la route
 conversationnelle ne peut pas appeler le modèle. Si le modèle principal est
 indisponible (délai dépassé, erreur réseau, HTTP 429 ou 5xx), le client réessaie
-**une seule fois** avec `LLM_FALLBACK_MODEL`. Les erreurs d’authentification
+**une seule fois** avec `LLM_FALLBACK_MODEL`, avec son propre délai
+`LLM_FALLBACK_TIMEOUT_S` (120 s par défaut, contre 30 s pour le principal). Les
+erreurs d’authentification
 et les réponses invalides ne déclenchent pas de repli ; le modèle réellement
 utilisé et le repli éventuel figurent dans les traces. Chaque tentative
 fournisseur, repli compris, est comptée par le budget et tracée dans

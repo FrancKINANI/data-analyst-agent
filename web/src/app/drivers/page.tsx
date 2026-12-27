@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { BarChart } from "@/components/bar-chart";
 import { LineChart } from "@/components/line-chart";
+import { MultiSeriesBarChart } from "@/components/multi-series-bar-chart";
 import {
   Button,
   Card,
@@ -39,6 +40,7 @@ type Form = {
   current_end: string;
   dimension: string;
   top: number;
+  objective: "decomposition" | "composition" | "segment_comparison";
 };
 
 const QUARTER_ENDS = ["03-31", "06-30", "09-30", "12-31"];
@@ -96,6 +98,7 @@ function defaultPeriods(source?: SourceSummary | null): Form | null {
     current_end: currentEnd,
     dimension: "category",
     top: 12,
+    objective: "decomposition",
   };
 }
 
@@ -345,7 +348,7 @@ export default function DriversPage() {
               />
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-[1fr_10rem_auto] sm:items-end">
+            <div className="grid gap-3 sm:grid-cols-[1fr_1fr_10rem_auto] sm:items-end">
               <Field
                 label="Axe de décomposition"
                 hint="Vient du registre sémantique versionné."
@@ -364,6 +367,22 @@ export default function DriversPage() {
                       {dimension.label} (v{dimension.version})
                     </option>
                   ))}
+                </select>
+              </Field>
+              <Field
+                label="Vue du graphique"
+                hint="Seule la disposition change : les montants restent identiques."
+              >
+                <select
+                  value={form.objective}
+                  onChange={(event) =>
+                    update("objective", event.target.value as Form["objective"])
+                  }
+                  className={inputClass}
+                >
+                  <option value="decomposition">Contribution à la variation</option>
+                  <option value="segment_comparison">Comparaison par segment</option>
+                  <option value="composition">Composition</option>
                 </select>
               </Field>
               <Field label="Segments détaillés">
@@ -533,6 +552,8 @@ function DriversView({
       {charts.map((chart, index) =>
         chart.type === "line" ? (
           <LineChart key={`${chart.title}-${index}`} spec={chart} />
+        ) : chart.type === "grouped_bar" || chart.type === "stacked_bar" ? (
+          <MultiSeriesBarChart key={`${chart.title}-${index}`} spec={chart} />
         ) : (
           <BarChart key={`${chart.title}-${index}`} spec={chart} />
         ),

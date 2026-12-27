@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { BarChart } from "@/components/bar-chart";
 import { LineChart } from "@/components/line-chart";
+import { MultiSeriesBarChart } from "@/components/multi-series-bar-chart";
 import {
   ChatPanel,
   hasArtifact,
@@ -342,6 +343,8 @@ function Artifact({
         >
           {chart.type === "line" ? (
             <LineChart spec={chart} />
+          ) : chart.type === "grouped_bar" || chart.type === "stacked_bar" ? (
+            <MultiSeriesBarChart spec={chart} />
           ) : (
             <BarChart spec={chart} />
           )}

@@ -111,8 +111,10 @@ export type ChartPoint = {
   emphasis?: Emphasis;
 };
 
+export type ChartType = "bar" | "line" | "grouped_bar" | "stacked_bar";
+
 export type ChartSpec = {
-  type: "bar" | "line";
+  type: ChartType;
   title: string;
   subtitle?: string;
   x: { label: string; type: "category" | "temporal" };
@@ -432,6 +434,7 @@ export type DriversInput = {
   dimension: string;
   top: number;
   status_filter?: string | null;
+  objective?: "decomposition" | "composition" | "segment_comparison";
 };
 
 export function getDrivers(input: DriversInput) {

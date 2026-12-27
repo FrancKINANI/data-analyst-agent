@@ -1311,6 +1311,45 @@ def test_ask_drivers_payload_refusal_keeps_response(api_module) -> None:
     assert state.data["visualization_decision"]["reason"] == "data_incomplete"
 
 
+def test_ask_drivers_payload_honours_composition_and_segment_objectives(
+    api_module,
+) -> None:
+    from agent.core.orchestration import RunState
+
+    decomposition = _decomposition_payload()
+    decomposition["segments"] = [
+        {**segment, "base": 100.0, "current": 100.0 + segment["change"]}
+        for segment in decomposition["segments"]
+    ]
+    decomposition["others"] = {
+        **decomposition["others"],
+        "base": 50.0,
+        "current": 62.0,
+    }
+    for objective, expected_type in (
+        ("composition", "stacked_bar"),
+        ("segment_comparison", "grouped_bar"),
+    ):
+        state = RunState(
+            question="répartition par catégorie",
+            data={
+                "capability": {"name": "revenue_drivers"},
+                "visualization_objective": objective,
+            },
+        )
+        payload = api_module._drivers_payload(
+            state,
+            decomposition,
+            api_module.AskRequest(question="répartition par catégorie"),
+        )
+
+        assert payload["visualization"] is not None
+        assert payload["visualization"]["type"] == expected_type
+        assert payload["charts"] == [payload["visualization"]]
+        assert state.data["visualization_decision"]["status"] == "selected"
+        assert state.data["visualization_decision"]["objective"] == objective
+
+
 # ---------------------------------------------------------------------------
 # Incrément 4 : évolution mensuelle (`line`) et preuve de complétude
 # ---------------------------------------------------------------------------

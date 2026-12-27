@@ -21,6 +21,37 @@ export type ChartRow = {
 
 export type BarRow = ChartRow;
 
+export type MultiSeriesSerie = {
+  key: string;
+  name: string;
+  index: number;
+  values: number[];
+};
+
+export type MultiSeriesRow = {
+  label: string;
+  values: number[];
+};
+
+export type MultiSeries = {
+  labels: string[];
+  series: MultiSeriesSerie[];
+  rows: MultiSeriesRow[];
+};
+
+const SERIES_COLORS = [
+  "var(--accent)",
+  "var(--ok)",
+  "var(--warn)",
+  "var(--bad)",
+  "color-mix(in srgb, var(--accent) 60%, var(--ok))",
+  "color-mix(in srgb, var(--accent) 60%, var(--warn))",
+  "color-mix(in srgb, var(--ok) 60%, var(--warn))",
+  "color-mix(in srgb, var(--bad) 60%, var(--accent))",
+];
+
+const SERIES_DASHES = [undefined, "7 3", "2 3", "9 3 2 3"];
+
 const TONES: Record<Emphasis, string> = {
   increase: "bg-gradient-to-r from-ok to-ok/55",
   decrease: "bg-gradient-to-r from-bad to-bad/55",
@@ -41,6 +72,38 @@ export function tone(emphasis: Emphasis): string {
 
 export function fillFor(emphasis: Emphasis): string {
   return FILLS[emphasis] ?? FILLS.neutral;
+}
+
+export function seriesColor(index: number): string {
+  return SERIES_COLORS[index % SERIES_COLORS.length] ?? SERIES_COLORS[0];
+}
+
+export function seriesDashArray(index: number): string | undefined {
+  return SERIES_DASHES[index % SERIES_DASHES.length];
+}
+
+export function isMultiSeries(spec: ChartSpec): boolean {
+  return spec.type === "grouped_bar" || spec.type === "stacked_bar";
+}
+
+/**
+ * Dépliage fidèle des séries du contrat public. Aucune valeur n'est recalculée,
+ * complétée ou triée : les libellés viennent de l'axe et chaque série garde
+ * exactement l'ordre des points reçus.
+ */
+export function multiSeriesData(spec: ChartSpec): MultiSeries {
+  const labels = (spec.series[0]?.points ?? []).map((point) => point.label);
+  const series: MultiSeriesSerie[] = spec.series.map((serie, index) => ({
+    key: `s${index}`,
+    name: serie.name,
+    index,
+    values: labels.map((_, position) => serie.points[position]?.value ?? Number.NaN),
+  }));
+  const rows: MultiSeriesRow[] = labels.map((label, position) => ({
+    label,
+    values: series.map((serie) => serie.values[position]),
+  }));
+  return { labels, series, rows };
 }
 
 export function formatNumber(value: number): string {
@@ -70,10 +133,12 @@ export function chartRows(spec: ChartSpec, seriesIndex = 0): ChartRow[] {
 
 /** Motif explicite quand le spec ne peut pas être rendu, sans rien corriger. */
 export function chartIssue(spec: ChartSpec): string | null {
-  if (spec.type !== "bar" && spec.type !== "line") {
+  const supported = ["bar", "line", "grouped_bar", "stacked_bar"];
+  if (!supported.includes(spec.type)) {
     return `Type de graphique non pris en charge : ${String(spec.type)}.`;
   }
-  if (spec.type === "bar" && spec.x?.type !== "category") {
+  const multi = isMultiSeries(spec);
+  if ((spec.type === "bar" || multi) && spec.x?.type !== "category") {
     return "Axe des abscisses incompatible : un graphique en barres exige des catégories.";
   }
   if (spec.type === "line" && spec.x?.type !== "temporal") {
@@ -81,6 +146,37 @@ export function chartIssue(spec: ChartSpec): string | null {
   }
   if (!Array.isArray(spec.series) || spec.series.length === 0) {
     return "Aucune série à représenter : le graphique n'est pas dessiné.";
+  }
+  if (multi) {
+    if (spec.series.length < 2 || spec.series.length > 8) {
+      return `Un graphique ${spec.type} exige entre 2 et 8 séries : le graphique n'est pas dessiné.`;
+    }
+    const first = spec.series[0]?.points ?? [];
+    if (first.length === 0) {
+      return "Aucune donnée à représenter : le graphique n'est pas dessiné.";
+    }
+    if (first.length > 50) {
+      return "Ce graphique dépasse le plafond de 50 catégories : le graphique n'est pas dessiné.";
+    }
+    for (const [index, serie] of spec.series.entries()) {
+      const points = serie.points ?? [];
+      if (points.length !== first.length) {
+        return "Séries désalignées : toutes les séries doivent avoir le même nombre de points.";
+      }
+      if (points.some((point, position) => point.label !== first[position]?.label)) {
+        return "Séries désalignées : les libellés de catégories doivent être identiques pour chaque série.";
+      }
+      if (points.some((point) => point.emphasis !== undefined)) {
+        return "Un graphique multi-séries n'accepte pas de mise en évidence : le graphique n'est pas dessiné.";
+      }
+      if (points.some((point) => !Number.isFinite(point.value))) {
+        return `Valeur non finie dans la série ${index + 1} : le graphique n'est pas dessiné.`;
+      }
+      if (spec.type === "stacked_bar" && points.some((point) => point.value < 0)) {
+        return "Un graphique empilé refuse les valeurs négatives : le graphique n'est pas dessiné.";
+      }
+    }
+    return null;
   }
   if (spec.series.length > 1) {
     return `Ce graphique déclare ${spec.series.length} séries : le rendu public n'en accepte qu'une.`;
@@ -105,10 +201,23 @@ export function chartIssue(spec: ChartSpec): string | null {
 
 /** Résumé accessible déterministe, dérivé uniquement des données du spec. */
 export function chartSummary(spec: ChartSpec): string {
+  const unit = spec.y.unit ? ` en ${spec.y.unit}` : "";
+  if (isMultiSeries(spec)) {
+    const data = multiSeriesData(spec);
+    const values = data.series.flatMap((serie) => serie.values);
+    const unknown = [...data.labels, ...data.series.map((serie) => serie.name)].some(
+      (label) => /inconnu/i.test(label),
+    );
+    return (
+      `${spec.title} : ${data.labels.length} catégorie${data.labels.length > 1 ? "s" : ""}, ` +
+      `${data.series.length} séries, ${spec.y.label}${unit}, valeurs de ` +
+      `${formatNumber(Math.min(...values))} à ${formatNumber(Math.max(...values))}` +
+      `${unknown ? ", seau inconnu présent" : ""}.`
+    );
+  }
   const rows = chartRows(spec);
   const values = rows.map((row) => row.value);
   const count = rows.length;
-  const unit = spec.y.unit ? ` en ${spec.y.unit}` : "";
   const unknown =
     spec.type === "bar" && rows.some((row) => row.emphasis === "unknown");
   return (
@@ -119,6 +228,10 @@ export function chartSummary(spec: ChartSpec): string {
 }
 
 export function summaryLine(spec: ChartSpec): string {
+  if (isMultiSeries(spec)) {
+    const data = multiSeriesData(spec);
+    return `${data.labels.length} catégorie${data.labels.length > 1 ? "s" : ""} · ${data.series.length} séries · ${spec.y.label}`;
+  }
   const count = spec.series.reduce(
     (total, serie) => total + serie.points.length,
     0,

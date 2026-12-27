@@ -16,6 +16,8 @@ from agent.core.visualizations import (
     comparison_chart_v1,
     contribution_chart_v1,
     evolution_chart_v1,
+    segment_comparison_chart_v1,
+    segment_composition_chart_v1,
     to_public_chart,
     validate_chart_v1,
 )
@@ -99,6 +101,49 @@ def decomposition_input() -> dict:
             {"label": "C", "change": 0.0, "unknown": False},
         ],
         "others": {"label": "autres", "change": 12.0},
+    }
+
+
+def segment_decomposition_input() -> dict:
+    return {
+        "dimension": "category",
+        "dimension_label": "catégorie",
+        "dimension_version": 1,
+        "currency": "BRL",
+        "base": {"start": "2017-01-01", "end": "2017-03-31"},
+        "current": {"start": "2018-01-01", "end": "2018-03-31"},
+        "segments": [
+            {
+                "label": "A",
+                "base": 100.0,
+                "current": 150.0,
+                "change": 50.0,
+                "unknown": False,
+            },
+            {
+                "label": "catégorie inconnue",
+                "base": 10.0,
+                "current": 15.0,
+                "change": 5.0,
+                "unknown": True,
+            },
+            {
+                "label": "B",
+                "base": 40.0,
+                "current": 38.0,
+                "change": -2.0,
+                "unknown": False,
+            },
+        ],
+        "others": {
+            "label": "autres",
+            "base": 30.0,
+            "current": 42.0,
+            "change": 12.0,
+        },
+        "warnings": [],
+        "metric": "revenue",
+        "metric_version": 1,
     }
 
 
@@ -217,6 +262,137 @@ def test_contribution_internal_spec_and_public_adapter_preserve_emphasis() -> No
         "source": "olist_postgres",
         "subtitle": "par catégorie (v1) — décrit où, pas pourquoi",
     }
+
+
+def test_grouped_and_stacked_producers_preserve_values_and_unknown_bucket() -> None:
+    decomposition = segment_decomposition_input()
+    grouped = segment_comparison_chart_v1(decomposition)
+    assert grouped is not None
+    assert grouped["type"] == "grouped_bar"
+    assert [item["label"] for item in grouped["data"]["x"]] == [
+        "A",
+        "catégorie inconnue",
+        "B",
+        "autres",
+    ]
+    assert grouped["data"]["series"] == [
+        {
+            "id": "reference",
+            "label": "Référence",
+            "values": [100.0, 10.0, 40.0, 30.0],
+        },
+        {
+            "id": "courante",
+            "label": "Comparée",
+            "values": [150.0, 15.0, 38.0, 42.0],
+        },
+    ]
+    assert grouped["presentation"]["stacking"] == "grouped"
+    assert "seau inconnu inclus" in grouped["accessibility"]["summary"]
+    assert "2017-01-01 → 2017-03-31" in grouped["subtitle"]
+
+    stacked = segment_composition_chart_v1(decomposition)
+    assert stacked is not None
+    assert stacked["type"] == "stacked_bar"
+    assert stacked["data"]["x"] == [
+        {"key": "base", "label": "référence"},
+        {"key": "current", "label": "comparée"},
+    ]
+    assert [item["label"] for item in stacked["data"]["series"]] == [
+        "A",
+        "catégorie inconnue",
+        "B",
+        "autres",
+    ]
+    assert [item["values"] for item in stacked["data"]["series"]] == [
+        [100.0, 150.0],
+        [10.0, 15.0],
+        [40.0, 38.0],
+        [30.0, 42.0],
+    ]
+    assert stacked["presentation"]["stacking"] == "stacked"
+    assert "2 périodes" in stacked["accessibility"]["summary"]
+
+    assert to_public_chart(grouped) == {
+        "type": "grouped_bar",
+        "title": "Revenu par segment et par période",
+        "subtitle": (
+            "par catégorie (v1) — 2017-01-01 → 2017-03-31 vs "
+            "2018-01-01 → 2018-03-31 ; décrit où, pas pourquoi"
+        ),
+        "x": {"label": "catégorie", "type": "category"},
+        "y": {"label": "revenu produits", "unit": "BRL"},
+        "series": [
+            {
+                "name": "Référence",
+                "points": [
+                    {"label": "A", "value": 100.0},
+                    {"label": "catégorie inconnue", "value": 10.0},
+                    {"label": "B", "value": 40.0},
+                    {"label": "autres", "value": 30.0},
+                ],
+            },
+            {
+                "name": "Comparée",
+                "points": [
+                    {"label": "A", "value": 150.0},
+                    {"label": "catégorie inconnue", "value": 15.0},
+                    {"label": "B", "value": 38.0},
+                    {"label": "autres", "value": 42.0},
+                ],
+            },
+        ],
+        "source": "olist_postgres",
+    }
+    public_stacked = to_public_chart(stacked)
+    assert public_stacked["type"] == "stacked_bar"
+    assert len(public_stacked["series"]) == 4
+    assert all(
+        all("emphasis" not in point for point in serie["points"])
+        for serie in public_stacked["series"]
+    )
+
+
+def test_grouped_and_stacked_validation_rejects_invalid_combinations() -> None:
+    grouped = segment_comparison_chart_v1(segment_decomposition_input())
+    assert grouped is not None
+
+    bad_stacking = copy.deepcopy(grouped)
+    bad_stacking["presentation"]["stacking"] = "stacked"
+    with pytest.raises(ChartSpecError, match="stacking"):
+        validate_chart_v1(bad_stacking)
+
+    one_series = copy.deepcopy(grouped)
+    one_series["data"]["series"] = one_series["data"]["series"][:1]
+    with pytest.raises(ChartSpecError, match="au moins 2 séries"):
+        validate_chart_v1(one_series)
+
+    emphasis = copy.deepcopy(grouped)
+    emphasis["data"]["series"][0]["emphasis"] = ["neutral"] * len(
+        emphasis["data"]["x"]
+    )
+    with pytest.raises(ChartSpecError, match="que par le type bar"):
+        validate_chart_v1(emphasis)
+
+    stacked = segment_composition_chart_v1(segment_decomposition_input())
+    assert stacked is not None
+    negative = copy.deepcopy(stacked)
+    negative["data"]["series"][0]["values"][0] = -1.0
+    with pytest.raises(ChartSpecError, match="négative"):
+        validate_chart_v1(negative)
+
+    bad_x = copy.deepcopy(grouped)
+    bad_x["axes"]["x"].update({"kind": "temporal", "scale": "time", "order": "asc"})
+    with pytest.raises(ChartSpecError, match="Type grouped_bar"):
+        validate_chart_v1(bad_x)
+
+    bad_product = segment_decomposition_input()
+    bad_product["segments"][0]["current"] = -5.0
+    assert segment_composition_chart_v1(bad_product) is None
+    empty = segment_decomposition_input()
+    empty["segments"] = []
+    empty["others"] = None
+    assert segment_comparison_chart_v1(empty) is None
 
 
 def test_producers_keep_missing_value_and_empty_behaviour() -> None:

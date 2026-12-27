@@ -85,7 +85,9 @@ honnête ou une clarification — jamais un SQL approximatif.
 - Le client compatible OpenAI peut se replier **une seule fois** vers
   `LLM_FALLBACK_MODEL` (défaut `nvidia/nemotron-3.5-lightning-30b-a3b`) si le
   modèle principal est indisponible (délai dépassé, panne réseau, HTTP 429 ou
-  5xx). Le repli utilise la même clé et la même URL de base ; il n'intervient
+  5xx). Le repli utilise la même clé et la même URL de base, avec son propre
+  délai `LLM_FALLBACK_TIMEOUT_S` (120 s par défaut, distinct de `LLM_TIMEOUT_S`
+  à 30 s pour le principal) ; il n'intervient
   ni sur une erreur d'authentification (401/403) ni sur une réponse invalide.
   Les erreurs et traces ne contiennent jamais le corps brut d'une erreur HTTP.
 
@@ -189,12 +191,14 @@ Cette distinction doit apparaître dans `trust-boundaries.md` et guider l'implé
   `LLM_FALLBACK_PRICE_OUTPUT_PER_1M` pour le repli (les anciens noms `*_PER_M`
   restent acceptés). Si un tarif manque pour une tentative, le coût total de
   l'appel reste `null` : il n'est jamais inventé. Ces montants sont des
-  estimations fondées sur des tarifs configurés, pas des factures ; le coût
-  réel et la charge multi-principaux ne sont pas mesurés en production.
+  estimations fondées sur des tarifs configurés, pas des factures. Le 2026-12-26,
+  la charge multi-principaux réelle a été mesurée sur 4 principaux concurrents
+  (et couverte par `tests/test_multi_principal_load.py`, marqueur `llm`) ; le
+  coût USD réel est ignoré sur l’endpoint NVIDIA gratuit (aucune facturation
+  par jeton), donc `cost_usd` reste `null` sans tarif configuré.
 - La concurrence locale des réservations SQLite est couverte par
   `tests/test_provider_errors.py` (plafond respecté sous 40 réservations
-  concurrentes ; quotas et jetons isolés entre quatre principaux). Cela ne
-  remplace pas une mesure de charge fournisseur multi-principaux.
+  concurrentes ; quotas et jetons isolés entre quatre principaux).
 - Les questions sont limitées à 4 000 caractères ; les limites de pagination
   sont bornées par le serveur.
 

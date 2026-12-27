@@ -263,6 +263,13 @@ class AskRequest(BaseModel):
             "Le client choisit l'identifiant, le serveur ne l'invente pas."
         ),
     )
+    objective: Literal["decomposition", "composition", "segment_comparison"] | None = Field(
+        default=None,
+        description=(
+            "Intention de graphique explicite pour une décomposition "
+            "(`composition` ou `segment_comparison`) ; absente = défaut."
+        ),
+    )
 
 
 class RevenueCompareRequest(BaseModel):
@@ -301,6 +308,14 @@ class RevenueDriversRequest(RevenueCompareRequest):
         ge=1,
         le=50,
         description="Nombre de segments détaillés ; le reste est agrégé en « autres ».",
+    )
+    objective: Literal["decomposition", "composition", "segment_comparison"] = Field(
+        default="decomposition",
+        description=(
+            "Intention de graphique : contributions (`bar`, défaut), "
+            "composition empilée (`stacked_bar`) ou comparaison par segment "
+            "(`grouped_bar`)."
+        ),
     )
 
 
@@ -584,7 +599,9 @@ def revenue_drivers(request: RevenueDriversRequest) -> dict[str, Any]:
     if decomposition is None:  # garde-fou : une réponse sans résultat serait un bug
         raise HTTPException(status_code=500, detail="Run terminé sans décomposition.")
 
-    chart = _visualization(state, "revenue_drivers", decomposition)
+    chart = _visualization(
+        state, "revenue_drivers", decomposition, objective=request.objective
+    )
     return sanitize(
         {
             **decomposition,
@@ -692,6 +709,7 @@ def ask(
                     "history": history,
                     "conversation_summary": summary,
                     "request_id": request_id,
+                    "visualization_objective": request.objective,
                 },
             )
         )
@@ -1208,7 +1226,11 @@ def _ask_payload(
 
 
 def _visualization(
-    state: RunState, capability: str, result: dict[str, Any]
+    state: RunState,
+    capability: str,
+    result: dict[str, Any],
+    *,
+    objective: str | None = None,
 ) -> dict[str, Any] | None:
     """Applique la politique de sélection puis l'adaptateur public.
 
@@ -1216,8 +1238,12 @@ def _visualization(
     persistée, sans être exposée dans le contrat public de la réponse.
     """
     executed = (state.data.get("capability") or {}).get("name") or capability
+    objective = objective or state.data.get("visualization_objective")
     chart, decision = build_public_chart(
-        capability, result, executed_capability=executed
+        capability,
+        result,
+        executed_capability=executed,
+        objective=objective,
     )
     state.data["visualization_decision"] = decision.to_dict()
     run_store.save(state)

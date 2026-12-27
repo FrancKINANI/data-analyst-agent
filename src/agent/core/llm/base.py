@@ -71,6 +71,9 @@ class LLMConfig:
     # délai dépassé). Une chaîne vide désactive le repli.
     fallback_model: str | None = "nvidia/nemotron-3.5-lightning-30b-a3b"
     timeout_s: float = 30.0
+    # Le repli est un filet dégradé, pas un équivalent du principal : il a son
+    # propre délai (lightning est mesuré 0/12 à 30 s mais 24/36 à 120 s).
+    fallback_timeout_s: float = 120.0
     temperature: float = 0.0
     # Tarifs facultatifs, par million de tokens. Sans tarif configuré, aucun
     # coût n'est inventé : la télémétrie laisse `cost_usd` à null. Les tarifs du
@@ -123,6 +126,9 @@ class LLMConfig:
             model=os.environ.get("LLM_MODEL", cls.model),
             fallback_model=fallback_model,
             timeout_s=float(os.environ.get("LLM_TIMEOUT_S", cls.timeout_s)),
+            fallback_timeout_s=float(
+                os.environ.get("LLM_FALLBACK_TIMEOUT_S", cls.fallback_timeout_s)
+            ),
             temperature=float(os.environ.get("LLM_TEMPERATURE", cls.temperature)),
             price_input_per_m=_price(
                 "LLM_PRICE_INPUT_PER_1M", "LLM_PRICE_INPUT_PER_M"

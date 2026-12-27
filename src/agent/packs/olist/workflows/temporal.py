@@ -90,7 +90,8 @@ _PATTERNS: tuple[tuple[re.Pattern[str], int, str], ...] = (
     (
         re.compile(
             rf"\b(p[ée]riode|period)\s+{_PREVIOUS}\b|"
-            r"\b(la\s+)?p[ée]riode\s+d'avant\b"
+            r"\b(la\s+)?p[ée]riode\s+d'avant\b|"
+            r"\b(celle|celui|celles|ceux)\s+d'avant\b"
         ),
         0,
         "période précédente",

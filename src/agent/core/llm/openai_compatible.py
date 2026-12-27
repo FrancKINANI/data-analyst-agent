@@ -180,6 +180,12 @@ class OpenAICompatibleLLM:
         # Inatteignable : `models` contient au moins le modèle principal.
         raise LLMUnavailable("Aucun modèle LLM n'est configuré.")
 
+    def _timeout_for(self, model: str) -> float:
+        """Délai du modèle tenté : le repli a le sien, distinct du principal."""
+        if model == self._config.fallback_model and model != self._config.model:
+            return self._config.fallback_timeout_s
+        return self._config.timeout_s
+
     def _complete_with_model(
         self, model: str, system: str, user: str
     ) -> dict[str, Any]:
@@ -204,8 +210,9 @@ class OpenAICompatibleLLM:
             },
         )
 
+        timeout_s = self._timeout_for(model)
         try:
-            with urllib.request.urlopen(request, timeout=self._config.timeout_s) as response:
+            with urllib.request.urlopen(request, timeout=timeout_s) as response:
                 raw = response.read().decode("utf-8")
         except urllib.error.HTTPError as error:
             # Le corps d'erreur d'un fournisseur peut contenir la clé : on ne le remonte pas.
@@ -219,12 +226,12 @@ class OpenAICompatibleLLM:
         except urllib.error.URLError as error:
             if isinstance(error.reason, TimeoutError):
                 raise LLMTimeout(
-                    f"Le modèle n'a pas répondu en {self._config.timeout_s:.0f} s."
+                    f"Le modèle n'a pas répondu en {timeout_s:.0f} s."
                 ) from None
             raise LLMUnavailable(f"Fournisseur injoignable : {error.reason}") from None
         except TimeoutError:
             raise LLMTimeout(
-                f"Le modèle n'a pas répondu en {self._config.timeout_s:.0f} s."
+                f"Le modèle n'a pas répondu en {timeout_s:.0f} s."
             ) from None
 
         try:

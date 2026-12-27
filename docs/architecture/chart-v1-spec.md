@@ -5,12 +5,14 @@ et 2 implémentés le 2026-12-16** (validateur récursif, adaptateur
 rétrocompatible, migration des producteurs existants, puis politique
 déterministe de sélection), **incrément 3 livré le 2026-12-23** (renderer
 Recharts de `bar` chargé en différé, enveloppe accessible, tableau alternatif,
-refus explicite du multi-séries) et **incrément 4 livré le 2026-12-25** : type
-`line` de bout en bout (parcours `revenue_evolution` sur la série existante de
-`get_monthly_revenue`, preuve structurée générique de complétude, sémantique
-indicative des recommandations, renderer Recharts `line` chargé en différé).
-Le contrat public ajoute `line` (`type: "line"`, `x.type: "temporal"`,
-mono-série sans `emphasis`) sans modifier `bar` ; les autres types restent non
+refus explicite du multi-séries), **incrément 4 livré le 2026-12-25** (type
+`line` de bout en bout, preuve structurée générique de complétude, sémantique
+indicative des recommandations, renderer Recharts `line` chargé en différé) et
+**incrément 5 livré le 2026-12-26** : types `grouped_bar` et `stacked_bar` de
+bout en bout depuis le résultat déjà calculé de `revenue_drivers`, sélection
+par objectifs explicites, renderer Recharts multi-séries chargé en différé.
+Le contrat public expose `bar`, `line` (mono-série) et `grouped_bar` /
+`stacked_bar` (multi-séries, 2 à 8 séries) ; les autres types restent non
 implémentés.
 
 Référence : [ADR-019](../../specs/001-enterprise-data-agent/ADR-019.md),
@@ -23,6 +25,8 @@ Rapport de l'incrément 3 :
 [chart-v1-increment-3-2026-12-23.md](../validation/chart-v1-increment-3-2026-12-23.md).
 Rapport de l'incrément 4 :
 [chart-v1-increment-4-2026-12-25.md](../validation/chart-v1-increment-4-2026-12-25.md).
+Rapport de l'incrément 5 :
+[chart-v1-increment-5-2026-12-26.md](../validation/chart-v1-increment-5-2026-12-26.md).
 Rapport du spike renderer :
 [recharts-spike-2026-12-16.md](../validation/recharts-spike-2026-12-16.md).
 
@@ -112,7 +116,7 @@ Exemple minimal multi-séries (courbe temporelle) :
 | `data` | `x`, `series` | Tableau `x` de `{key, label}` ; séries `{id, label, values}` alignées par index ; `values[i]` numérique fini ou `null` selon politique |
 | `axes` | `x`, `y` | `x` : `label`, `kind` (`category`, `temporal`, `quantitative`), `scale` (`band`, `time`, `linear`), `unit?` (texte ou `null`), `order` (`input`, `asc`, `desc`). `y` : `label`, `kind` (`quantitative`), `scale` (`linear`), `unit` (texte non vide obligatoire dans cet incrément), `zero` booléen |
 | `format` | `values`, `x?`, `decimals?` | Jetons énumérés uniquement (`currency_BRL_fr`, `decimal_fr`, `integer`, `percent_1`, `month_fr`, `none`) ; `decimals` entier entre 0 et 6 ; jamais de fonction d'expression |
-| `presentation` | `legend`, `tooltip`, `missing`, `sort`, `stacking`, `colors`, `emphasis_legend` | Options contrôlées ; combinaisons validées par type ; `stacking` doit valoir `null` dans cet incrément |
+| `presentation` | `legend`, `tooltip`, `missing`, `sort`, `stacking`, `colors`, `emphasis_legend` | Options contrôlées ; combinaisons validées par type ; `stacking` vaut `null` pour `bar`/`line`, `"grouped"` pour `grouped_bar` et `"stacked"` pour `stacked_bar` |
 | `provenance` | `source`, `run_id`, `metric`, `metric_version`, `capability`, `generated_at`, `warnings`, `limitations` | `source`, `warnings`, `limitations` obligatoires ; `metric` et `metric_version` vont ensemble ; avertissements et limites affichables |
 | `accessibility` | `summary`, `table` | Résumé produit de façon contrôlée à partir des données validées (voir §5) ; tableau construit depuis `data`, sans dupliquer les valeurs dans le spec |
 | `export` | `filename`, `formats`, `title` | Métadonnées seulement ; l'export effectif est différé |
@@ -126,8 +130,8 @@ champ `emphasis` sur ses points.
 ### 2.2 Formes de données selon le type
 
 Le socle `chart/v1` valide uniquement les types activés par le catalogue. La
-liste blanche est limitée à `bar` et `line`, tous deux produits, validés,
-adaptés et rendus publiquement depuis l'incrément 4 :
+liste blanche couvre `bar`, `line`, `grouped_bar` et `stacked_bar`, tous
+produits, validés, adaptés et rendus publiquement depuis l'incrément 5 :
 
 - `bar` est produit par `comparison_chart_v1` et `contribution_chart_v1`,
   validé, adapté et rendu en mono-série ; l'adaptateur public refuse
@@ -136,8 +140,13 @@ adaptés et rendus publiquement depuis l'incrément 4 :
   validé en interne (multi-séries compris) puis adapté et rendu publiquement
   en mono-série, sans `emphasis` ; l'adaptateur public refuse explicitement le
   multi-séries et les valeurs manquantes ;
-- `histogram`, `grouped_bar`, `stacked_bar`, `scatter`, `boxplot` et `heatmap`
-  sont refusés par le validateur (`type` inconnu) et ne sont pas implémentés.
+- `grouped_bar` et `stacked_bar` sont produits par
+  `segment_comparison_chart_v1` et `segment_composition_chart_v1` depuis le
+  résultat déjà calculé de `revenue_drivers` (mêmes montants, seau inconnu et
+  `others` conservés) ; l'adaptateur public accepte 2 à 8 séries alignées sans
+  `emphasis` et refuse toute valeur négative pour `stacked_bar` ;
+- `histogram`, `scatter`, `boxplot` et `heatmap` sont refusés par le
+  validateur (`type` inconnu) et ne sont pas implémentés.
 
 | Type | Forme `data` | Contrainte |
 |---|---|---|
@@ -336,12 +345,16 @@ Le contrat public actuel reste :
 
 - `charts: ChartSpec[]` ;
 - `visualization: ChartSpec | null` ;
-- `type: "bar" | "line"` depuis l'incrément 4 ;
+- `type: "bar" | "line" | "grouped_bar" | "stacked_bar"` depuis l'incrément 5 ;
 - `bar` : `x {label, type:"category"}`, `y {label, unit}`,
   `series [{name, points [{label, value, emphasis}]}]`, `source` ;
 - `line` : `x {label, type:"temporal"}`, `y {label, unit}`,
   `series [{name, points [{label, value}]}]`, `source` (pas de champ
-  `emphasis` sur les points).
+  `emphasis` sur les points) ;
+- `grouped_bar` / `stacked_bar` : `x {label, type:"category"}`, `y {label, unit}`,
+  `series [{name, points [{label, value}]}]` multi-séries (2 à 8 séries,
+  libellés de catégories identiques et alignés), `source`, sans `emphasis` ;
+  `stacked_bar` n'admet aucune valeur négative.
 
 Le `bar` public est le rendu **horizontal/divergent** existant : les barres
 partent de zéro et s'étendent de part et d'autre selon le signe de la valeur ;
@@ -372,10 +385,10 @@ l'ancien format) :
 | `x.type` | `axes.x.kind` | `"category"` pour `bar`, `"temporal"` pour `line` |
 | `y.label` | `axes.y.label` | texte conservé |
 | `y.unit` | `axes.y.unit` | unité conservée telle quelle |
-| `series[0].name` | `data.series[0].label` | une seule série exigée ; au-delà, refus explicite |
-| `series[0].points[i].label` | `data.x[i].label` | ordre et libellés conservés |
-| `series[0].points[i].value` | `data.series[0].values[i]` | nombre fini strictement identique (aucun arrondi, aucun recalcul) |
-| `series[0].points[i].emphasis` | `data.series[0].emphasis[i]` | `bar` : conservé, `"neutral"` si absent ; `line` : champ absent |
+| `series[k].name` | `data.series[k].label` | une seule série exigée pour `bar`/`line` ; 2 à 8 séries pour `grouped_bar`/`stacked_bar` |
+| `series[k].points[i].label` | `data.x[i].label` | ordre et libellés conservés, identiques pour chaque série |
+| `series[k].points[i].value` | `data.series[k].values[i]` | nombre fini strictement identique (aucun arrondi, aucun recalcul) |
+| `series[k].points[i].emphasis` | `data.series[k].emphasis[i]` | `bar` : conservé, `"neutral"` si absent ; `line`, `grouped_bar`, `stacked_bar` : champ absent |
 | `source` | `provenance.source` | conservé |
 
 Pour les producteurs `bar`, les clés internes sont synthétiques et stables
@@ -386,9 +399,10 @@ chronologique. Les informations internes sans équivalent public (`format`,
 `data.x[].key`) restent internes et ne sont pas exposées. L'adaptateur valide
 d'abord le spec `chart/v1`, puis refuse explicitement :
 
-- un type autre que `bar` ou `line` ;
-- une spécification multi-séries (0 ou plus d'une série) plutôt que de
-  n'en rendre qu'une en silence ;
+- un type autre que `bar`, `line`, `grouped_bar` ou `stacked_bar` ;
+- une spécification multi-séries pour `bar`/`line` (0 ou plus d'une série)
+  plutôt que de n'en rendre qu'une en silence, ou un nombre de séries hors
+  `2..8` pour `grouped_bar`/`stacked_bar` ;
 - une valeur `null`/manquante (le contrat public n'a pas de représentation du
   trou).
 
@@ -418,12 +432,14 @@ exposer `chart/v1` ou d'autres types, une décision séparée sera nécessaire.
 - Export : `export` ne contient que des métadonnées ; l'implémentation
   PNG/SVG/CSV est différée à un incrément ultérieur avec sa propre évaluation.
 
-## 6. État de l'implémentation (incréments 1 à 4)
+## 6. État de l'implémentation (incréments 1 à 5)
 
 Implémenté dans `src/agent/core/visualizations.py` : schéma interne `chart/v1`,
 validateur récursif, producteurs `comparison_chart_v1`,
-`contribution_chart_v1` et `evolution_chart_v1`, adaptateur `to_public_chart`
-(`bar` et `line` mono-série), branchement de l'API. Implémenté dans
+`contribution_chart_v1`, `evolution_chart_v1`,
+`segment_comparison_chart_v1` et `segment_composition_chart_v1`, adaptateur
+`to_public_chart` (`bar`/`line` mono-série, `grouped_bar`/`stacked_bar`
+multi-séries), branchement de l'API. Implémenté dans
 `src/agent/core/completeness.py` : preuve structurée générique de complétude
 (`complete`, `partial_periods`, `missing_periods`, `truncated`), lue par la
 politique. Implémenté dans `src/agent/packs/olist/workflows/revenue_evolution.py`
@@ -435,22 +451,26 @@ Implémenté dans `src/agent/core/chart_selection.py` et branché aux quatre
 points de production : intention structurée, catalogue explicite à trois
 niveaux (schéma, catalogue, rendu public), ordre fixe des contrôles, décision
 `selected`/`rejected`/`not_applicable` avec motif stable et
-`recommendation_status` indicatif ; `bar` et `line` sont sélectionnables et
-rendus, `line` exige une preuve de complétude permettant les seules périodes
-partielles déclarées et 2 à 50 points.
+`recommendation_status` indicatif ; `bar`, `line`, `grouped_bar` et
+`stacked_bar` sont sélectionnables et rendus, `revenue_drivers` garde `bar`
+par défaut et accepte les objectifs explicites `composition` et
+`segment_comparison` ; `line` exige une preuve de complétude permettant les
+seules périodes partielles déclarées et 2 à 50 points.
 
-Implémenté dans `web/` (incréments 3 et 4) : renderers Recharts des types
-publics `bar` et `line`, chacun dans un chunk chargé en différé (`next/dynamic`,
-`ssr: false`), fallback `role="status"` accessible, enveloppe conservant
-titre/sous-titre/axes/légende, résumé déterministe `chartSummary`, tableau
-alternatif HTML, infobulle, navigation clavier, thèmes clair/sombre, respect de
-`prefers-reduced-motion`. Un spec multi-séries, vide, non fini, hors type ou
-`line` sans au moins deux points, avec axe non temporel ou avec emphase est
-refusé explicitement (`chartIssue`) sans rendu partiel.
+Implémenté dans `web/` (incréments 3 à 5) : renderers Recharts des types
+publics `bar`, `line`, `grouped_bar` et `stacked_bar`, chacun dans un chunk
+chargé en différé (`next/dynamic`, `ssr: false`), fallback `role="status"`
+accessible, enveloppe conservant titre/sous-titre/axes/légende, résumé
+déterministe `chartSummary`, tableau alternatif HTML, infobulle, navigation
+clavier, thèmes clair/sombre, respect de `prefers-reduced-motion`. Un spec
+multi-séries reste refusé pour `bar`/`line` ; un spec vide, non fini, hors
+type, désaligné, avec emphase sur `line` ou multi-séries, ou négatif sur
+`stacked_bar` est refusé explicitement (`chartIssue`) sans rendu partiel.
 
-Non implémenté : histogramme, barres groupées/empilées et autres types, export
+Non implémenté : histogramme, nuage, boîte à moustaches, heatmap et export
 effectif. Détail et résultats des tests :
 [chart-v1-increment-1-2026-12-16.md](../validation/chart-v1-increment-1-2026-12-16.md),
 [chart-v1-increment-2-2026-12-16.md](../validation/chart-v1-increment-2-2026-12-16.md),
 [chart-v1-increment-3-2026-12-23.md](../validation/chart-v1-increment-3-2026-12-23.md),
-[chart-v1-increment-4-2026-12-25.md](../validation/chart-v1-increment-4-2026-12-25.md).
+[chart-v1-increment-4-2026-12-25.md](../validation/chart-v1-increment-4-2026-12-25.md),
+[chart-v1-increment-5-2026-12-26.md](../validation/chart-v1-increment-5-2026-12-26.md).

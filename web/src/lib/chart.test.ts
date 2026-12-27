@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 import type { ChartSpec } from "./api";
-import { chartIssue, chartRows, chartSummary, fillFor, formatValue, summaryLine } from "./chart";
+import {
+  chartIssue,
+  chartRows,
+  chartSummary,
+  fillFor,
+  formatValue,
+  multiSeriesData,
+  seriesColor,
+  seriesDashArray,
+  summaryLine,
+} from "./chart";
 
 const spec: ChartSpec = {
   type: "bar",
@@ -33,6 +43,54 @@ const lineSpec: ChartSpec = {
         { label: "janv. 2017", value: 100 },
         { label: "févr. 2017", value: 120 },
         { label: "mars 2017", value: 140 },
+      ],
+    },
+  ],
+};
+
+const groupedSpec: ChartSpec = {
+  type: "grouped_bar",
+  title: "Revenu par segment et par période",
+  x: { label: "catégorie", type: "category" },
+  y: { label: "revenu produits", unit: "BRL" },
+  series: [
+    {
+      name: "Référence",
+      points: [
+        { label: "A", value: 100 },
+        { label: "catégorie inconnue", value: 10 },
+        { label: "B", value: 40 },
+      ],
+    },
+    {
+      name: "Comparée",
+      points: [
+        { label: "A", value: 150 },
+        { label: "catégorie inconnue", value: 15 },
+        { label: "B", value: 38 },
+      ],
+    },
+  ],
+};
+
+const stackedSpec: ChartSpec = {
+  type: "stacked_bar",
+  title: "Composition du revenu par segment",
+  x: { label: "période", type: "category" },
+  y: { label: "revenu produits", unit: "BRL" },
+  series: [
+    {
+      name: "A",
+      points: [
+        { label: "référence", value: 100 },
+        { label: "comparée", value: 150 },
+      ],
+    },
+    {
+      name: "B",
+      points: [
+        { label: "référence", value: 40 },
+        { label: "comparée", value: 38 },
       ],
     },
   ],
@@ -181,6 +239,118 @@ describe("chartIssue", () => {
     ).toBe(
       "Axe des abscisses incompatible : un graphique en barres exige des catégories.",
     );
+  });
+});
+
+describe("multi-series", () => {
+  it("déplie les séries sans recalculer ni réordonner les valeurs", () => {
+    const data = multiSeriesData(groupedSpec);
+    expect(data.labels).toEqual(["A", "catégorie inconnue", "B"]);
+    expect(data.series.map((serie) => serie.name)).toEqual([
+      "Référence",
+      "Comparée",
+    ]);
+    expect(data.rows.map((row) => row.values)).toEqual([
+      [100, 150],
+      [10, 15],
+      [40, 38],
+    ]);
+  });
+
+  it("accepte grouped_bar et stacked_bar multi-séries alignées", () => {
+    expect(chartIssue(groupedSpec)).toBeNull();
+    expect(chartIssue(stackedSpec)).toBeNull();
+  });
+
+  it("refuse séries désalignées, emphase, mauvais nombre de séries ou empilement négatif", () => {
+    expect(
+      chartIssue({
+        ...groupedSpec,
+        series: [groupedSpec.series[0], { name: "autre", points: [] }],
+      }),
+    ).toBe(
+      "Séries désalignées : toutes les séries doivent avoir le même nombre de points.",
+    );
+    expect(
+      chartIssue({
+        ...groupedSpec,
+        series: [
+          groupedSpec.series[0],
+          {
+            name: "Comparée",
+            points: [
+              { label: "A", value: 150 },
+              { label: "X", value: 15 },
+              { label: "B", value: 38 },
+            ],
+          },
+        ],
+      }),
+    ).toBe(
+      "Séries désalignées : les libellés de catégories doivent être identiques pour chaque série.",
+    );
+    expect(
+      chartIssue({
+        ...groupedSpec,
+        series: [
+          {
+            name: "Référence",
+            points: [
+              { label: "A", value: 100, emphasis: "neutral" },
+              { label: "B", value: 40 },
+            ],
+          },
+          {
+            name: "Comparée",
+            points: [
+              { label: "A", value: 150 },
+              { label: "B", value: 38 },
+            ],
+          },
+        ],
+      }),
+    ).toBe(
+      "Un graphique multi-séries n'accepte pas de mise en évidence : le graphique n'est pas dessiné.",
+    );
+    expect(
+      chartIssue({ ...groupedSpec, series: [groupedSpec.series[0]] }),
+    ).toBe(
+      "Un graphique grouped_bar exige entre 2 et 8 séries : le graphique n'est pas dessiné.",
+    );
+    expect(
+      chartIssue({
+        ...stackedSpec,
+        series: [
+          stackedSpec.series[0],
+          {
+            name: "B",
+            points: [
+              { label: "référence", value: -1 },
+              { label: "comparée", value: 38 },
+            ],
+          },
+        ],
+      }),
+    ).toBe(
+      "Un graphique empilé refuse les valeurs négatives : le graphique n'est pas dessiné.",
+    );
+  });
+
+  it("résume catégories, séries, unité et seau inconnu", () => {
+    expect(chartSummary(groupedSpec)).toBe(
+      "Revenu par segment et par période : 3 catégories, 2 séries, revenu produits en BRL, valeurs de 10,00 à 150,00, seau inconnu présent.",
+    );
+    expect(summaryLine(groupedSpec)).toBe(
+      "3 catégories · 2 séries · revenu produits",
+    );
+    expect(chartSummary(stackedSpec)).toBe(
+      "Composition du revenu par segment : 2 catégories, 2 séries, revenu produits en BRL, valeurs de 38,00 à 150,00.",
+    );
+  });
+
+  it("fournit des couleurs et motifs distincts pour les séries", () => {
+    expect(seriesColor(0)).not.toBe(seriesColor(1));
+    expect(seriesDashArray(0)).not.toBe(seriesDashArray(1));
   });
 });
 

@@ -68,6 +68,20 @@ def test_config_prefers_llm_api_key_and_reads_environment(monkeypatch) -> None:
     assert config.base_url == "https://example.test/v1"  # barre finale retirée
     assert config.model == "modele-test"
     assert config.timeout_s == 5
+    # Le repli garde son propre délai par défaut (120 s), distinct du principal.
+    assert config.fallback_timeout_s == 120.0
+
+
+
+def test_config_reads_a_separate_fallback_timeout(monkeypatch) -> None:
+    monkeypatch.setenv("LLM_API_KEY", "k")
+    monkeypatch.setenv("LLM_TIMEOUT_S", "30")
+    monkeypatch.setenv("LLM_FALLBACK_TIMEOUT_S", "120")
+
+    config = LLMConfig.from_env()
+
+    assert config.timeout_s == 30.0
+    assert config.fallback_timeout_s == 120.0
 
 
 def test_config_has_a_fallback_model_and_can_disable_it_with_env(monkeypatch) -> None:
@@ -349,6 +363,57 @@ def test_timeout_triggers_the_fallback(monkeypatch) -> None:
     assert seen_models == ["principal", "repli"]
     assert llm.last_fallback_used is True
     assert "n'a pas répondu" in llm.last_attempt_errors[0]["error"]
+
+
+def test_primary_and_fallback_use_their_own_timeouts(monkeypatch) -> None:
+    """Le principal reste à 30 s, le repli utilise 120 s ; D4 compte les deux."""
+    seen_timeouts: list[tuple[str, float]] = []
+
+    def fake_urlopen(request: urllib.request.Request, timeout=None):
+        model = json.loads(request.data or b"{}")["model"]
+        seen_timeouts.append((model, timeout))
+        if model == "principal":
+            raise TimeoutError("slow")
+        return _Response(_envelope('{"ok": true}'))
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    llm = OpenAICompatibleLLM(
+        LLMConfig(api_key="k", model="principal", fallback_model="repli")
+    )
+
+    assert llm.complete_json("système", "question") == {"ok": True}
+    assert seen_timeouts == [("principal", 30.0), ("repli", 120.0)]
+    assert [item["model"] for item in llm.last_attempts] == ["principal", "repli"]
+    assert llm.last_attempts[0]["status"] == "error"
+    assert llm.last_attempts[0]["error_kind"] == "provider_timeout"
+    assert "30 s" in llm.last_attempts[0]["error"]
+    assert llm.last_attempts[1]["status"] == "ok"
+    assert llm.last_fallback_used is True
+
+
+def test_fallback_timeout_is_configurable_and_used_in_the_error(monkeypatch) -> None:
+    seen_timeouts: list[float] = []
+
+    def fake_urlopen(request: urllib.request.Request, timeout=None):
+        seen_timeouts.append(timeout)
+        raise TimeoutError("slow")
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    llm = OpenAICompatibleLLM(
+        LLMConfig(
+            api_key="k",
+            model="principal",
+            fallback_model="repli",
+            timeout_s=30.0,
+            fallback_timeout_s=90.0,
+        )
+    )
+
+    with pytest.raises(LLMError, match="90 s"):
+        llm.complete_json("système", "question")
+
+    assert seen_timeouts == [30.0, 90.0]
+    assert len(llm.last_attempts) == 2
 
 
 def test_invalid_response_does_not_trigger_the_fallback(monkeypatch) -> None:

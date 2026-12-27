@@ -47,6 +47,8 @@ from agent.core.visualizations import (
     comparison_chart_v1,
     contribution_chart_v1,
     evolution_chart_v1,
+    segment_comparison_chart_v1,
+    segment_composition_chart_v1,
     to_public_chart,
     validate_chart_v1,
 )
@@ -66,6 +68,8 @@ STATUS_NOT_APPLICABLE = "not_applicable"
 OBJECTIVES = (
     "comparison",
     "decomposition",
+    "composition",
+    "segment_comparison",
     "trend",
     "distribution",
     "relationship",
@@ -91,8 +95,8 @@ CHART_CATALOG: dict[str, ChartTypeState] = {
     "bar": ChartTypeState("bar", True, True, True),
     "line": ChartTypeState("line", True, True, True),
     "histogram": ChartTypeState("histogram", False, False, False),
-    "grouped_bar": ChartTypeState("grouped_bar", False, False, False),
-    "stacked_bar": ChartTypeState("stacked_bar", False, False, False),
+    "grouped_bar": ChartTypeState("grouped_bar", True, True, True),
+    "stacked_bar": ChartTypeState("stacked_bar", True, True, True),
     "scatter": ChartTypeState("scatter", False, False, False),
     "boxplot": ChartTypeState("boxplot", False, False, False),
     "heatmap": ChartTypeState("heatmap", False, False, False),
@@ -103,20 +107,23 @@ CHART_CATALOG: dict[str, ChartTypeState] = {
 OBJECTIVE_CHART_TYPES: dict[str, str] = {
     "comparison": "bar",
     "decomposition": "bar",
+    "composition": "stacked_bar",
+    "segment_comparison": "grouped_bar",
     "trend": "line",
     "distribution": "histogram",
     "relationship": "scatter",
     "ranking": "bar",
 }
 
-# Capacité → objectif attendu. Cette correspondance empêche une intention de
-# déclarer un objectif incompatible avec le résultat réellement calculé.
-CAPABILITY_OBJECTIVES: dict[str, str] = {
-    "revenue_comparison": "comparison",
-    "revenue_drivers": "decomposition",
-    "revenue_evolution": "trend",
-    "order_count": "single_value",
-    "converse": "conversation",
+# Capacité → objectifs autorisés (le premier est le défaut). Cette table
+# empêche une intention de déclarer un objectif incompatible avec le résultat
+# réellement calculé.
+CAPABILITY_OBJECTIVES: dict[str, tuple[str, ...]] = {
+    "revenue_comparison": ("comparison",),
+    "revenue_drivers": ("decomposition", "composition", "segment_comparison"),
+    "revenue_evolution": ("trend",),
+    "order_count": ("single_value",),
+    "converse": ("conversation",),
 }
 
 # Capacités analytiques qui possèdent un parcours exécutable dans l'application.
@@ -137,6 +144,15 @@ CHART_PRODUCERS: dict[
     "revenue_comparison": comparison_chart_v1,
     "revenue_drivers": contribution_chart_v1,
     "revenue_evolution": evolution_chart_v1,
+}
+
+# Producteurs spécifiques d'un type : la décomposition garde `bar` par défaut,
+# et `grouped_bar`/`stacked_bar` ont leur propre construction.
+CHART_TYPE_PRODUCERS: dict[
+    tuple[str, str], Callable[[Mapping[str, Any]], Mapping[str, Any] | None]
+] = {
+    ("revenue_drivers", "grouped_bar"): segment_comparison_chart_v1,
+    ("revenue_drivers", "stacked_bar"): segment_composition_chart_v1,
 }
 
 
@@ -489,11 +505,11 @@ def _check_completeness(
             + ", ".join(proof["missing_periods"])
             + ".",
         )
-    if chart_type == "bar":
+    if chart_type in ("bar", "grouped_bar", "stacked_bar"):
         if not proof["complete"]:
             return (
                 "data_incomplete",
-                "Preuve de complétude négative pour un graphique en barres.",
+                f"Preuve de complétude négative pour un graphique {chart_type}.",
             )
         return None
     # `line` : des périodes partielles déclarées restent visibles et autorisées ;
@@ -519,6 +535,27 @@ def _check_constraints(
                 "data_truncated",
                 f"{total} points dépassent la limite de {MAX_POINTS}.",
             )
+        if chart_type in ("grouped_bar", "stacked_bar"):
+            items = list(segments)
+            if others is not None:
+                items.append(others)
+            for index, segment in enumerate(items):
+                if not isinstance(segment, Mapping):
+                    continue
+                for field in ("base", "current"):
+                    value = segment.get(field)
+                    if not _is_finite_number(value):
+                        return (
+                            "data_incompatible",
+                            f"segments[{index}].{field} n'est pas un nombre fini "
+                            f"pour le type {chart_type}.",
+                        )
+                    if chart_type == "stacked_bar" and value < 0:
+                        return (
+                            "data_incompatible",
+                            f"segments[{index}].{field} est négatif : "
+                            "incompatible avec un empilement.",
+                        )
     if chart_type == "line":
         count = len(result.get("points") or ())
         if count < 2:
@@ -622,8 +659,8 @@ def select_chart(
             f"{executed_capability!r}.",
         )
 
-    expected_objective = CAPABILITY_OBJECTIVES.get(normalized.capability)
-    if expected_objective is None or normalized.objective != expected_objective:
+    allowed_objectives = CAPABILITY_OBJECTIVES.get(normalized.capability)
+    if allowed_objectives is None or normalized.objective not in allowed_objectives:
         return _rejected(
             normalized,
             "objective_capability_mismatch",
@@ -698,8 +735,10 @@ def build_public_chart(
     construction ou la validation finale échoue : la réponse analytique reste
     alors intacte et sera présentée en texte/tableau.
     """
+    allowed_objectives = CAPABILITY_OBJECTIVES.get(capability, ())
+    default_objective = allowed_objectives[0] if allowed_objectives else "unknown"
     intent = ChartIntent(
-        objective=objective or CAPABILITY_OBJECTIVES.get(capability, "unknown"),
+        objective=objective or default_objective,
         capability=capability,
         recommended_type=recommended_type,
         justification=justification,
@@ -710,7 +749,9 @@ def build_public_chart(
     if decision.status != STATUS_SELECTED:
         return None, decision
 
-    producer = CHART_PRODUCERS.get(capability)
+    producer = CHART_TYPE_PRODUCERS.get((capability, decision.chart_type or ""))
+    if producer is None:
+        producer = CHART_PRODUCERS.get(capability)
     if producer is None:
         return None, _rejected(
             intent,
@@ -741,8 +782,16 @@ def build_public_chart(
         segments = result.get("segments") or ()
         others = result.get("others")
         expected = len(segments) + (1 if others is not None else 0)
-        actual = len(chart["series"][0]["points"])
-        if actual < min(expected, MAX_POINTS):
+        if decision.chart_type == "stacked_bar":
+            actual = len(chart["series"])
+            complete_points = all(
+                len(serie["points"]) == 2 for serie in chart["series"]
+            )
+            truncated = actual < min(expected, MAX_POINTS) or not complete_points
+        else:
+            actual = len(chart["series"][0]["points"])
+            truncated = actual < min(expected, MAX_POINTS)
+        if truncated:
             return None, _rejected(
                 intent,
                 "data_truncated",
