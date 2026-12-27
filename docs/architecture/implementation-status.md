@@ -233,11 +233,14 @@ Une requête concurrente du même principal est refusée avant le réseau si son
 pire cas ne tient pas dans le budget restant, qui inclut déjà les réservations
 en cours. `record_tokens()` libère ensuite une réservation de pire cas et ne
 débite que l'usage réel ou estimé ; le restant exposé et `tokens_reserved`
-reflètent cette régularisation. Seul un usage rapporté supérieur au pire cas
-réservé peut encore dépasser le plafond : il est débité puis signalé par un
-`429`. Preuves ajoutées :
+reflètent cette régularisation. La date UTC est capturée une seule fois par
+opération (`reserve_call`, `record_tokens`, `snapshot`) et réutilisée pour
+toutes ses lectures et écritures, y compris si l'opération traverse minuit.
+Seul un usage rapporté supérieur au pire cas réservé peut encore dépasser le
+plafond : il est débité puis signalé par un `429`. Preuves ajoutées :
 `tests/test_provider_errors.py` (30 réservations concurrentes du même principal
-plafonnées à deux, régularisation libérant le pire cas),
+plafonnées à deux, régularisation libérant le pire cas, date unique par
+opération à cheval sur minuit),
 `tests/test_api_security.py` (blocage avant réseau et avant toute span quand le
 pire cas dépasse le restant) et `tests/test_llm_tracing.py` (dépassement d'un
 usage rapporté au-delà de la réservation, toutes les tentatives débitées).

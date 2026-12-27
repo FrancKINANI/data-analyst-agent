@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import sqlite3
+
 import pytest
 
 from agent.core.llm.base import (
@@ -234,3 +236,97 @@ def test_concurrent_token_reservations_do_not_exceed_the_daily_token_budget(
     assert snapshot["calls"] == 3
     assert snapshot["tokens_reserved"] == 100
     assert snapshot["remaining"]["tokens"] == 120
+
+
+def test_reserve_call_uses_one_utc_date_across_midnight(
+    tmp_path, monkeypatch
+) -> None:
+    """La lecture et l'écriture de la réservation visent le même compteur."""
+    dates = iter(["2026-12-26", "2026-12-27"])
+    seen: list[str] = []
+
+    def fake_today() -> str:
+        value = next(dates)
+        seen.append(value)
+        return value
+
+    monkeypatch.setattr(DailyUsageBudget, "_today", staticmethod(fake_today))
+    budget = DailyUsageBudget(
+        tmp_path / "budget.sqlite3",
+        daily_call_limit=10,
+        daily_token_limit=10_000,
+        worst_case_tokens=100,
+    )
+
+    budget.reserve_call("alice")
+
+    assert len(seen) == 1
+    with sqlite3.connect(budget.path) as connection:
+        row = connection.execute(
+            """
+            SELECT calls, reserved_tokens FROM daily_usage
+            WHERE principal_id = ? AND usage_date = ?
+            """,
+            ("alice", "2026-12-26"),
+        ).fetchone()
+    assert row == (1, 100)
+
+
+def test_record_tokens_and_snapshot_use_one_utc_date_across_midnight(
+    tmp_path, monkeypatch
+) -> None:
+    """La régularisation ne perd ni réservation ni jetons au passage de minuit."""
+    current = ["2026-12-26"]
+    monkeypatch.setattr(
+        DailyUsageBudget, "_today", staticmethod(lambda: current[0])
+    )
+    budget = DailyUsageBudget(
+        tmp_path / "budget.sqlite3",
+        daily_call_limit=10,
+        daily_token_limit=10_000,
+        worst_case_tokens=100,
+    )
+    budget.reserve_call("alice")
+
+    seen: list[str] = []
+
+    def crossing_today() -> str:
+        value = current[0]
+        seen.append(value)
+        current[0] = "2026-12-27"
+        return value
+
+    monkeypatch.setattr(
+        DailyUsageBudget, "_today", staticmethod(crossing_today)
+    )
+    budget.record_tokens("alice", 10, 5, usage_estimated=False)
+
+    assert len(seen) == 1
+    with sqlite3.connect(budget.path) as connection:
+        row = connection.execute(
+            """
+            SELECT calls, tokens, estimated_tokens, reserved_tokens
+            FROM daily_usage
+            WHERE principal_id = ? AND usage_date = ?
+            """,
+            ("alice", "2026-12-26"),
+        ).fetchone()
+        next_day = connection.execute(
+            """
+            SELECT 1 FROM daily_usage
+            WHERE principal_id = ? AND usage_date = ?
+            """,
+            ("alice", "2026-12-27"),
+        ).fetchone()
+    assert row == (1, 15, 0, 0)
+    assert next_day is None
+
+    current[0] = "2026-12-26"
+    seen.clear()
+    snapshot = budget.snapshot("alice")
+
+    assert len(seen) == 1
+    assert snapshot["date"] == "2026-12-26"
+    assert snapshot["calls"] == 1
+    assert snapshot["tokens_total"] == 15
+    assert snapshot["tokens_reserved"] == 0

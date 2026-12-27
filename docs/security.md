@@ -168,7 +168,10 @@ Cette distinction doit apparaître dans `trust-boundaries.md` et guider l'implé
   le budget restant. Seul un usage rapporté supérieur au pire cas réservé peut
   encore dépasser le plafond ; il est débité puis signalé (`429`). Le restant
   exposé tient compte du débité et des réservations en cours
-  (`tokens_reserved`). Ces valeurs par défaut ne doivent pas être augmentées
+  (`tokens_reserved`). La date UTC est capturée une seule fois par opération
+  (`reserve_call`, `record_tokens`, `snapshot`) : lecture et écriture visent
+  le même compteur journalier même si l'horloge franchit minuit pendant la
+  transaction. Ces valeurs par défaut ne doivent pas être augmentées
   sans décision explicite : le durcissement de la comptabilité (réel / estimé /
   débité) ne les modifie pas, et un dépassement reste un `429`.
 - Chaque tentative est comptabilisée séparément :
