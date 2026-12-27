@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { BarChart } from "@/components/bar-chart";
 import { LineChart } from "@/components/line-chart";
@@ -15,7 +15,18 @@ import {
 import { CapabilityCoverage } from "@/components/coverage";
 import { EvidencePanel } from "@/components/evidence";
 import { Card, Pill, TruncatedNotice } from "@/components/ui";
-import { ApiError, ask, getSources, type AskResponse } from "@/lib/api";
+import {
+  ApiError,
+  ask,
+  deleteConversation,
+  getConversation,
+  getSources,
+  listConversations,
+  updateConversation,
+  type AskResponse,
+  type ConversationSummary,
+} from "@/lib/api";
+import { hydrateConversationTurns } from "@/lib/conversations";
 import { hasTruncatedTrace } from "@/lib/view";
 
 const EXAMPLES = [
@@ -58,7 +69,58 @@ export default function WorkspacePage() {
   const [elapsed, setElapsed] = useState(0);
   const [mode, setMode] = useState<PanelMode>("docked");
   const [context, setContext] = useState<string | null>(null);
+  const [conversations, setConversations] = useState<ConversationSummary[]>(
+    [],
+  );
+  const [includeArchived, setIncludeArchived] = useState(false);
+  const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
+  const [historyError, setHistoryError] = useState<string | null>(null);
   const threadId = useRef<string | null>(null);
+
+  const refreshConversations = useCallback(async (withArchived: boolean) => {
+    try {
+      const { conversations: rows } = await listConversations(withArchived);
+      setConversations(rows);
+    } catch (caught) {
+      setHistoryError(errorMessage(caught));
+    }
+  }, []);
+
+  // Reprise après rechargement : le fil sélectionné est porté par l'URL et
+  // rechargé depuis l'API, comme la liste des conversations du principal.
+  useEffect(() => {
+    let cancelled = false;
+    const initialThread =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("thread")
+        : null;
+
+    const resume = async () => {
+      try {
+        const { conversations: rows } = await listConversations(false);
+        if (cancelled) return;
+        setConversations(rows);
+      } catch (caught) {
+        if (!cancelled) setHistoryError(errorMessage(caught));
+      }
+      if (!initialThread || cancelled) return;
+      try {
+        const detail = await getConversation(initialThread);
+        if (cancelled) return;
+        threadId.current = initialThread;
+        setActiveThreadId(initialThread);
+        setMessages([GREETING, ...hydrateConversationTurns(detail.turns)]);
+      } catch (caught) {
+        if (cancelled) return;
+        writeThreadParam(null);
+        setHistoryError(errorMessage(caught));
+      }
+    };
+    void resume();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Le contexte affiché vient du registre : aucun pack n'est supposé.
   useEffect(() => {
@@ -102,32 +164,52 @@ export default function WorkspacePage() {
     setElapsed(0);
     setBusy(true);
 
+    let currentThread = threadId.current;
+    if (!currentThread) {
+      currentThread = crypto.randomUUID();
+      threadId.current = currentThread;
+      setActiveThreadId(currentThread);
+    }
+
     try {
-      if (!threadId.current) threadId.current = crypto.randomUUID();
-      const payload = await ask(trimmed, threadId.current);
-      const id = `a-${Date.now()}`;
-      const assistant: ChatMessage = {
-        id,
-        role: "assistant",
-        text:
-          payload.status === "needs_input" ? payload.question : payload.response,
-        payload,
-      };
-      setMessages((current) => [...current, assistant]);
-      setSelected(hasArtifact(payload) ? id : null);
-    } catch (caught) {
-      const id = `e-${Date.now()}`;
-      setMessages((current) => [
-        ...current,
-        {
+      const payload = await ask(trimmed, currentThread);
+      const stillActive = threadId.current === currentThread;
+      if (stillActive) {
+        const id = `a-${Date.now()}`;
+        const assistant: ChatMessage = {
           id,
           role: "assistant",
-          text: "",
-          error:
-            caught instanceof ApiError ? caught.message : "Erreur inattendue.",
-        },
-      ]);
-      setSelected(null);
+          text:
+            payload.status === "needs_input"
+              ? payload.question
+              : payload.response,
+          payload,
+        };
+        setMessages((current) => [...current, assistant]);
+        setSelected(hasArtifact(payload) ? id : null);
+        writeThreadParam(currentThread);
+      }
+      if (payload.status === "done") {
+        setHistoryError(null);
+        void refreshConversations(includeArchived);
+      }
+    } catch (caught) {
+      if (threadId.current === currentThread) {
+        const id = `e-${Date.now()}`;
+        setMessages((current) => [
+          ...current,
+          {
+            id,
+            role: "assistant",
+            text: "",
+            error:
+              caught instanceof ApiError
+                ? caught.message
+                : "Erreur inattendue.",
+          },
+        ]);
+        setSelected(null);
+      }
     } finally {
       setBusy(false);
     }
@@ -135,9 +217,70 @@ export default function WorkspacePage() {
 
   function reset() {
     threadId.current = null;
+    setActiveThreadId(null);
     setMessages([GREETING]);
     setSelected(null);
     setQuestion("");
+    writeThreadParam(null);
+  }
+
+  async function selectConversation(targetThreadId: string) {
+    setHistoryError(null);
+    try {
+      const detail = await getConversation(targetThreadId);
+      threadId.current = targetThreadId;
+      setActiveThreadId(targetThreadId);
+      setMessages([GREETING, ...hydrateConversationTurns(detail.turns)]);
+      setSelected(null);
+      setQuestion("");
+      writeThreadParam(targetThreadId);
+    } catch (caught) {
+      setHistoryError(errorMessage(caught));
+    }
+  }
+
+  async function renameConversation(targetThreadId: string, title: string) {
+    setHistoryError(null);
+    try {
+      await updateConversation(targetThreadId, { title });
+    } catch (caught) {
+      setHistoryError(errorMessage(caught));
+    } finally {
+      await refreshConversations(includeArchived);
+    }
+  }
+
+  async function archiveConversation(
+    targetThreadId: string,
+    archived: boolean,
+  ) {
+    setHistoryError(null);
+    try {
+      await updateConversation(targetThreadId, { archived });
+    } catch (caught) {
+      setHistoryError(errorMessage(caught));
+    } finally {
+      await refreshConversations(includeArchived);
+    }
+  }
+
+  async function removeConversation(targetThreadId: string) {
+    setHistoryError(null);
+    try {
+      await deleteConversation(targetThreadId);
+      if (threadId.current === targetThreadId) reset();
+    } catch (caught) {
+      setHistoryError(errorMessage(caught));
+    } finally {
+      await refreshConversations(includeArchived);
+    }
+  }
+
+  function toggleArchived() {
+    const next = !includeArchived;
+    setIncludeArchived(next);
+    setHistoryError(null);
+    void refreshConversations(next);
   }
 
   const active = messages.find((message) => message.id === selected) ?? null;
@@ -186,8 +329,35 @@ export default function WorkspacePage() {
         mode={mode}
         onMode={setMode}
         context={context ?? undefined}
+        conversations={conversations}
+        includeArchived={includeArchived}
+        onToggleArchived={toggleArchived}
+        activeThreadId={activeThreadId}
+        onSelectConversation={selectConversation}
+        onRenameConversation={renameConversation}
+        onArchiveConversation={archiveConversation}
+        onDeleteConversation={removeConversation}
+        historyError={historyError}
       />
     </div>
+  );
+}
+
+function errorMessage(caught: unknown): string {
+  return caught instanceof ApiError
+    ? caught.message
+    : "Erreur inattendue.";
+}
+
+function writeThreadParam(thread: string | null) {
+  if (typeof window === "undefined") return;
+  const url = new URL(window.location.href);
+  if (thread) url.searchParams.set("thread", thread);
+  else url.searchParams.delete("thread");
+  window.history.replaceState(
+    null,
+    "",
+    `${url.pathname}${url.search}${url.hash}`,
   );
 }
 

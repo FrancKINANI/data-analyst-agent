@@ -256,6 +256,35 @@ export type AskNeedsInput = {
 
 export type AskResponse = AskDone | AskNeedsInput;
 
+export type ConversationSummary = {
+  thread_id: string;
+  title: string | null;
+  summary: string | null;
+  archived: boolean;
+  updated_at: string | null;
+  turn_count: number;
+};
+
+export type ConversationTurn = {
+  index: number;
+  question: string;
+  rewritten_question?: string | null;
+  periods?: Record<string, unknown> | null;
+  result?: Record<string, unknown> | null;
+  run_id?: string | null;
+  created_at?: string | null;
+  response?: AskResponse | null;
+};
+
+export type ConversationDetail = {
+  thread_id: string;
+  title: string | null;
+  summary: string | null;
+  archived: boolean;
+  updated_at: string | null;
+  turns: ConversationTurn[];
+};
+
 export type DriversResponse = {
   capability?: CapabilityMetadata;
   metric: string;
@@ -480,4 +509,39 @@ export function getSpans(limit = 200) {
 
 export function getStats() {
   return request<Stats>("/api/stats");
+}
+
+export function listConversations(includeArchived = false) {
+  return request<{ conversations: ConversationSummary[] }>(
+    `/api/conversations${includeArchived ? "?include_archived=true" : ""}`,
+  );
+}
+
+export function getConversation(threadId: string) {
+  return request<ConversationDetail>(
+    `/api/conversations/${encodeURIComponent(threadId)}`,
+  );
+}
+
+export function updateConversation(
+  threadId: string,
+  patch: { title?: string; archived?: boolean },
+) {
+  return request<{
+    thread_id: string;
+    title: string | null;
+    archived: boolean;
+    updated_at: string | null;
+  }>(`/api/conversations/${encodeURIComponent(threadId)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(patch),
+  });
+}
+
+export function deleteConversation(threadId: string) {
+  return request<{ deleted: boolean; thread_id: string }>(
+    `/api/conversations/${encodeURIComponent(threadId)}`,
+    { method: "DELETE" },
+  );
 }

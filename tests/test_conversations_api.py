@@ -47,7 +47,114 @@ class ScriptedLLM:
 def test_unknown_conversation_is_an_empty_object(api) -> None:
     payload = api.get("/api/conversations/jamais-vue").json()
 
-    assert payload == {"thread_id": "jamais-vue", "summary": None, "turns": []}
+    assert payload == {
+        "thread_id": "jamais-vue",
+        "title": None,
+        "summary": None,
+        "archived": False,
+        "updated_at": None,
+        "turns": [],
+    }
+
+
+def test_conversations_are_listed_with_title_and_archived_filter(
+    api, api_module
+) -> None:
+    api_module.conversation_store.append_turn(
+        "first", "compare le revenu du T1 2017 et du T1 2018"
+    )
+    api_module.conversation_store.append_turn("second", "décris les données")
+
+    listed = api.get("/api/conversations").json()["conversations"]
+    assert [item["thread_id"] for item in listed] == ["second", "first"]
+    assert listed[1]["title"] == "compare le revenu du T1 2017 et du T1 2018"
+    assert listed[1]["turn_count"] == 1
+    assert listed[1]["archived"] is False
+
+    renamed = api.patch(
+        "/api/conversations/first", json={"title": "  Revenu T1 comparé  "}
+    )
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["title"] == "Revenu T1 comparé"
+
+    archived = api.patch("/api/conversations/first", json={"archived": True})
+    assert archived.status_code == 200, archived.text
+    assert archived.json()["archived"] is True
+
+    active = api.get("/api/conversations").json()["conversations"]
+    assert [item["thread_id"] for item in active] == ["second"]
+    every = api.get("/api/conversations?include_archived=true").json()[
+        "conversations"
+    ]
+    assert [item["thread_id"] for item in every] == ["second", "first"]
+    assert every[1]["title"] == "Revenu T1 comparé"
+    assert every[1]["archived"] is True
+
+    restored = api.patch("/api/conversations/first", json={"archived": False})
+    assert restored.status_code == 200
+    assert restored.json()["archived"] is False
+
+
+def test_conversation_lifecycle_rejects_unknown_and_invalid_updates(api) -> None:
+    assert api.patch("/api/conversations/inconnue", json={"title": "x"}).status_code == 404
+    assert api.patch("/api/conversations/inconnue", json={"archived": True}).status_code == 404
+    assert api.patch("/api/conversations/inconnue", json={}).status_code == 422
+    assert api.delete("/api/conversations/inconnue").status_code == 404
+
+
+def test_blank_title_is_rejected(api, api_module) -> None:
+    api_module.conversation_store.append_turn("demo", "question")
+    response = api.patch("/api/conversations/demo", json={"title": "   "})
+
+    assert response.status_code == 422
+
+
+def test_delete_removes_conversation_and_turns(api, api_module) -> None:
+    api_module.conversation_store.append_turn("demo", "question à supprimer")
+
+    response = api.delete("/api/conversations/demo")
+
+    assert response.status_code == 200, response.text
+    assert response.json() == {"deleted": True, "thread_id": "demo"}
+    assert api.get("/api/conversations/demo").json()["turns"] == []
+    assert api.get("/api/conversations").json()["conversations"] == []
+
+
+def test_conversations_lifecycle_is_isolated_by_principal(
+    api, api_module
+) -> None:
+    from api.security import Principal
+
+    api_module.conversation_store.append_turn(
+        "partage",
+        "question confidentielle",
+        user_id="owner-1",
+        tenant_id="tenant-1",
+    )
+    api_module.app.dependency_overrides[api_module.get_principal] = lambda: Principal(
+        user_id="owner-2",
+        tenant_id="tenant-1",
+        roles=frozenset({"analyst"}),
+    )
+    try:
+        assert api.get("/api/conversations").json()["conversations"] == []
+        assert api.patch(
+            "/api/conversations/partage", json={"title": "détournée"}
+        ).status_code == 404
+        assert api.patch(
+            "/api/conversations/partage", json={"archived": True}
+        ).status_code == 404
+        assert api.delete("/api/conversations/partage").status_code == 404
+        assert api.get("/api/conversations/partage").status_code == 404
+    finally:
+        api_module.app.dependency_overrides.clear()
+
+    conversation = api_module.conversation_store.get_conversation(
+        "partage", user_id="owner-1", tenant_id="tenant-1"
+    )
+    assert conversation is not None
+    assert conversation.title == "question confidentielle"
+    assert [turn.question for turn in conversation.turns] == ["question confidentielle"]
 
 
 def test_recorded_turn_is_readable_and_indexed(api, api_module) -> None:
@@ -69,6 +176,37 @@ def test_recorded_turn_is_readable_and_indexed(api, api_module) -> None:
     assert turn["periods"]["base"] == ["2017-01-01", "2017-03-31"]
     assert turn["result"]["change"]["relative_percent"] == 276.93
     assert turn["run_id"] == "run-1"
+
+
+def test_turn_display_payload_is_stored_for_reload(
+    api, api_module, monkeypatch, make_llm
+) -> None:
+    fake = make_llm(
+        payload={
+            "capability": "converse",
+            "clarification_required": False,
+            "reasoning": "question sur l'agent",
+            "reply": "Je peux comparer le revenu entre deux périodes.",
+            "suggestions": [],
+        }
+    )
+    monkeypatch.setattr(
+        "agent.core.llm.OpenAICompatibleLLM.from_env", classmethod(lambda cls: fake)
+    )
+
+    response = api.post(
+        "/api/ask",
+        json={"question": "que peux-tu faire ?", "thread_id": "reprise"},
+    )
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    detail = api.get("/api/conversations/reprise").json()
+    assert detail["title"] == "que peux-tu faire ?"
+    assert detail["turns"][0]["response"] == payload
+    listed = api.get("/api/conversations").json()["conversations"]
+    assert listed[0]["thread_id"] == "reprise"
+    assert listed[0]["turn_count"] == 1
 
 
 def test_two_threads_never_mix_through_the_api(api, api_module) -> None:

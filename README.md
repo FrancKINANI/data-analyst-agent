@@ -52,10 +52,10 @@ ajouté silencieusement au revenu.
 |---|---|
 | **Données** | Ingestion des CSV Olist dans PostgreSQL, schémas `staging` et `olist`, profilage et jeu minimal de test reproductible. |
 | **Analyses** | Comparaison de revenus entre deux périodes, décomposition par catégorie ou État du client, décompte des commandes et découverte bornée du schéma. |
-| **Agent** | Interprétation de questions, sélection dans un catalogue de capacités fermé, orchestration par étapes et suivi conversationnel. |
+| **Agent** | Interprétation de questions, sélection dans un catalogue de capacités fermé, orchestration par étapes, suivi conversationnel et mémoire par principal (liste, reprise, renommage, archivage/restauration, suppression). |
 | **Référentiel métier** | Mesures et dimensions Olist versionnées ; définitions, filtres, unités et grains consultables par l’API. |
 | **API** | Points d’accès de découverte, d’analyse, de conversation et de supervision, documentés avec OpenAPI. |
-| **Interface web** | Espace d’analyse, vue de décomposition et écran de supervision. L’interface restitue les preuves de l’API et ne calcule pas les indicateurs. |
+| **Interface web** | Espace d’analyse, vue de décomposition, écran de supervision et historique des conversations (reprise après rechargement via `?thread=`, renommage, archivage, suppression avec confirmation). L’interface restitue les preuves de l’API et ne calcule pas les indicateurs. |
 | **Qualité** | Tests unitaires et d’intégration PostgreSQL, banc d’évaluation avec oracle SQL et intégration continue pour Python et l’interface frontale. |
 
 Les résultats de décomposition conservent les segments inconnus et sont conçus
@@ -80,11 +80,13 @@ centralisés dans [la référence d’implémentation](docs/architecture/impleme
   et un déploiement de production complet ne sont pas fournis.
 - **Visualisations** : l’API peut fournir des spécifications déclaratives ; les
   types de graphiques pris en charge par l’interface restent limités.
-- **Cycle de vie des conversations** : les messages sont conservés côté serveur
-  et relus par `/api/conversations/{thread_id}`, mais l’interface ne liste pas
-  les conversations, ne les reprend pas après rechargement et ne permet ni
-  renommage, ni archivage, ni export, ni suppression (voir le
+- **Conversations — limites restantes** : la liste, la reprise après
+  rechargement, le renommage, l’archivage/restauration et la suppression avec
+  confirmation sont livrés et isolés par principal (voir le
   [registre](docs/architecture/implementation-status.md#persistance-des-conversations--quatre-niveaux-distincts)).
+  Seuls les tours terminés (`done`) sont persistés : les demandes de précision
+  et les erreurs restent éphémères ; les tours legacy sans réponse enregistrée
+  affichent une mention explicite ; l’export n’est pas livré.
 - **Espaces de travail persistants** : objectifs, tâches, décisions et liens
   d’artefacts restent une cible d’ADR-016.
 
@@ -240,7 +242,10 @@ et les réponses invalides ne déclenchent pas de repli ; le modèle réellement
 utilisé et le repli éventuel figurent dans les traces. Chaque tentative
 fournisseur, repli compris, est comptée par le budget et tracée dans
 `model_attempts` ; un repli réussi consomme donc deux appels et l’échec
-principal est débité au pire cas estimé si aucun usage n’a été renvoyé.
+principal est débité au pire cas estimé si aucun usage n’a été renvoyé. Une
+réservation jamais régularisée (crash entre la réservation et la réponse)
+expire après 600 s et est convertie en débit estimé au pire cas, jamais
+libérée gratuitement.
 
 Le repli est un **mode dégradé explicite**, pas un équivalent du modèle
 principal : avec les délais par défaut, un appel logique peut attendre jusqu’à

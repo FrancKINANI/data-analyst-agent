@@ -142,8 +142,22 @@ Il existe **deux questions d'autorisation différentes** qu'il ne faut pas confo
   `(tenant_id, user_id, thread_id)`. L'UUID créé par le client est isolé par
   principal ; un autre propriétaire reçoit 404. Les anciennes lignes SQLite
   sont migrées vers `local/local-dev`.
+- La liste (`GET /api/conversations`, archivées incluses sur demande
+  `include_archived=true`), la lecture, le renommage/archivage
+  (`PATCH /api/conversations/{thread_id}`) et la suppression
+  (`DELETE /api/conversations/{thread_id}`, qui efface aussi les tours dans la
+  même transaction) ne voient que les conversations du principal porteur du
+  jeton. Une conversation inconnue ou étrangère renvoie 404. Les noms
+  d'index SQLite sont recréés lors d'une migration de table legacy afin
+  qu'aucun index ne reste rattaché à l'ancienne table.
+- Seuls les tours terminés (`done`) sont persistés ; les demandes de précision
+  (`needs_input`) et les erreurs restent éphémères. Pour la reprise UI, la
+  réponse d'affichage assainie est conservée dans `turns.response_json`, hors
+  de l'historique envoyé au modèle ; les tours legacy sans réponse affichent
+  une mention explicite.
 - Les endpoints runs, résultats de runs, spans et statistiques exigent le rôle
-  `admin`. Les listes et lectures de conversation restent limitées au principal.
+  `admin`. Les listes, lectures et opérations de cycle de vie des conversations
+  restent limitées au principal.
 
 ### Architecture cible — permissions granulaires
 
@@ -185,6 +199,14 @@ Cette distinction doit apparaître dans `trust-boundaries.md` et guider l'implé
   `record_tokens` : une réponse reçue après minuit libère la réservation et
   débite l'usage sur le compteur du jour où la tentative a été réservée, sans
   laisser de réservation orpheline la veille ni créer de compteur le lendemain.
+  Chaque réservation est aussi horodatée dans la table SQLite `reservations`.
+  Si le processus disparaît entre la réservation et la réponse, la réservation
+  expire après `DailyUsageBudget.RESERVATION_TTL_S = 600 s` (supérieur au pire
+  cas de 150 s d'un appel logique) : elle n'est **pas** libérée gratuitement
+  mais convertie en débit estimé au pire cas (`tokens` et `tokens_estimated`
+  augmentent, la réservation est retirée). L'appel reste compté et le plafond
+  demeure borné. Une migration d'une base sans table `reservations` remet
+  `reserved_tokens` à 0.
   Ces valeurs par défaut ne doivent pas être augmentées
   sans décision explicite : le durcissement de la comptabilité (réel / estimé /
   débité) ne les modifie pas, et un dépassement reste un `429`.

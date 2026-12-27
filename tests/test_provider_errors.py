@@ -12,7 +12,7 @@ from agent.core.llm.base import (
     LLMTimeout,
     LLMUnavailable,
 )
-from api.budget import DailyUsageBudget
+from api.budget import BudgetExceeded, DailyUsageBudget
 
 
 @pytest.mark.parametrize(
@@ -330,6 +330,59 @@ def test_record_tokens_and_snapshot_use_one_utc_date_across_midnight(
     assert snapshot["calls"] == 1
     assert snapshot["tokens_total"] == 15
     assert snapshot["tokens_reserved"] == 0
+
+
+def test_orphan_reservation_expires_into_estimated_charge(
+    tmp_path, monkeypatch
+) -> None:
+    """Un crash entre réservation et réponse ne laisse ni réservation bloquée ni token gratuit."""
+    now = [1_000.0]
+    monkeypatch.setattr(DailyUsageBudget, "_now", staticmethod(lambda: now[0]))
+    path = tmp_path / "budget.sqlite3"
+    budget = DailyUsageBudget(
+        path,
+        daily_call_limit=10,
+        daily_token_limit=250,
+        worst_case_tokens=100,
+    )
+    budget.reserve_call("alice")
+
+    # Redémarrage simulé : la réservation survit puis expire selon son âge.
+    budget = DailyUsageBudget(
+        path,
+        daily_call_limit=10,
+        daily_token_limit=250,
+        worst_case_tokens=100,
+    )
+    now[0] += budget.RESERVATION_TTL_S - 1
+    active = budget.snapshot("alice")
+    assert active["calls"] == 1
+    assert active["tokens_reserved"] == 100
+    assert active["tokens_total"] == 0
+    assert active["remaining"]["tokens"] == 150
+
+    now[0] += 1
+    expired = budget.snapshot("alice")
+    assert expired["calls"] == 1
+    assert expired["tokens_reserved"] == 0
+    assert expired["tokens_total"] == 100
+    assert expired["tokens_estimated"] == 100
+    assert expired["tokens_reported"] == 0
+    assert expired["remaining"]["tokens"] == 150
+
+    # Le pire cas reste débité : le plafond continue de borner les réservations.
+    budget.reserve_call("alice")
+    after_new = budget.snapshot("alice")
+    assert after_new["calls"] == 2
+    assert after_new["tokens_reserved"] == 100
+    assert after_new["remaining"]["tokens"] == 50
+    with pytest.raises(BudgetExceeded):
+        budget.reserve_call("alice")
+
+    # Un autre principal n'est pas affecté par l'expiration.
+    other = budget.snapshot("bob")
+    assert other["tokens_total"] == 0
+    assert other["remaining"]["tokens"] == 250
 
 
 def test_record_tokens_charges_the_explicit_reservation_date(

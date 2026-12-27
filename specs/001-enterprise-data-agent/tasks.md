@@ -340,8 +340,10 @@ bornée aux sources autorisées (ADR-004, docs/knowledge/semantic-layer.md).
 - Défaut corrigé en chemin : `POST /api/revenue/drivers` acceptait `top` mais ne
   le transmettait pas au parcours, qui restait à 12 segments. Le sélecteur de
   l'écran n'avait donc aucun effet. Un test DB vérifie `top=3` et `top=50`.
-- Non livré et assumé : reprise de la conversation après rechargement de page,
-  types de graphiques autres que `bar`, export.
+- Non livré et assumé au 2026-12-13 : reprise de la conversation après
+  rechargement de page, types de graphiques autres que `bar`, export. Depuis :
+  reprise livrée le 2026-12-27 (niveau 3), types `line`/`grouped_bar`/`stacked_bar`
+  livrés aux incréments 4–5 ; export toujours non livré.
 
 ## Phase 9 : feature 003 — véracité analytique et contrat de réponse (2026-12-14)
 
@@ -388,8 +390,9 @@ déclarent non livré. Elle ne crée aucune phase et ne coche rien par analogie.
 
 ### Incrément 6 — interface
 
-- [ ] Niveau 3 de persistance : lister et reprendre une conversation après rechargement
-- [ ] Niveau 4 de persistance : renommer, archiver, exporter, supprimer
+- [x] Niveau 3 de persistance : lister et reprendre une conversation après rechargement — livré le 2026-12-27 (`GET /api/conversations`, reprise via `?thread=`, réponse d'affichage assainie conservée, tests backend et frontend)
+- [x] Niveau 4 de persistance : renommer, archiver/restaurer, supprimer avec confirmation — livré le 2026-12-27 (`PATCH`/`DELETE /api/conversations/{thread_id}`, isolation par principal, tests backend et frontend) ; les tours `needs_input`/erreurs restent éphémères
+- [ ] Export des conversations (hors périmètre demandé le 2026-12-27)
 - [x] Incrément 1 visualisation ADR-019 : contrat interne `chart/v1`, validateur backend récursif, adaptateur rétrocompatible, migration des producteurs existants, multi-séries rejetées explicitement par l'adaptateur public, `line` validé seulement — livré le 2026-12-16, `docs/validation/chart-v1-increment-1-2026-12-16.md`
 - [x] Incrément 2 visualisation ADR-019 : politique déterministe de sélection backend (objectif, capacité, forme, type supporté, complétude, contraintes), refus avec raison et repli texte/tableau — livré le 2026-12-16, `docs/validation/chart-v1-increment-2-2026-12-16.md`
 - [x] Incrément 3 visualisation ADR-019 : renderer Recharts de `bar` chargé en différé dans l'application réelle (`next/dynamic`, `ssr: false`, fallback accessible), parité du socle, multi-séries refusé explicitement, nom accessible, résumé contrôlé, tableau alternatif, clavier, infobulle, thèmes clair/sombre, `prefers-reduced-motion`, mesures de bundle baseline/eager/lazy, audit d'accessibilité et captures avant/après — livré le 2026-12-23, `docs/validation/chart-v1-increment-3-2026-12-23.md` ; correctif post-livraison du 2026-12-24 : zéro ponctuel sans barre minimale, étiquettes nulles/négatives à droite de zéro, test navigateur 432–480 px

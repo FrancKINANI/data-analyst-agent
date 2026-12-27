@@ -106,9 +106,17 @@ rendue visible.
   clic sur l'en-tête, déplacement par glisser, redimensionnement par le coin,
   agrandissement, réduction en pastille ; sous 1024 px, feuille plein écran ;
 - en-tête : identité de l'assistant, nombre d'échanges, nouvelle conversation ;
+- historique des conversations du principal (`GET /api/conversations`), de la
+  plus récemment active à la plus ancienne, avec filtre « archivées incluses »,
+  sélection d'un fil, renommage, archivage/restauration et suppression avec
+  confirmation explicite ; le fil sélectionné est porté par l'URL
+  (`?thread=<id>`) et rechargé depuis l'API au rechargement de page ;
 - fil de conversation : texte enrichi léger (puces, gras, code inline), questions
   suggérées cliquables, et un bouton « voir au centre » **uniquement** quand la
-  réponse porte un schéma, un graphique ou une preuve SQL ;
+  réponse porte un schéma, un graphique ou une preuve SQL ; seuls les tours
+  terminés (`done`) sont persistés et repris ; les tours legacy sans réponse
+  enregistrée affichent une mention explicite, les demandes de précision et
+  erreurs restent éphémères ;
 - le centre reste vide pour une réponse en texte : pas de carte inutile ;
 - zone de saisie fixée en bas (Entrée envoie, Maj+Entrée ajoute une ligne).
 
@@ -143,7 +151,10 @@ barre de progression inventée.
 | `POST /api/ask` | question → réponse structurée (`result`, `charts`, `trace`, `limitations`) ; capacité choisie par le modèle (`capability`) ; `thread_id` optionnel pour un suivi |
 | `POST /api/revenue/drivers` | décomposition de la variation par `category` ou `customer_state`, réconciliée au centime ; pas de causalité |
 | `POST /api/revenue/evolution` | série mensuelle du revenu produits sur une période (issue de `get_monthly_revenue`), avec preuve de complétude et graphique `line` mono-série |
-| `GET /api/conversations/{thread_id}` | tours d'une conversation : question, réécriture, périodes, run, résumé |
+| `GET /api/conversations` | liste des conversations du principal (`include_archived=false` par défaut) : titre, résumé, dates, nombre de tours, indicateur d'archivage |
+| `GET /api/conversations/{thread_id}` | tours d'une conversation : question, réécriture, périodes, run, résumé et réponse d'affichage assainie ; 404 si inconnue ou étrangère |
+| `PATCH /api/conversations/{thread_id}` | renomme et/ou archive/restaure une conversation du principal ; 404 si inconnue ou étrangère |
+| `DELETE /api/conversations/{thread_id}` | supprime la conversation et ses tours ; 404 si inconnue ou étrangère |
 | `POST /api/conversations/{thread_id}/summary` | génère le résumé de session (action explicite, coût d'un appel modèle) |
 | `POST /api/dashboards` | créer / enregistrer une page de tableau de bord |
 

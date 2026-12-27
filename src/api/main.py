@@ -273,6 +273,21 @@ class AskRequest(BaseModel):
     )
 
 
+class ConversationUpdate(BaseModel):
+    """Corps de `PATCH /api/conversations/{thread_id}`."""
+
+    title: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=200,
+        description="Nouveau titre ; les espaces de début et de fin sont retirés.",
+    )
+    archived: bool | None = Field(
+        default=None,
+        description="`true` archive (masque de la liste active), `false` restaure.",
+    )
+
+
 class RevenueCompareRequest(BaseModel):
     """Corps de `POST /api/revenue/compare`."""
 
@@ -657,7 +672,7 @@ def ask(
             raise HTTPException(status_code=404, detail="Conversation inconnue.")
         summary = conversation.summary
         history = [
-            turn.to_dict()
+            turn.to_dict(include_response=False)
             for turn in conversation_store.recent_turns(
                 request.thread_id,
                 limit=DEFAULT_RECENT_LIMIT,
@@ -749,6 +764,7 @@ def ask(
         )
 
     if state.data.get("dialogue"):
+        payload = sanitize(_dialogue_payload(state, request))
         if request.thread_id:
             conversation_store.append_turn(
                 request.thread_id,
@@ -756,12 +772,14 @@ def ask(
                 rewritten_question=state.data.get("rewritten_question"),
                 result={"capability": "converse"},
                 run_id=state.run_id,
+                response=payload,
                 user_id=principal.user_id,
                 tenant_id=principal.tenant_id,
             )
-        return sanitize(_dialogue_payload(state, request))
+        return payload
 
     if state.data.get("capability_result"):
+        payload = sanitize(_capability_payload(state, request))
         if request.thread_id:
             conversation_store.append_turn(
                 request.thread_id,
@@ -771,13 +789,15 @@ def ask(
                     "capability": (state.data.get("capability") or {}).get("name")
                 },
                 run_id=state.run_id,
+                response=payload,
                 user_id=principal.user_id,
                 tenant_id=principal.tenant_id,
             )
-        return sanitize(_capability_payload(state, request))
+        return payload
 
     if state.data.get("decomposition"):
         decomposition = state.data["decomposition"]
+        payload = sanitize(_drivers_payload(state, decomposition, request))
         if request.thread_id:
             conversation_store.append_turn(
                 request.thread_id,
@@ -792,13 +812,15 @@ def ask(
                     "reconciled": decomposition.get("reconciled"),
                 },
                 run_id=state.run_id,
+                response=payload,
                 user_id=principal.user_id,
                 tenant_id=principal.tenant_id,
             )
-        return sanitize(_drivers_payload(state, decomposition, request))
+        return payload
 
     if state.data.get("order_count"):
         order_count = state.data["order_count"]
+        payload = sanitize(_order_count_payload(state, order_count, request))
         if request.thread_id:
             conversation_store.append_turn(
                 request.thread_id,
@@ -811,13 +833,15 @@ def ask(
                     "value": order_count.get("value"),
                 },
                 run_id=state.run_id,
+                response=payload,
                 user_id=principal.user_id,
                 tenant_id=principal.tenant_id,
             )
-        return sanitize(_order_count_payload(state, order_count, request))
+        return payload
 
     if state.data.get("evolution"):
         evolution = state.data["evolution"]
+        payload = sanitize(_evolution_payload(state, evolution, request))
         if request.thread_id:
             conversation_store.append_turn(
                 request.thread_id,
@@ -831,12 +855,14 @@ def ask(
                     "completeness": evolution.get("completeness"),
                 },
                 run_id=state.run_id,
+                response=payload,
                 user_id=principal.user_id,
                 tenant_id=principal.tenant_id,
             )
-        return sanitize(_evolution_payload(state, evolution, request))
+        return payload
 
     comparison = state.data.get("comparison", {})
+    payload = sanitize(_ask_payload(state, comparison, request))
 
     if request.thread_id:
         conversation_store.append_turn(
@@ -853,11 +879,12 @@ def ask(
                 "current": (comparison.get("current") or {}).get("comparable_revenue"),
             },
             run_id=state.run_id,
+            response=payload,
             user_id=principal.user_id,
             tenant_id=principal.tenant_id,
         )
 
-    return sanitize(_ask_payload(state, comparison, request))
+    return payload
 
 
 @app.get("/api/metrics", tags=["référentiel"])
@@ -914,6 +941,20 @@ def get_run_result(run_id: str) -> dict[str, Any]:
     return sanitize({"run_id": run_id, "data": state.data})
 
 
+@app.get("/api/conversations", tags=["mémoire"])
+def list_conversations(
+    include_archived: bool = Query(default=False),
+    principal: Principal = Depends(get_principal),
+) -> dict[str, Any]:
+    """Conversations du principal, de la plus récemment active à la plus ancienne."""
+    conversations = conversation_store.list_conversations(
+        include_archived=include_archived,
+        user_id=principal.user_id,
+        tenant_id=principal.tenant_id,
+    )
+    return sanitize({"conversations": [item.to_dict() for item in conversations]})
+
+
 @app.get("/api/conversations/{thread_id}", tags=["mémoire"])
 def get_conversation(
     thread_id: str,
@@ -941,10 +982,74 @@ def get_conversation(
     return sanitize(
         {
             "thread_id": conversation.thread_id,
+            "title": conversation.title,
             "summary": conversation.summary,
+            "archived": conversation.archived,
+            "updated_at": conversation.updated_at,
             "turns": [turn.to_dict() for turn in turns],
         }
     )
+
+
+@app.patch("/api/conversations/{thread_id}", tags=["mémoire"])
+def update_conversation(
+    thread_id: str,
+    request: ConversationUpdate,
+    principal: Principal = Depends(get_principal),
+) -> dict[str, Any]:
+    """Renomme et/ou archive une conversation détenue par le principal."""
+    if request.title is None and request.archived is None:
+        raise HTTPException(status_code=422, detail="Aucune modification demandée.")
+    if request.title is not None:
+        title = request.title.strip()
+        if not title:
+            raise HTTPException(status_code=422, detail="Le titre ne peut pas être vide.")
+        if not conversation_store.rename_conversation(
+            thread_id,
+            title,
+            user_id=principal.user_id,
+            tenant_id=principal.tenant_id,
+        ):
+            raise HTTPException(status_code=404, detail="Conversation inconnue.")
+    if request.archived is not None:
+        if not conversation_store.set_archived(
+            thread_id,
+            request.archived,
+            user_id=principal.user_id,
+            tenant_id=principal.tenant_id,
+        ):
+            raise HTTPException(status_code=404, detail="Conversation inconnue.")
+    conversation = conversation_store.get_conversation(
+        thread_id,
+        user_id=principal.user_id,
+        tenant_id=principal.tenant_id,
+    )
+    if conversation is None:
+        raise HTTPException(status_code=404, detail="Conversation inconnue.")
+    return sanitize(
+        {
+            "thread_id": thread_id,
+            "title": conversation.title,
+            "archived": conversation.archived,
+            "updated_at": conversation.updated_at,
+        }
+    )
+
+
+@app.delete("/api/conversations/{thread_id}", tags=["mémoire"])
+def delete_conversation(
+    thread_id: str,
+    principal: Principal = Depends(get_principal),
+) -> dict[str, Any]:
+    """Supprime une conversation et ses tours ; inconnue ou étrangère = 404."""
+    deleted = conversation_store.delete_conversation(
+        thread_id,
+        user_id=principal.user_id,
+        tenant_id=principal.tenant_id,
+    )
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Conversation inconnue.")
+    return {"deleted": True, "thread_id": thread_id}
 
 
 @app.post("/api/conversations/{thread_id}/summary", tags=["mémoire"])

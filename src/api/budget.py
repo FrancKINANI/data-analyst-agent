@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import sqlite3
+import time
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -36,6 +37,13 @@ class DailyUsageBudget:
     budget restant ; seul un usage rapporté supérieur au pire cas peut encore
     dépasser le plafond, et il est alors débité puis signalé.
     """
+
+    # Une tentative réseau dure au plus 150 s par défaut (30 s principal +
+    # 120 s repli). Passé ce délai, une réservation dont le processus n'a
+    # jamais régularisé l'usage (crash entre la réservation et la réponse) est
+    # convertie en débit estimé au pire cas : le budget reste borné sans
+    # laisser une réservation en suspens jusqu'à minuit.
+    RESERVATION_TTL_S = 600.0
 
     def __init__(
         self,
@@ -100,6 +108,34 @@ class DailyUsageBudget:
                     "ALTER TABLE daily_usage "
                     "ADD COLUMN reserved_tokens INTEGER NOT NULL DEFAULT 0"
                 )
+            has_reservations = (
+                connection.execute(
+                    "SELECT 1 FROM sqlite_master "
+                    "WHERE type = 'table' AND name = 'reservations'"
+                ).fetchone()
+                is not None
+            )
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS reservations (
+                    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+                    principal_id TEXT NOT NULL,
+                    usage_date   TEXT NOT NULL,
+                    tokens       INTEGER NOT NULL,
+                    reserved_at  REAL NOT NULL
+                )
+                """
+            )
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS reservations_owner_idx "
+                "ON reservations (principal_id, usage_date, id)"
+            )
+            if not has_reservations:
+                # Base existante : les réservations agrégées n'ont pas de date
+                # et ne peuvent pas expirer. Un redémarrage les rend caduques.
+                connection.execute(
+                    "UPDATE daily_usage SET reserved_tokens = 0"
+                )
 
     def reserve_call(self, principal_id: str) -> str:
         """Réserve atomiquement un appel et son pire cas de tokens avant le réseau.
@@ -114,8 +150,10 @@ class DailyUsageBudget:
         pour régulariser ce compteur même si la réponse arrive après minuit.
         """
         usage_date = self._today()
+        now = self._now()
         with self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            self._expire_reservations(connection, now)
             calls, tokens, _, reserved = self._usage(
                 connection, principal_id, usage_date
             )
@@ -136,6 +174,14 @@ class DailyUsageBudget:
                 WHERE principal_id = ? AND usage_date = ?
                 """,
                 (self.worst_case_tokens, principal_id, usage_date),
+            )
+            connection.execute(
+                """
+                INSERT INTO reservations
+                    (principal_id, usage_date, tokens, reserved_at)
+                VALUES (?, ?, ?, ?)
+                """,
+                (principal_id, usage_date, self.worst_case_tokens, now),
             )
         return usage_date
 
@@ -160,13 +206,27 @@ class DailyUsageBudget:
             usage_date = self._today()
         with self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
-            _, _, _, reserved = self._usage(connection, principal_id, usage_date)
-            released = min(reserved, self.worst_case_tokens)
+            self._expire_reservations(connection, self._now())
+            self._usage(connection, principal_id, usage_date)
+            reservation = connection.execute(
+                """
+                SELECT id, tokens FROM reservations
+                WHERE principal_id = ? AND usage_date = ?
+                ORDER BY id LIMIT 1
+                """,
+                (principal_id, usage_date),
+            ).fetchone()
+            released = 0
+            if reservation is not None:
+                released = int(reservation[1])
+                connection.execute(
+                    "DELETE FROM reservations WHERE id = ?", (reservation[0],)
+                )
             connection.execute(
                 """
                 UPDATE daily_usage
                 SET tokens = tokens + ?, estimated_tokens = estimated_tokens + ?,
-                    reserved_tokens = reserved_tokens - ?
+                    reserved_tokens = MAX(reserved_tokens - ?, 0)
                 WHERE principal_id = ? AND usage_date = ?
                 """,
                 (
@@ -191,6 +251,8 @@ class DailyUsageBudget:
         """Usage du jour : consommé, estimé et réservations en cours."""
         usage_date = self._today()
         with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            self._expire_reservations(connection, self._now())
             calls, tokens, estimated, reserved = self._usage(
                 connection, principal_id, usage_date
             )
@@ -230,7 +292,9 @@ class DailyUsageBudget:
                 "reserved_tokens": reserved,
                 "reserved_source": (
                     "pire cas des tentatives en cours, réservé avant le réseau "
-                    "puis régularisé avec l'usage réel"
+                    "puis régularisé avec l'usage réel ; une réservation jamais "
+                    "régularisée est débitée au pire cas estimé après "
+                    f"{int(self.RESERVATION_TTL_S)} s"
                 ),
                 "charged_tokens": tokens,
                 "charged_note": (
@@ -266,6 +330,49 @@ class DailyUsageBudget:
         if row is None:
             raise RuntimeError("Unable to read daily LLM usage.")
         return int(row[0]), int(row[1]), int(row[2]), int(row[3])
+
+    def _expire_reservations(
+        self, connection: sqlite3.Connection, now: float
+    ) -> None:
+        """Convertit les réservations orphelines en débit estimé au pire cas.
+
+        Le processus peut disparaître entre `reserve_call` et `record_tokens`
+        sans jamais rendre l'usage réel. L'appel avait déjà été compté dans
+        `calls` ; le pire cas réservé reste débité mais passe de
+        `reserved_tokens` à `tokens`/`estimated_tokens`, conformément à la
+        règle des tentatives dont l'usage est inconnu. Le budget n'est donc
+        pas rendu au principal, mais aucune réservation ne reste bloquée en
+        attente jusqu'à la remise à zéro du lendemain.
+        """
+        cutoff = now - self.RESERVATION_TTL_S
+        stale = connection.execute(
+            """
+            SELECT principal_id, usage_date, SUM(tokens)
+            FROM reservations
+            WHERE reserved_at <= ?
+            GROUP BY principal_id, usage_date
+            """,
+            (cutoff,),
+        ).fetchall()
+        for principal_id, usage_date, tokens in stale:
+            amount = int(tokens)
+            connection.execute(
+                """
+                UPDATE daily_usage
+                SET reserved_tokens = MAX(reserved_tokens - ?, 0),
+                    tokens = tokens + ?,
+                    estimated_tokens = estimated_tokens + ?
+                WHERE principal_id = ? AND usage_date = ?
+                """,
+                (amount, amount, amount, principal_id, usage_date),
+            )
+        connection.execute(
+            "DELETE FROM reservations WHERE reserved_at <= ?", (cutoff,)
+        )
+
+    @staticmethod
+    def _now() -> float:
+        return time.time()
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:

@@ -1,7 +1,8 @@
 """Mémoire de conversation : tours structurés, bornés, isolés par thread.
 
-Spécifié par ADR-013. La mémoire ne contient que des paramètres validés et des
-résultats agrégés — jamais la réponse complète, jamais un secret.
+Spécifié par ADR-013. La mémoire envoyée au modèle ne contient que des
+paramètres validés et des résultats agrégés ; la charge utile d'affichage est
+conservée à part pour la reprise UI, jamais un secret.
 """
 
 from __future__ import annotations
@@ -89,6 +90,54 @@ def test_conversation_summary_is_persisted(tmp_path) -> None:
     store.close()
 
 
+def test_display_response_round_trips_for_reload(tmp_path) -> None:
+    path = tmp_path / "conversations.sqlite3"
+    store = ConversationStore(path)
+    payload = {
+        "status": "done",
+        "question": "compare T1",
+        "response": "Le revenu augmente.",
+        "charts": [],
+    }
+    store.append_turn("t1", "compare T1", response=payload)
+    store.close()
+
+    reopened = ConversationStore(path)
+    conversation = reopened.get_conversation("t1")
+    assert conversation.turns[0].response == payload
+    assert "response" not in conversation.turns[0].to_dict(include_response=False)
+    reopened.close()
+
+
+def test_lifecycle_is_scoped_to_the_owner(tmp_path) -> None:
+    store = ConversationStore(tmp_path / "conversations.sqlite3")
+    store.append_turn("a", "question A", user_id="alice", tenant_id="t")
+    store.append_turn("b", "question B", user_id="bob", tenant_id="t")
+
+    assert [item.thread_id for item in store.list_conversations(
+        user_id="alice", tenant_id="t"
+    )] == ["a"]
+    assert not store.rename_conversation(
+        "b", "titre volé", user_id="alice", tenant_id="t"
+    )
+    assert not store.set_archived(
+        "b", True, user_id="alice", tenant_id="t"
+    )
+    assert not store.delete_conversation("b", user_id="alice", tenant_id="t")
+
+    assert store.set_archived("a", True, user_id="alice", tenant_id="t")
+    assert store.list_conversations(user_id="alice", tenant_id="t") == []
+    assert [item.thread_id for item in store.list_conversations(
+        user_id="alice", tenant_id="t", include_archived=True
+    )] == ["a"]
+
+    assert store.delete_conversation("a", user_id="alice", tenant_id="t")
+    assert store.get_conversation("a", user_id="alice", tenant_id="t").turns == []
+    bob = store.get_conversation("b", user_id="bob", tenant_id="t")
+    assert bob is not None and [turn.question for turn in bob.turns] == ["question B"]
+    store.close()
+
+
 def test_unknown_conversation_is_a_valid_empty_object(tmp_path) -> None:
     store = ConversationStore(tmp_path / "conversations.sqlite3")
     conversation = store.get_conversation("jamais-vu")
@@ -132,6 +181,7 @@ def test_legacy_conversations_migrate_to_the_local_owner(tmp_path) -> None:
                 summary TEXT,
                 updated_at TEXT NOT NULL DEFAULT (datetime('now'))
             );
+            CREATE INDEX conversations_thread_idx ON conversations (thread_id);
             CREATE TABLE turns (
                 thread_id TEXT NOT NULL,
                 turn_index INTEGER NOT NULL,
@@ -159,4 +209,70 @@ def test_legacy_conversations_migrate_to_the_local_owner(tmp_path) -> None:
     assert store.get_conversation(
         "old-thread", user_id="other-user", tenant_id="other-tenant"
     ) is None
+    with sqlite3.connect(path) as connection:
+        indexes = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master "
+                "WHERE type = 'index' AND tbl_name = 'conversations'"
+            )
+        }
+    assert "conversations_thread_idx" in indexes
+    store.close()
+
+
+def test_existing_owner_schema_upgrades_without_losing_conversations(
+    tmp_path,
+) -> None:
+    path = tmp_path / "v2.sqlite3"
+    with sqlite3.connect(path) as connection:
+        connection.executescript(
+            """
+            CREATE TABLE conversations (
+                tenant_id TEXT NOT NULL,
+                user_id TEXT NOT NULL,
+                thread_id TEXT NOT NULL,
+                summary TEXT,
+                updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+                PRIMARY KEY (tenant_id, user_id, thread_id)
+            );
+            CREATE TABLE turns (
+                tenant_id TEXT NOT NULL,
+                user_id TEXT NOT NULL,
+                thread_id TEXT NOT NULL,
+                turn_index INTEGER NOT NULL,
+                question TEXT NOT NULL,
+                rewritten_question TEXT,
+                periods_json TEXT,
+                result_json TEXT,
+                run_id TEXT,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                PRIMARY KEY (tenant_id, user_id, thread_id, turn_index)
+            );
+            INSERT INTO conversations (tenant_id, user_id, thread_id, summary)
+            VALUES ('tenant', 'alice', 'ancien', 'résumé conservé');
+            INSERT INTO turns (tenant_id, user_id, thread_id, turn_index, question)
+            VALUES ('tenant', 'alice', 'ancien', 1, 'question conservée');
+            """
+        )
+
+    store = ConversationStore(path)
+    listed = store.list_conversations(user_id="alice", tenant_id="tenant")
+    assert [item.thread_id for item in listed] == ["ancien"]
+    assert listed[0].title == "question conservée"
+    assert listed[0].archived is False
+    assert listed[0].turn_count == 1
+
+    conversation = store.get_conversation(
+        "ancien", user_id="alice", tenant_id="tenant"
+    )
+    assert conversation is not None
+    assert conversation.summary == "résumé conservé"
+    assert conversation.turns[0].response is None
+    assert store.rename_conversation(
+        "ancien", "Titre repris", user_id="alice", tenant_id="tenant"
+    )
+    assert store.set_archived(
+        "ancien", True, user_id="alice", tenant_id="tenant"
+    )
     store.close()

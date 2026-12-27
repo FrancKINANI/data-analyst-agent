@@ -108,7 +108,9 @@ actuels ; constats de la validation de bout en bout.
     configurés (l’endpoint NVIDIA utilisé ne facture pas au jeton). La
     concurrence locale du budget SQLite est couverte par tests déterministes
     et une mesure réelle du 2026-12-26 couvre 4 principaux concurrents sur 4
-    appels ; aucune campagne de charge large n’est mesurée.
+    appels ; aucune campagne de charge large n’est mesurée. Une réservation
+    orpheline (crash entre réservation et réponse) expire après 600 s et est
+    convertie en débit estimé au pire cas, jamais libérée gratuitement.
   - La fiabilité conversationnelle générale reste partielle : le suivi
     temporel par repli LLM échouait sur 12 des 36 essais mesurés le 2026-12-16
     (dont l’ambiguïté 3/3) ; le modèle principal mesure 12/12 sur la campagne
@@ -117,8 +119,6 @@ actuels ; constats de la validation de bout en bout.
     couvre ni la qualité des réponses, ni les conversations qui changent de
     sujet. Aucun prompt n’a été modifié.
 - **Reporté aux phases suivantes**
-  - Niveaux 3–4 de persistance des conversations (liste, reprise dans
-    l’interface, cycle de vie) → phase 1.
   - Espaces de travail persistants et état de projet structuré → phase 2.
   - Python isolé, apprentissage automatique, RAG et SQL généré contrôlé →
     phases 3 à 5, sous leurs verrous respectifs (ADR-005 pour le SQL généré,
@@ -160,6 +160,13 @@ sans rapport; les demandes non analytiques ne déclenchent pas d’outils de
 données; les questions ambiguës entraînent une demande de précision plutôt
 qu’une exécution non sûre; les états de réponse et d’échec de l’interface sont
 examinés visuellement.
+
+**Livré le 2026-12-27 :** liste des conversations du principal, reprise après
+rechargement via `?thread=`, renommage, archivage/restauration et suppression
+avec confirmation, isolés par principal et couverts par tests backend et
+frontend. Limites encore ouvertes : seuls les tours terminés (`done`) sont
+persistés (les demandes de précision et erreurs restent éphémères), les tours
+legacy sans réponse affichent une mention explicite, l’export n’est pas livré.
 
 ## Phase 2 — Espaces de travail persistants
 
@@ -338,8 +345,8 @@ Prochain incrément, dans cet ordre :
    délais), puis **re-mesurer séparément** ; vérifier le modèle principal dès
    qu’il répond. Aucun prompt n’a été modifié tant que cette mesure n’est pas
    refaite.
-2. **Phase 1 — fondations conversationnelles** : niveaux 3 et 4 de persistance
-   des conversations (liste et reprise dans l’interface, renommage, archivage,
-   suppression).
+2. **Phase 1 — fondations conversationnelles** : niveaux 3 et 4 livrés le
+   2026-12-27 (hors export et persistance des statuts non terminés) ; reste à
+   décider la persistance des états d’exécution/erreur et l’export.
 3. **Phase 2 — espaces de travail persistants** : le contrat de persistance des
    espaces de travail ne se formalise qu’après la phase 1.

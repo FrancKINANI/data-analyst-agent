@@ -15,7 +15,7 @@ import sqlite3
 import threading
 from typing import Any
 
-from agent.core.conversation.models import Conversation, Turn
+from agent.core.conversation.models import Conversation, ConversationSummary, Turn
 
 DEFAULT_USER_ID = "local-dev"
 DEFAULT_TENANT_ID = "local"
@@ -25,7 +25,10 @@ CREATE TABLE IF NOT EXISTS conversations (
     tenant_id   TEXT NOT NULL,
     user_id     TEXT NOT NULL,
     thread_id   TEXT NOT NULL,
+    title       TEXT,
     summary     TEXT,
+    archived_at TEXT,
+    created_at  TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at  TEXT NOT NULL DEFAULT (datetime('now')),
     PRIMARY KEY (tenant_id, user_id, thread_id)
 )
@@ -42,6 +45,7 @@ CREATE TABLE IF NOT EXISTS turns (
     periods_json        TEXT,
     result_json         TEXT,
     run_id              TEXT,
+    response_json       TEXT,
     created_at          TEXT NOT NULL DEFAULT (datetime('now')),
     PRIMARY KEY (tenant_id, user_id, thread_id, turn_index)
 )
@@ -78,52 +82,89 @@ class ConversationStore:
     def _migrate_schema(self) -> None:
         self._connection.execute("BEGIN IMMEDIATE")
         try:
-            if not self._table_exists("conversations"):
-                self._create_schema()
-                return
-
-            conversation_columns = self._columns("conversations")
-            turn_columns = (
-                self._columns("turns") if self._table_exists("turns") else set()
-            )
-            if {"tenant_id", "user_id"}.issubset(conversation_columns) and {
+            owned_conversations = self._table_exists("conversations") and {
                 "tenant_id",
                 "user_id",
-            }.issubset(turn_columns):
-                return
-
-            self._connection.execute(
-                "ALTER TABLE conversations RENAME TO conversations_legacy"
-            )
-            if self._table_exists("turns"):
-                self._connection.execute("ALTER TABLE turns RENAME TO turns_legacy")
-            self._create_schema()
-            self._connection.execute(
-                """
-                INSERT INTO conversations
-                    (tenant_id, user_id, thread_id, summary, updated_at)
-                SELECT ?, ?, thread_id, summary, updated_at
-                FROM conversations_legacy
-                """,
-                (DEFAULT_TENANT_ID, DEFAULT_USER_ID),
-            )
-            if self._table_exists("turns_legacy"):
-                self._connection.execute(
-                    """
-                    INSERT INTO turns
-                        (tenant_id, user_id, thread_id, turn_index, question,
-                         rewritten_question, periods_json, result_json, run_id, created_at)
-                    SELECT ?, ?, thread_id, turn_index, question,
-                           rewritten_question, periods_json, result_json, run_id, created_at
-                    FROM turns_legacy
-                    """,
-                    (DEFAULT_TENANT_ID, DEFAULT_USER_ID),
-                )
-                self._connection.execute("DROP TABLE turns_legacy")
-            self._connection.execute("DROP TABLE conversations_legacy")
+            }.issubset(self._columns("conversations"))
+            if self._table_exists("conversations") and not owned_conversations:
+                self._migrate_legacy_owner()
+            else:
+                if self._table_exists("turns") and not {
+                    "tenant_id",
+                    "user_id",
+                }.issubset(self._columns("turns")):
+                    raise RuntimeError(
+                        "Schéma conversations incohérent : tours sans "
+                        "tenant_id/user_id."
+                    )
+                # Crée les tables ou index manquants sans toucher aux données.
+                self._create_schema()
+            self._ensure_lifecycle_columns()
         except Exception:
             self._connection.rollback()
             raise
+
+    def _migrate_legacy_owner(self) -> None:
+        self._connection.execute(
+            "ALTER TABLE conversations RENAME TO conversations_legacy"
+        )
+        if self._table_exists("turns"):
+            self._connection.execute("ALTER TABLE turns RENAME TO turns_legacy")
+        # SQLite conserve le nom d'index lors du renommage de table : sans ce
+        # retrait, `CREATE INDEX IF NOT EXISTS` croirait l'index déjà créé sur
+        # la nouvelle table.
+        self._connection.execute("DROP INDEX IF EXISTS conversations_thread_idx")
+        self._create_schema()
+        self._connection.execute(
+            """
+            INSERT INTO conversations
+                (tenant_id, user_id, thread_id, summary, updated_at)
+            SELECT ?, ?, thread_id, summary, updated_at
+            FROM conversations_legacy
+            """,
+            (DEFAULT_TENANT_ID, DEFAULT_USER_ID),
+        )
+        if self._table_exists("turns_legacy"):
+            self._connection.execute(
+                """
+                INSERT INTO turns
+                    (tenant_id, user_id, thread_id, turn_index, question,
+                     rewritten_question, periods_json, result_json, run_id, created_at)
+                SELECT ?, ?, thread_id, turn_index, question,
+                       rewritten_question, periods_json, result_json, run_id, created_at
+                FROM turns_legacy
+                """,
+                (DEFAULT_TENANT_ID, DEFAULT_USER_ID),
+            )
+            self._connection.execute("DROP TABLE turns_legacy")
+        self._connection.execute("DROP TABLE conversations_legacy")
+
+    def _ensure_lifecycle_columns(self) -> None:
+        conversation_columns = self._columns("conversations")
+        for name, definition in (
+            ("title", "TEXT"),
+            ("archived_at", "TEXT"),
+            ("created_at", "TEXT"),
+        ):
+            if name not in conversation_columns:
+                if name == "created_at":
+                    # SQLite refuse un DEFAULT non constant sur ALTER TABLE.
+                    self._connection.execute(
+                        "ALTER TABLE conversations ADD COLUMN created_at TEXT"
+                    )
+                    self._connection.execute(
+                        "UPDATE conversations SET created_at = updated_at "
+                        "WHERE created_at IS NULL"
+                    )
+                else:
+                    self._connection.execute(
+                        f"ALTER TABLE conversations ADD COLUMN {name} {definition}"
+                    )
+        turn_columns = self._columns("turns")
+        if "response_json" not in turn_columns:
+            self._connection.execute(
+                "ALTER TABLE turns ADD COLUMN response_json TEXT"
+            )
 
     def _create_schema(self) -> None:
         self._connection.execute(_CREATE_CONVERSATIONS)
@@ -131,6 +172,10 @@ class ConversationStore:
         self._connection.execute(
             "CREATE INDEX IF NOT EXISTS conversations_thread_idx "
             "ON conversations (thread_id)"
+        )
+        self._connection.execute(
+            "CREATE INDEX IF NOT EXISTS conversations_owner_updated_idx "
+            "ON conversations (tenant_id, user_id, updated_at)"
         )
 
     def _table_exists(self, name: str) -> bool:
@@ -161,6 +206,7 @@ class ConversationStore:
         periods: dict[str, Any] | None = None,
         result: dict[str, Any] | None = None,
         run_id: str | None = None,
+        response: dict[str, Any] | None = None,
         user_id: str = DEFAULT_USER_ID,
         tenant_id: str = DEFAULT_TENANT_ID,
     ) -> Turn:
@@ -180,8 +226,8 @@ class ConversationStore:
             index = int(row[0])
             self._connection.execute(
                 "INSERT INTO turns (tenant_id, user_id, thread_id, turn_index, question, "
-                "rewritten_question, periods_json, result_json, run_id) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "rewritten_question, periods_json, result_json, run_id, response_json) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     tenant_id,
                     user_id,
@@ -192,6 +238,7 @@ class ConversationStore:
                     _dump(periods),
                     _dump(result),
                     run_id,
+                    _dump(response),
                 ),
             )
             self._connection.commit()
@@ -208,6 +255,7 @@ class ConversationStore:
             result=result,
             run_id=run_id,
             created_at=created[0] if created else None,
+            response=response,
         )
 
     def set_summary(
@@ -229,9 +277,120 @@ class ConversationStore:
             )
             self._connection.commit()
 
+    def rename_conversation(
+        self,
+        thread_id: str,
+        title: str,
+        *,
+        user_id: str = DEFAULT_USER_ID,
+        tenant_id: str = DEFAULT_TENANT_ID,
+    ) -> bool:
+        """Renomme une conversation détenue ; `False` si elle n'existe pas."""
+        with self._lock:
+            cursor = self._connection.execute(
+                "UPDATE conversations SET title = ? WHERE tenant_id = ? "
+                "AND user_id = ? AND thread_id = ?",
+                (title, tenant_id, user_id, thread_id),
+            )
+            self._connection.commit()
+        return cursor.rowcount > 0
+
+    def set_archived(
+        self,
+        thread_id: str,
+        archived: bool,
+        *,
+        user_id: str = DEFAULT_USER_ID,
+        tenant_id: str = DEFAULT_TENANT_ID,
+    ) -> bool:
+        """Archive ou restaure une conversation détenue."""
+        with self._lock:
+            cursor = self._connection.execute(
+                "UPDATE conversations SET archived_at = "
+                "CASE WHEN ? THEN datetime('now') ELSE NULL END "
+                "WHERE tenant_id = ? AND user_id = ? AND thread_id = ?",
+                (1 if archived else 0, tenant_id, user_id, thread_id),
+            )
+            self._connection.commit()
+        return cursor.rowcount > 0
+
+    def delete_conversation(
+        self,
+        thread_id: str,
+        *,
+        user_id: str = DEFAULT_USER_ID,
+        tenant_id: str = DEFAULT_TENANT_ID,
+    ) -> bool:
+        """Supprime une conversation et ses tours pour son seul propriétaire."""
+        with self._lock:
+            try:
+                cursor = self._connection.execute(
+                    "DELETE FROM conversations WHERE tenant_id = ? "
+                    "AND user_id = ? AND thread_id = ?",
+                    (tenant_id, user_id, thread_id),
+                )
+                if cursor.rowcount == 0:
+                    self._connection.rollback()
+                    return False
+                self._connection.execute(
+                    "DELETE FROM turns WHERE tenant_id = ? AND user_id = ? "
+                    "AND thread_id = ?",
+                    (tenant_id, user_id, thread_id),
+                )
+                self._connection.commit()
+            except Exception:
+                self._connection.rollback()
+                raise
+        return True
+
     # ------------------------------------------------------------------
     # Lecture
     # ------------------------------------------------------------------
+
+    def list_conversations(
+        self,
+        *,
+        include_archived: bool = False,
+        user_id: str = DEFAULT_USER_ID,
+        tenant_id: str = DEFAULT_TENANT_ID,
+    ) -> list[ConversationSummary]:
+        """Conversations d'un principal, de la plus récemment active à la plus ancienne."""
+        archived_filter = "" if include_archived else "AND c.archived_at IS NULL "
+        with self._lock:
+            rows = self._connection.execute(
+                f"""
+                SELECT c.thread_id,
+                       COALESCE(NULLIF(c.title, ''), (
+                           SELECT t.question FROM turns t
+                           WHERE t.tenant_id = c.tenant_id
+                             AND t.user_id = c.user_id
+                             AND t.thread_id = c.thread_id
+                           ORDER BY t.turn_index ASC LIMIT 1
+                       )) AS title,
+                       c.summary,
+                       c.archived_at,
+                       c.updated_at,
+                       (SELECT COUNT(*) FROM turns t
+                        WHERE t.tenant_id = c.tenant_id
+                          AND t.user_id = c.user_id
+                          AND t.thread_id = c.thread_id) AS turn_count
+                FROM conversations c
+                WHERE c.tenant_id = ? AND c.user_id = ? {archived_filter}
+                ORDER BY c.updated_at DESC, c.rowid DESC
+                """,
+                (tenant_id, user_id),
+            ).fetchall()
+        return [
+            ConversationSummary(
+                thread_id=row[0],
+                title=row[1],
+                summary=row[2],
+                archived=row[3] is not None,
+                updated_at=row[4],
+                turn_count=int(row[5]),
+            )
+            for row in rows
+        ]
 
     def recent_turns(
         self,
@@ -245,7 +404,7 @@ class ConversationStore:
         with self._lock:
             rows = self._connection.execute(
                 "SELECT turn_index, question, rewritten_question, periods_json, "
-                "result_json, run_id, created_at FROM turns "
+                "result_json, run_id, created_at, response_json FROM turns "
                 "WHERE tenant_id = ? AND user_id = ? AND thread_id = ? "
                 "ORDER BY turn_index DESC LIMIT ?",
                 (tenant_id, user_id, thread_id, max(1, limit)),
@@ -262,8 +421,20 @@ class ConversationStore:
         """Conversation détenue ; vide si inconnue, `None` si elle est étrangère."""
         with self._lock:
             row = self._connection.execute(
-                "SELECT summary FROM conversations WHERE tenant_id = ? "
-                "AND user_id = ? AND thread_id = ?",
+                """
+                SELECT c.summary,
+                       COALESCE(NULLIF(c.title, ''), (
+                           SELECT t.question FROM turns t
+                           WHERE t.tenant_id = c.tenant_id
+                             AND t.user_id = c.user_id
+                             AND t.thread_id = c.thread_id
+                           ORDER BY t.turn_index ASC LIMIT 1
+                       )) AS title,
+                       c.archived_at,
+                       c.updated_at
+                FROM conversations c
+                WHERE c.tenant_id = ? AND c.user_id = ? AND c.thread_id = ?
+                """,
                 (tenant_id, user_id, thread_id),
             ).fetchone()
             if row is None:
@@ -275,15 +446,18 @@ class ConversationStore:
                     return None
             rows = self._connection.execute(
                 "SELECT turn_index, question, rewritten_question, periods_json, "
-                "result_json, run_id, created_at FROM turns "
+                "result_json, run_id, created_at, response_json FROM turns "
                 "WHERE tenant_id = ? AND user_id = ? AND thread_id = ? "
                 "ORDER BY turn_index ASC",
                 (tenant_id, user_id, thread_id),
             ).fetchall()
         return Conversation(
             thread_id=thread_id,
-            turns=[_row_to_turn(row) for row in rows],
+            turns=[_row_to_turn(item) for item in rows],
             summary=row[0] if row else None,
+            title=row[1] if row else None,
+            archived=row[2] is not None if row else False,
+            updated_at=row[3] if row else None,
         )
 
     def close(self) -> None:
@@ -300,4 +474,5 @@ def _row_to_turn(row: tuple) -> Turn:
         result=_load(row[4]),
         run_id=row[5],
         created_at=row[6],
+        response=_load(row[7]),
     )
