@@ -30,7 +30,7 @@ class UsageBudget(Protocol):
 
     worst_case_tokens: int
 
-    def reserve_call(self, principal_id: str) -> None: ...
+    def reserve_call(self, principal_id: str) -> str: ...
 
     def record_tokens(
         self,
@@ -39,6 +39,7 @@ class UsageBudget(Protocol):
         completion_tokens: int,
         *,
         usage_estimated: bool,
+        usage_date: str | None = None,
     ) -> None: ...
 
 
@@ -72,16 +73,27 @@ class TracedLLM:
         return getattr(self._inner, "model", None)
 
     def complete_json(self, system: str, user: str) -> dict[str, Any]:
+        # Une date de réservation par tentative, dans l'ordre des tentatives :
+        # chaque régularisation est rattachée au compteur où elle a été réservée.
+        reservation_dates: list[str | None] = []
+
+        def reserve_attempt(_model: str | None) -> None:
+            if self._budget is not None and self._principal_id is not None:
+                reserved_date = self._budget.reserve_call(self._principal_id)
+                reservation_dates.append(
+                    reserved_date if isinstance(reserved_date, str) else None
+                )
+
         if self._budget is not None and self._principal_id is not None:
             installer = getattr(self._inner, "set_attempt_guard", None)
             if callable(installer):
                 # Le client réel appelle le garde avant chaque tentative réseau :
                 # un repli réserve donc bien un second appel avant de partir.
-                previous_guard = installer(self._reserve_attempt)
+                previous_guard = installer(reserve_attempt)
             else:
                 # Clients minimaux (fakes, tests) : une seule tentative connue.
                 previous_guard = None
-                self._reserve_attempt(None)
+                reserve_attempt(None)
         else:
             installer = None
             previous_guard = None
@@ -106,9 +118,12 @@ class TracedLLM:
 
         attempts = self._attempt_metrics(error)
         budget_error: Exception | None = None
-        for attempt in attempts:
+        for index, attempt in enumerate(attempts):
+            reserved_date = (
+                reservation_dates[index] if index < len(reservation_dates) else None
+            )
             try:
-                self._charge_usage(attempt)
+                self._charge_usage(attempt, reserved_date)
             except Exception as caught:
                 if budget_error is None:
                     budget_error = caught
@@ -129,10 +144,6 @@ class TracedLLM:
         self._recorder.record(span)
         assert result is not None
         return result
-
-    def _reserve_attempt(self, _model: str | None) -> None:
-        if self._budget is not None and self._principal_id is not None:
-            self._budget.reserve_call(self._principal_id)
 
     def _attempt_metrics(self, error: Exception | None) -> list[dict[str, Any]]:
         """Normalise les tentatives réelles, avec usage et coût par tentative."""
@@ -243,18 +254,29 @@ class TracedLLM:
             ]
         return attributes
 
-    def _charge_usage(self, attempt: dict[str, Any]) -> None:
+    def _charge_usage(
+        self, attempt: dict[str, Any], reservation_date: str | None = None
+    ) -> None:
         if self._budget is None or self._principal_id is None:
             return
         prompt = attempt.get("prompt_tokens")
         completion = attempt.get("completion_tokens")
         if not isinstance(prompt, int) or not isinstance(completion, int):
             return
+        if reservation_date is None:
+            self._budget.record_tokens(
+                self._principal_id,
+                prompt,
+                completion,
+                usage_estimated=bool(attempt.get("usage_estimated")),
+            )
+            return
         self._budget.record_tokens(
             self._principal_id,
             prompt,
             completion,
             usage_estimated=bool(attempt.get("usage_estimated")),
+            usage_date=reservation_date,
         )
 
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import io
 import json
+import sqlite3
 import urllib.error
 import urllib.request
 
@@ -491,3 +492,52 @@ def test_token_overage_above_reservation_still_charges_all_attempts(
     [span] = read_spans(tmp_path / "spans.jsonl")
     assert span["status"] == "error"
     assert len(span["attributes"]["model_attempts"]) == 2
+
+
+def test_each_attempt_is_charged_to_the_day_its_reservation_was_made(
+    tmp_path, monkeypatch
+) -> None:
+    """Chaque tentative régularise le compteur de sa propre réservation."""
+    current = ["2026-12-26"]
+    monkeypatch.setattr(
+        DailyUsageBudget, "_today", staticmethod(lambda: current[0])
+    )
+
+    def fake_urlopen(request: urllib.request.Request, timeout=None):
+        model = json.loads(request.data or b"{}")["model"]
+        if model == "principal":
+            # La réponse du principal arrive après minuit : le repli est alors
+            # réservé sur le nouveau jour.
+            current[0] = "2026-12-27"
+            raise _error_response(request, 503)
+        return _Response(
+            _envelope({"ok": True}, {"prompt_tokens": 30, "completion_tokens": 12})
+        )
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    budget = DailyUsageBudget(
+        tmp_path / "budget.sqlite3",
+        daily_call_limit=10,
+        daily_token_limit=100_000,
+        worst_case_tokens=1000,
+    )
+    recorder = SpanRecorder(tmp_path / "spans.jsonl")
+
+    TracedLLM(
+        _client(), recorder, budget=budget, principal_id="alice"
+    ).complete_json("système", "question")
+
+    with sqlite3.connect(budget.path) as connection:
+        rows = connection.execute(
+            """
+            SELECT usage_date, calls, tokens, estimated_tokens, reserved_tokens
+            FROM daily_usage
+            WHERE principal_id = ?
+            ORDER BY usage_date
+            """,
+            ("alice",),
+        ).fetchall()
+    assert rows == [
+        ("2026-12-26", 1, 1000, 1000, 0),
+        ("2026-12-27", 1, 42, 0, 0),
+    ]

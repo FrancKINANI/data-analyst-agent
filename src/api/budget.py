@@ -101,7 +101,7 @@ class DailyUsageBudget:
                     "ADD COLUMN reserved_tokens INTEGER NOT NULL DEFAULT 0"
                 )
 
-    def reserve_call(self, principal_id: str) -> None:
+    def reserve_call(self, principal_id: str) -> str:
         """Réserve atomiquement un appel et son pire cas de tokens avant le réseau.
 
         Le compteur d'appels et la réservation de tokens sont incrémentés dans la
@@ -109,6 +109,9 @@ class DailyUsageBudget:
         même principal ne peuvent pas toutes franchir un plafond de tokens qui
         semble encore disponible. La réservation est libérée et remplacée par
         l'usage réel dans `record_tokens`.
+
+        Retourne la date UTC de la réservation : `record_tokens` doit la recevoir
+        pour régulariser ce compteur même si la réponse arrive après minuit.
         """
         usage_date = self._today()
         with self._connect() as connection:
@@ -134,6 +137,7 @@ class DailyUsageBudget:
                 """,
                 (self.worst_case_tokens, principal_id, usage_date),
             )
+        return usage_date
 
     def record_tokens(
         self,
@@ -142,11 +146,18 @@ class DailyUsageBudget:
         completion_tokens: int,
         *,
         usage_estimated: bool,
+        usage_date: str | None = None,
     ) -> None:
-        """Régularise la réservation avec l'usage réel ou le pire-cas de la tentative."""
+        """Régularise la réservation avec l'usage réel ou le pire-cas de la tentative.
+
+        `usage_date` est la date retournée par `reserve_call` : la régularisation
+        vise le compteur où la réservation a été prise, même après minuit. Sans
+        date explicite, la date UTC du jour est capturée une seule fois.
+        """
         token_count = prompt_tokens + completion_tokens
         exceeded = False
-        usage_date = self._today()
+        if usage_date is None:
+            usage_date = self._today()
         with self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             _, _, _, reserved = self._usage(connection, principal_id, usage_date)

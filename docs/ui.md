@@ -302,7 +302,11 @@ L'appel au modèle est instrumenté depuis le 2026-12-11 (`core/llm/tracing.py`)
 chaque appel écrit une span `llm.complete_json` avec le fournisseur, le modèle, le
 statut, la durée et les jetons d'entrée/sortie quand le fournisseur les renvoie.
 La latence du modèle est distincte de celle du SQL ; l'écran peut afficher
-la consommation estimée de jetons sans calculer de tarif.
+la consommation estimée de jetons sans calculer de tarif. Le repli éventuel
+est visible dans les spans (`fallback_used`, `model_attempts`) de l'écran
+Monitoring, mais l'interface de chat n'affiche pas encore de bandeau « mode
+dégradé » : avec les délais par défaut, un appel logique peut attendre jusqu'à
+150 s (30 s principal + 120 s repli), et un suivi jusqu'à 600 s si tout expire.
 
 Deux zones restent aveugles dans l'interface, et elle ne doit pas les combler :
 

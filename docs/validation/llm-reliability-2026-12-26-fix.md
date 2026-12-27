@@ -75,6 +75,20 @@ utilise `LLM_TIMEOUT_S=30` et `LLM_FALLBACK_TIMEOUT_S=120`.
 - Ce contrôle ne vaut pas matrice complète : il vérifie le délai et le
   mécanisme de repli sur quelques appels.
 
+**Mode dégradé explicite (décision du 2026-12-27).** Le repli est conservé
+comme filet, pas comme équivalent du principal. Avec les délais par défaut,
+un appel logique peut attendre jusqu’à **150 s** (30 s principal + 120 s
+repli) ; sur un suivi, réécriture + trois tentatives d’interprétation peuvent
+enchaîner jusqu’à **600 s (10 min)** si tout expire, d’où la possibilité de
+désactiver le repli (`LLM_FALLBACK_MODEL=""`) pour borner le délai. Sa qualité
+reste suivie séparément : 0/12 à 30 s le 2026-12-26, 4/4 sur le chemin de
+repli à 120 s le 2026-12-26, et 24/36 à 120 s le 2026-12-16 (campagne
+antérieure au correctif d’ambiguïté). Il ne sera pas considéré comme équivalent
+avant une matrice complète dédiée à 120 s et des scénarios `converse` /
+questions libres / multi-tours. Détail :
+[`llm-reliability-2026-12-26.md`](llm-reliability-2026-12-26.md),
+[`temporal-followup-2026-12-16.md`](temporal-followup-2026-12-16.md).
+
 ## 4. D4 — charge multi-principaux réelle
 
 Quatre principaux (`principal-0` à `principal-3`) exécutés en parallèle sur un

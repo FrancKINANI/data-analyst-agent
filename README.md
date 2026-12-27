@@ -242,6 +242,18 @@ fournisseur, repli compris, est comptée par le budget et tracée dans
 `model_attempts` ; un repli réussi consomme donc deux appels et l’échec
 principal est débité au pire cas estimé si aucun usage n’a été renvoyé.
 
+Le repli est un **mode dégradé explicite**, pas un équivalent du modèle
+principal : avec les délais par défaut, un appel logique peut attendre jusqu’à
+**150 s** (30 s principal + 120 s repli) avant une réponse ou une erreur, et un
+suivi conversationnel jusqu’à **600 s (10 min)** si la réécriture puis les
+trois tentatives d’interprétation expirent toutes. Pour un délai borné,
+désactiver le repli avec `LLM_FALLBACK_MODEL=""`. Sa qualité reste suivie à
+part : `lightning-30b-a3b` a mesuré 0/12 à 30 s sur la matrice de suivi, 24/36
+à 120 s le 2026-12-16 (avant correctif d’ambiguïté) et 4/4 replis réussis à
+120 s le 2026-12-26 sur un seul scénario ; il n’est pas considéré comme
+équivalent au principal avant une matrice complète dédiée (voir
+`docs/evaluation_framework.md`).
+
 ### 4. Démarrer l’interface web (facultatif)
 
 Dans un second terminal, à la racine du dépôt :

@@ -90,6 +90,16 @@ honnête ou une clarification — jamais un SQL approximatif.
   à 30 s pour le principal) ; il n'intervient
   ni sur une erreur d'authentification (401/403) ni sur une réponse invalide.
   Les erreurs et traces ne contiennent jamais le corps brut d'une erreur HTTP.
+- **Mode dégradé explicite** : le repli n'est pas traité comme un équivalent
+  du modèle principal. Avec les délais par défaut, un appel logique peut
+  attendre jusqu'à **30 s + 120 s = 150 s** avant une réponse ou une erreur
+  (timeout principal puis timeout repli). Sur un suivi conversationnel, l'API
+  peut enchaîner la réécriture (un appel logique) et jusqu'à trois tentatives
+  d'interprétation (ADR-007), soit jusqu'à **600 s (10 min)** si tout expire ;
+  les traces exposent `fallback_used` et `model_attempts`. Pour borner ce
+  délai, désactiver le repli avec `LLM_FALLBACK_MODEL=""`. Sa qualité est
+  suivie séparément de celle du principal (voir
+  `docs/evaluation_framework.md` et `docs/architecture/implementation-status.md`).
 
 ## Traçabilité
 
@@ -171,7 +181,11 @@ Cette distinction doit apparaître dans `trust-boundaries.md` et guider l'implé
   (`tokens_reserved`). La date UTC est capturée une seule fois par opération
   (`reserve_call`, `record_tokens`, `snapshot`) : lecture et écriture visent
   le même compteur journalier même si l'horloge franchit minuit pendant la
-  transaction. Ces valeurs par défaut ne doivent pas être augmentées
+  transaction. `reserve_call` retourne cette date et `TracedLLM` la repasse à
+  `record_tokens` : une réponse reçue après minuit libère la réservation et
+  débite l'usage sur le compteur du jour où la tentative a été réservée, sans
+  laisser de réservation orpheline la veille ni créer de compteur le lendemain.
+  Ces valeurs par défaut ne doivent pas être augmentées
   sans décision explicite : le durcissement de la comptabilité (réel / estimé /
   débité) ne les modifie pas, et un dépassement reste un `429`.
 - Chaque tentative est comptabilisée séparément :

@@ -211,6 +211,26 @@ Tests : `tests/test_llm.py`, `tests/test_llm_tracing.py` (config, 503, timeout,
 correctif D4 du 2026-12-26 ci-dessous, le budget réserve chaque tentative
 fournisseur avant son envoi : un repli produit bien une seconde réservation.
 
+**Mode dégradé explicite (2026-12-27).** Le repli `lightning-30b-a3b` reste
+activé par défaut comme filet, sans être présenté comme équivalent au
+principal. Avec les délais par défaut, un appel logique peut attendre jusqu’à
+**150 s** (30 s principal + 120 s repli) ; sur un suivi conversationnel,
+l’enchaînement réécriture + trois tentatives d’interprétation peut atteindre
+**600 s (10 min)** si tout expire. Pour borner ce délai, désactiver le repli
+avec `LLM_FALLBACK_MODEL=""`. Qualité mesurée à ce jour :
+
+| Date | Scénario | Timeout | Résultat |
+|---|---|---|---|
+| 2026-12-16 | Matrice de suivi complète (36 essais, via repli après 503 du principal) | 120 s | **24/36** (7 clarifications inattendues, 2 décalages faux, 3 ambiguïtés non clarifiées) |
+| 2026-12-26 | Même matrice réduite, `lightning` isolé (12 essais) | 30 s | **0/12** (9 clarifications inattendues, 3 timeouts) |
+| 2026-12-26 | Chemin de repli réel depuis le principal (4 appels) | 120 s | **4/4** réussis, latences 20,5–74,6 s |
+
+Le repli n’est donc **pas** considéré comme équivalent au principal (36/36
+pour `super-vl-120b-a12b` sur la matrice complète post-correctif) : la matrice
+complète post-correctif sur `lightning` à 120 s, `converse`, les questions
+libres et les conversations multi-tours restent à mesurer avant toute
+équivalence.
+
 ## Correctif D4 du 2026-12-26 — comptabilité par tentative fournisseur
 
 `OpenAICompatibleLLM` journalise chaque tentative réelle (`last_attempts`) et
@@ -236,14 +256,21 @@ débite que l'usage réel ou estimé ; le restant exposé et `tokens_reserved`
 reflètent cette régularisation. La date UTC est capturée une seule fois par
 opération (`reserve_call`, `record_tokens`, `snapshot`) et réutilisée pour
 toutes ses lectures et écritures, y compris si l'opération traverse minuit.
+`reserve_call` retourne cette date et `TracedLLM` la repasse à `record_tokens` :
+une tentative réservée le 26 et dont la réponse arrive le 27 est régularisée
+sur le compteur du 26 (chaque tentative d'un repli garde sa propre date), sans
+réservation orpheline ni débit sur le mauvais jour.
 Seul un usage rapporté supérieur au pire cas réservé peut encore dépasser le
 plafond : il est débité puis signalé par un `429`. Preuves ajoutées :
 `tests/test_provider_errors.py` (30 réservations concurrentes du même principal
 plafonnées à deux, régularisation libérant le pire cas, date unique par
-opération à cheval sur minuit),
+opération à cheval sur minuit, régularisation explicite sur la date de
+réservation),
 `tests/test_api_security.py` (blocage avant réseau et avant toute span quand le
 pire cas dépasse le restant) et `tests/test_llm_tracing.py` (dépassement d'un
-usage rapporté au-delà de la réservation, toutes les tentatives débitées).
+usage rapporté au-delà de la réservation, toutes les tentatives débitées,
+chaque tentative d'un repli régularisée sur la date de sa propre réservation
+même si minuit est franchi entre les deux).
 
 Les tarifs documentés `LLM_PRICE_INPUT_PER_1M` / `LLM_PRICE_OUTPUT_PER_1M`
 sont lus (alias `*_PER_M` conservé) et le repli accepte ses propres tarifs

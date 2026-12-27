@@ -138,6 +138,28 @@ répétition : ces résultats ne sont pas comparables terme à terme aux 24/36 d
 2026-12-16. Détail :
 [`validation/llm-reliability-2026-12-26.md`](validation/llm-reliability-2026-12-26.md).
 
+### Repli LLM — mode dégradé, suivi séparé
+
+Le repli `lightning-30b-a3b` n’est **pas** évalué comme équivalent au modèle
+principal. Il reste activé par défaut comme filet, avec un délai propre
+`LLM_FALLBACK_TIMEOUT_S=120` (contre `LLM_TIMEOUT_S=30` pour le principal). Un
+appel logique peut donc attendre jusqu’à **150 s** avant une réponse ou une
+erreur ; sur un suivi, l’enchaînement réécriture + jusqu’à trois tentatives
+d’interprétation peut atteindre **600 s (10 min)** si tout expire. Pour borner
+ce délai, désactiver le repli (`LLM_FALLBACK_MODEL=""`).
+
+| Mesure du repli | Scénarios | Résultat |
+|---|---|---|
+| 2026-12-16, 120 s, via repli après 503 du principal | Matrice de suivi complète, 36 essais | **24/36** (7 clarifications inattendues, 2 décalages faux, 3 ambiguïtés non clarifiées) |
+| 2026-12-26, 30 s, `lightning` isolé | Matrice réduite, 12 essais | **0/12** (9 clarifications inattendues, 3 timeouts) |
+| 2026-12-26, 120 s, chemin de repli réel | 4 appels sur un scénario de suivi | **4/4** réussis, latences 20,5–74,6 s |
+
+Avant toute équivalence avec le principal (`super-vl-120b-a12b`, 36/36 sur la
+matrice complète), il reste à mesurer `lightning` sur la matrice complète
+post-correctif à 120 s, puis sur `converse`, les questions libres et les
+conversations multi-tours. Les mesures ne sont pas mélangées avec celles du
+principal.
+
 ## 3. Évaluation humaine — prévue
 
 Aucun protocole humain n’est actuellement exécuté par les tests. La pertinence
@@ -159,6 +181,9 @@ comme un résultat mesuré.
   réel, activé à la demande, avec tarifs fournis.
 - Exactitude générique de SQL généré : aucun SQL produit par le modèle n’est
   exécuté.
+- Équivalence du repli au modèle principal : non démontrée ; sa qualité est
+  suivie à part (0/12 à 30 s, 24/36 à 120 s avant correctif, 4/4 sur le chemin
+  de repli), pas les scénarios `converse`, questions libres ou multi-tours.
 - Une note globale en pourcentage : aucun agrégat de ce type n’est implémenté.
 
 ## 4. Évaluation de parcours complets — cible

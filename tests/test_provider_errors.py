@@ -330,3 +330,49 @@ def test_record_tokens_and_snapshot_use_one_utc_date_across_midnight(
     assert snapshot["calls"] == 1
     assert snapshot["tokens_total"] == 15
     assert snapshot["tokens_reserved"] == 0
+
+
+def test_record_tokens_charges_the_explicit_reservation_date(
+    tmp_path, monkeypatch
+) -> None:
+    """Une réponse reçue après minuit régularise la réservation de la veille."""
+    current = ["2026-12-26"]
+    monkeypatch.setattr(
+        DailyUsageBudget, "_today", staticmethod(lambda: current[0])
+    )
+    budget = DailyUsageBudget(
+        tmp_path / "budget.sqlite3",
+        daily_call_limit=10,
+        daily_token_limit=10_000,
+        worst_case_tokens=100,
+    )
+
+    reservation_date = budget.reserve_call("alice")
+    assert reservation_date == "2026-12-26"
+
+    current[0] = "2026-12-27"
+    budget.record_tokens(
+        "alice",
+        10,
+        5,
+        usage_estimated=False,
+        usage_date=reservation_date,
+    )
+
+    with sqlite3.connect(budget.path) as connection:
+        rows = connection.execute(
+            """
+            SELECT usage_date, calls, tokens, estimated_tokens, reserved_tokens
+            FROM daily_usage
+            WHERE principal_id = ?
+            ORDER BY usage_date
+            """,
+            ("alice",),
+        ).fetchall()
+    assert rows == [("2026-12-26", 1, 15, 0, 0)]
+
+    snapshot = budget.snapshot("alice")
+    assert snapshot["date"] == "2026-12-27"
+    assert snapshot["calls"] == 0
+    assert snapshot["tokens_total"] == 0
+    assert snapshot["tokens_reserved"] == 0
