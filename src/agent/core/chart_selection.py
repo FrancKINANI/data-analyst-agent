@@ -14,14 +14,15 @@ Trois états de type sont distingués :
 - `catalog_enabled` : le type est activé dans le catalogue de cet incrément ;
 - `public_renderer` : un rendu public existe réellement dans l'application.
 
-`bar` et `line` réunissent les trois depuis l'incrément 4. Les autres types
-documentés ne sont pas encore connus du schéma.
+`bar`, `line`, `grouped_bar` et `stacked_bar` réunissent les trois depuis
+l'incrément 5. Les autres types documentés (`histogram`, `scatter`, `boxplot`,
+`heatmap`) ne sont pas encore connus du schéma.
 
 La complétude est lue dans une preuve structurée produite par chaque workflow
 (`result["completeness"]`) : la politique ne connaît ni `change.comparable` ni
-`reconciled`. Pour `bar`, un résultat doit être complet ; pour `line`, des
-périodes partielles déclarées restent autorisées et visibles, mais des périodes
-manquantes ou un résultat tronqué sont refusés.
+`reconciled`. Pour `bar`, `grouped_bar` et `stacked_bar`, un résultat doit être
+complet ; pour `line`, des périodes partielles déclarées restent autorisées et
+visibles, mais des périodes manquantes ou un résultat tronqué sont refusés.
 
 La recommandation de type du modèle est purement indicative : sa syntaxe est
 validée à l'entrée, mais un type indisponible ou divergent du candidat backend

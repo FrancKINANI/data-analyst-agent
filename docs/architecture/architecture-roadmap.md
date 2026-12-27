@@ -36,8 +36,13 @@ actuels ; constats de la validation de bout en bout.
     réelle : un repli consomme un second appel, chaque tentative est débitée
     (usage rapporté ou pire cas estimé) et tracée dans `model_attempts` ; le
     coût estimé par tentative exige des tarifs configurés, dont ceux du repli.
-    Le 2026-12-26, des tests déterministes couvrent la concurrence locale des
-    réservations SQLite (même principal plafonné, principaux et jetons isolés).
+    Le 2026-12-27, le plafond de tokens devient préventif : le pire cas est
+    réservé atomiquement avant chaque tentative réseau puis régularisé avec
+    l'usage réel, de sorte que des requêtes concurrentes du même principal ne
+    peuvent plus toutes démarrer sur un budget de tokens qui semble disponible.
+    Des tests déterministes couvrent la concurrence locale des réservations
+    SQLite (même principal plafonné en appels et en tokens, régularisation,
+    principaux et jetons isolés).
     La charge réelle a été mesurée le 2026-12-26 sur 4 principaux concurrents
     (4 appels réussis, compteurs et jetons isolés) et couverte par un test de
     charge soutenue `-m llm` (`tests/test_multi_principal_load.py`). Pour

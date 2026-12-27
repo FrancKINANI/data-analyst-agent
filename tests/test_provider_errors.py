@@ -172,3 +172,65 @@ def test_concurrent_principals_have_isolated_quotas_and_token_accounting(
         assert snapshot["tokens_reported"] == 75
         assert snapshot["tokens_estimated"] == 0
         assert snapshot["remaining"] == {"calls": 0, "tokens": 100_000 - 75}
+
+
+def test_concurrent_token_reservations_do_not_exceed_the_daily_token_budget(
+    tmp_path,
+) -> None:
+    """D4 : le pire cas de tokens est réservé atomiquement avant le réseau."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from api.budget import BudgetExceeded
+
+    db = tmp_path / "budget.sqlite3"
+    DailyUsageBudget(
+        db,
+        daily_call_limit=100,
+        daily_token_limit=250,
+        worst_case_tokens=100,
+    )
+
+    def reserve(_index: int) -> str:
+        budget = DailyUsageBudget(
+            db,
+            daily_call_limit=100,
+            daily_token_limit=250,
+            worst_case_tokens=100,
+        )
+        try:
+            budget.reserve_call("alice")
+        except BudgetExceeded:
+            return "blocked"
+        return "ok"
+
+    with ThreadPoolExecutor(max_workers=16) as executor:
+        results = list(executor.map(reserve, range(30)))
+
+    assert results.count("ok") == 2
+    assert results.count("blocked") == 28
+    budget = DailyUsageBudget(
+        db,
+        daily_call_limit=100,
+        daily_token_limit=250,
+        worst_case_tokens=100,
+    )
+    snapshot = budget.snapshot("alice")
+    assert snapshot["calls"] == 2
+    assert snapshot["tokens_total"] == 0
+    assert snapshot["tokens_reserved"] == 200
+    assert snapshot["remaining"]["tokens"] == 50
+
+    # La régularisation libère le pire cas et ne débite que l'usage réel.
+    budget.record_tokens("alice", 10, 5, usage_estimated=False)
+    budget.record_tokens("alice", 10, 5, usage_estimated=False)
+    snapshot = budget.snapshot("alice")
+    assert snapshot["tokens_total"] == 30
+    assert snapshot["tokens_reserved"] == 0
+    assert snapshot["remaining"]["tokens"] == 220
+
+    # Le budget libéré peut être réservé par une nouvelle tentative.
+    budget.reserve_call("alice")
+    snapshot = budget.snapshot("alice")
+    assert snapshot["calls"] == 3
+    assert snapshot["tokens_reserved"] == 100
+    assert snapshot["remaining"]["tokens"] == 120

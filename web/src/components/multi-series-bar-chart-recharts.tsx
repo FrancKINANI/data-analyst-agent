@@ -153,7 +153,11 @@ export function MultiSeriesBarChartRecharts({ spec }: { spec: ChartSpec }) {
           <XAxis
             dataKey="label"
             type="category"
-            interval={0}
+            // Tous les ticks sur grand écran ; sur fenêtre étroite, Recharts
+            // espace les libellés pour éviter leur chevauchement. Le tableau
+            // alternatif garde toutes les catégories.
+            interval="preserveStartEnd"
+            minTickGap={20}
             tick={<CategoryTick />}
             tickMargin={6}
             axisLine={{ stroke: "var(--edge)" }}

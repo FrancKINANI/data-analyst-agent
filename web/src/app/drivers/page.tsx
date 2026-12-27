@@ -44,6 +44,10 @@ type Form = {
 };
 
 const QUARTER_ENDS = ["03-31", "06-30", "09-30", "12-31"];
+const TOP_OPTIONS = [5, 7, 10, 12, 20, 50];
+// Un `stacked_bar` consacre une série à chaque segment (seau « autres »
+// compris) et le contrat public borne le multi-séries à 8 séries.
+const COMPOSITION_MAX_TOP = 7;
 
 function iso(year: number, month: number, day: number) {
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
@@ -375,9 +379,21 @@ export default function DriversPage() {
               >
                 <select
                   value={form.objective}
-                  onChange={(event) =>
-                    update("objective", event.target.value as Form["objective"])
-                  }
+                  onChange={(event) => {
+                    const objective = event.target.value as Form["objective"];
+                    setForm((current) =>
+                      current
+                        ? {
+                            ...current,
+                            objective,
+                            top:
+                              objective === "composition"
+                                ? Math.min(current.top, COMPOSITION_MAX_TOP)
+                                : current.top,
+                          }
+                        : current,
+                    );
+                  }}
                   className={inputClass}
                 >
                   <option value="decomposition">Contribution à la variation</option>
@@ -391,7 +407,11 @@ export default function DriversPage() {
                   onChange={(event) => update("top", Number(event.target.value))}
                   className={inputClass}
                 >
-                  {[5, 10, 12, 20, 50].map((value) => (
+                  {TOP_OPTIONS.filter(
+                    (value) =>
+                      form.objective !== "composition" ||
+                      value <= COMPOSITION_MAX_TOP,
+                  ).map((value) => (
                     <option key={value} value={value}>
                       {value}
                     </option>

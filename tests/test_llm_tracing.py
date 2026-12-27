@@ -455,7 +455,11 @@ def test_unknown_fallback_tariff_leaves_total_cost_null(tmp_path, monkeypatch) -
     assert attributes["model_attempts"][1]["cost_usd"] is None
 
 
-def test_token_overage_still_charges_all_attempts(tmp_path, monkeypatch) -> None:
+def test_token_overage_above_reservation_still_charges_all_attempts(
+    tmp_path, monkeypatch
+) -> None:
+    """Un usage rapporté supérieur au pire cas réservé dépasse puis est signalé."""
+
     def fake_urlopen(request: urllib.request.Request, timeout=None):
         model = json.loads(request.data or b"{}")["model"]
         if model == "principal":
@@ -468,8 +472,8 @@ def test_token_overage_still_charges_all_attempts(tmp_path, monkeypatch) -> None
     budget = DailyUsageBudget(
         tmp_path / "budget.sqlite3",
         daily_call_limit=10,
-        daily_token_limit=500,
-        worst_case_tokens=1000,
+        daily_token_limit=20,
+        worst_case_tokens=10,
     )
     recorder = SpanRecorder(tmp_path / "spans.jsonl")
 
@@ -480,9 +484,10 @@ def test_token_overage_still_charges_all_attempts(tmp_path, monkeypatch) -> None
 
     snapshot = budget.snapshot("alice")
     assert snapshot["calls"] == 2
-    assert snapshot["tokens_total"] == 1042
-    assert snapshot["tokens_estimated"] == 1000
+    assert snapshot["tokens_total"] == 52
+    assert snapshot["tokens_estimated"] == 10
     assert snapshot["tokens_reported"] == 42
+    assert snapshot["tokens_reserved"] == 0
     [span] = read_spans(tmp_path / "spans.jsonl")
     assert span["status"] == "error"
     assert len(span["attributes"]["model_attempts"]) == 2

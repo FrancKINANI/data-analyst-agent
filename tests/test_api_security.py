@@ -208,9 +208,14 @@ def test_missing_usage_is_charged_at_worst_case_and_marked_estimated(
     api, api_module, monkeypatch, make_llm
 ) -> None:
     api_module.usage_budget.daily_call_limit = 10
-    api_module.usage_budget.daily_token_limit = 1
+    api_module.usage_budget.daily_token_limit = 10
     api_module.usage_budget.worst_case_tokens = 2
-    fake = make_llm(payload={"clarification_required": True})
+    fake = make_llm(
+        payload={
+            "clarification_required": True,
+            "clarification_question": "Quelles périodes comparer ?",
+        }
+    )
     monkeypatch.setattr(
         "agent.core.llm.OpenAICompatibleLLM.from_env", classmethod(lambda cls: fake)
     )
@@ -220,7 +225,7 @@ def test_missing_usage_is_charged_at_worst_case_and_marked_estimated(
         json={"question": "compare le revenu du T1 2017 et du T1 2018"},
     )
 
-    assert response.status_code == 429
+    assert response.status_code == 200
     [span] = [
         json.loads(line)
         for line in (api_module.span_recorder.path).read_text().splitlines()
@@ -235,11 +240,47 @@ def test_missing_usage_is_charged_at_worst_case_and_marked_estimated(
         roles=frozenset({"admin", "analyst"}),
     ).audit_id
     with sqlite3.connect(api_module.usage_budget.path) as connection:
-        calls, tokens = connection.execute(
-            "SELECT calls, tokens FROM daily_usage WHERE principal_id = ?",
+        calls, tokens, reserved = connection.execute(
+            "SELECT calls, tokens, reserved_tokens FROM daily_usage "
+            "WHERE principal_id = ?",
             (principal_id,),
         ).fetchone()
-    assert (calls, tokens) == (1, 2)
+    assert (calls, tokens, reserved) == (1, 2, 0)
+
+
+def test_worst_case_reservation_blocks_before_network_when_token_budget_is_short(
+    api, api_module, monkeypatch, make_llm
+) -> None:
+    """D4 : le pire cas est réservé avant le réseau, pas seulement après."""
+    api_module.usage_budget.daily_call_limit = 10
+    api_module.usage_budget.daily_token_limit = 1
+    api_module.usage_budget.worst_case_tokens = 2
+    fake = make_llm(payload={"clarification_required": True})
+    monkeypatch.setattr(
+        "agent.core.llm.OpenAICompatibleLLM.from_env", classmethod(lambda cls: fake)
+    )
+
+    response = api.post(
+        "/api/ask",
+        json={"question": "compare le revenu du T1 2017 et du T1 2018"},
+    )
+
+    assert response.status_code == 429
+    assert fake.calls == []
+    assert not api_module.span_recorder.path.exists() or not any(
+        "llm.complete_json" in line
+        for line in api_module.span_recorder.path.read_text().splitlines()
+    )
+    principal_id = Principal(
+        user_id="local-dev",
+        tenant_id="local",
+        roles=frozenset({"admin", "analyst"}),
+    ).audit_id
+    snapshot = api_module.usage_budget.snapshot(principal_id)
+    assert snapshot["calls"] == 0
+    assert snapshot["tokens_total"] == 0
+    assert snapshot["tokens_reserved"] == 0
+    assert snapshot["remaining"] == {"calls": 10, "tokens": 1}
 
 
 def test_usage_separates_actual_estimated_and_charged_tokens(api, api_module) -> None:
@@ -273,6 +314,7 @@ def test_usage_separates_actual_estimated_and_charged_tokens(api, api_module) ->
     stats = api.get("/api/stats").json()
     assert stats["llm_usage"]["tokens_reported"] == 150
     assert stats["llm_usage"]["tokens_estimated"] == 2
+    assert stats["llm_usage"]["tokens_reserved"] == 0
     assert stats["llm_usage"]["remaining"]["tokens"] == payload["remaining"]["tokens"]
 
 

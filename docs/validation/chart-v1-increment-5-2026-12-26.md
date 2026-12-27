@@ -106,9 +106,10 @@ de brotli dans cet environnement.
 
 ## 5. Limites et non-garanties
 
-- Validation navigateur (clair/sombre, étroit, clavier réel) non rejouée dans
-  cette session ; le rendu est couvert par les tests jsdom/Recharts et le build
-  de production.
+- Validation navigateur rejouée le 2026-12-27 (voir § 6) sur données Olist
+  complètes, clair/sombre et fenêtre 432 px ; pas d'audit lecteur d'écran ni de
+  conformité WCAG complète, pas de test clavier manuel rejoué dans cet
+  addendum.
 - Aucun test `-m db` ni `-m llm` exécuté localement ; aucune mesure de stabilité
   fournisseur ni clôture de D4 dans cet incrément.
 - Le sélecteur de vue de `/drivers` expose les trois objectifs, mais les
@@ -117,3 +118,56 @@ de brotli dans cet environnement.
   incrément).
 - Les incréments 6 à 9 (histogramme, nuage/heatmap, boîte à moustaches,
   export) restent non implémentés.
+
+## 6. Addendum — validation navigateur du 2026-12-27
+
+**Dispositif** : application Next.js de production (`next build` + `next start`)
+servie sur `127.0.0.1:3015`, API FastAPI sur `127.0.0.1:8012` connectée à
+PostgreSQL avec le jeu Olist complet ingéré (`1 550 922` lignes staging ;
+`olist.order_items` : `112 650` lignes). Navigateur Chromium headless
+(Playwright 1.56), viewports `1440 × 980` et `432 × 900`, thèmes clair et sombre.
+Périodes testées : `2017-01-01 → 2017-03-31` contre
+`2018-01-01 → 2018-03-31`, axe « Catégorie produit », `top = 5`.
+
+**Vérifications DOM et visuelles** (aucune erreur console ni `pageerror`) :
+
+- **Comparaison par segment (`grouped_bar`)** : titre « Revenu par segment et par
+  période », légende « Référence » / « Comparée », 6 catégories (5 segments +
+  seau « catégorie inconnue »), 12 rectangles SVG, 6 lignes dans le tableau
+  alternatif, résumé accessible mentionnant `2 séries` et `seau inconnu`.
+- **Composition (`stacked_bar`)** : titre « Composition du revenu par segment »,
+  6 séries (5 segments dont « catégorie inconnue » + « autres (66 segments) »),
+  2 périodes, 12 rectangles SVG empilés, 2 lignes dans le tableau alternatif.
+- **Thèmes** : `data-theme="light"` et `data-theme="dark"` appliqués avant
+  chargement ; captures aux deux thèmes pour les deux types.
+- **Fenêtre étroite 432 px** : aucun débordement horizontal du document ni de
+  `main`, SVG Recharts contenu dans le viewport (`right <= 432`), aucune
+  superposition mesurée des libellés de ticks.
+
+**Deux défauts révélés par la validation, corrigés :**
+
+1. **Composition avec le `top` par défaut à 12** : le contrat `stacked_bar`
+   borne le multi-séries à 8 séries (un segment = une série, seau « autres »
+   compris). À 12 segments + `autres` = 13 séries, le backend refusait
+   explicitement le graphique et la page n'affichait que le tableau, sans
+   expliquer que la vue Composition exigeait moins de segments. Correctif UI
+   (`web/src/app/drivers/page.tsx`) : en vue Composition, le `top` est borné à
+   `7` et les choix proposés sont `5` et `7` ; `7` est aussi proposé aux autres
+   vues. Vérifié au navigateur : passage `12 → 7` à la sélection de
+   « Composition », options `[5, 7]`.
+2. **Libellés de l'axe des abscisses sur 432 px** : en barres groupées avec 6
+   catégories, les libellés tronqués se chevauchaient. Correctif
+   (`multi-series-bar-chart-recharts.tsx`) : `interval="preserveStartEnd"` et
+   `minTickGap={20}` comme sur la courbe `line` ; tous les libellés restent
+   disponibles dans l'infobulle et le tableau alternatif. Vérifié après
+   reconstruction : seules les extrêmes sont affichées sur 432 px, sans
+   chevauchement, et les 6 ticks restent lisibles sur 1440 px.
+
+**Captures** (`docs/validation/screenshots/chart-v1-increment-5/`) :
+`grouped-01-desktop-light.png`, `grouped-02-desktop-dark.png`,
+`grouped-03-mobile-light.png`, `grouped-04-mobile-dark.png`,
+`stacked-01-desktop-light.png`, `stacked-02-desktop-dark.png`,
+`stacked-03-mobile-light.png`, `stacked-04-mobile-dark.png`.
+
+**Contrôles après correctifs** : backend `532 passed, 42 skipped, 2 xfailed` ;
+frontend `51 tests passés`, `npm run lint` et `npm run build` OK.

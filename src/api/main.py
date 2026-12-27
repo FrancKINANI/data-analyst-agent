@@ -1087,6 +1087,7 @@ def stats(principal: Principal = Depends(get_principal)) -> dict[str, Any]:
             "remaining": usage["remaining"],
             "tokens_reported": usage["tokens_reported"],
             "tokens_estimated": usage["tokens_estimated"],
+            "tokens_reserved": usage["tokens_reserved"],
         },
     }
 

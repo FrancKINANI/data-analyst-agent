@@ -2,8 +2,9 @@
 
 Le contrat interne est `chart/v1` ; les producteurs construisent ce contrat à
 partir de résultats déjà calculés, le validateur le vérifie récursivement, puis
-l'adaptateur produit le contrat public (`bar` ou `line`). Le modèle ne fournit
-jamais de valeurs ni de spécification non validée.
+l'adaptateur produit le contrat public (`bar`, `line`, `grouped_bar` ou
+`stacked_bar`). Le modèle ne fournit jamais de valeurs ni de spécification non
+validée.
 
 Catalogue activé : `bar`, `line`, `grouped_bar` et `stacked_bar`, tous produits,
 validés, adaptés et rendus publiquement (incrément 5 pour les barres groupées
@@ -638,13 +639,15 @@ def validate_chart_v1(spec: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def to_public_chart(spec: Mapping[str, Any]) -> dict[str, Any]:
-    """Adaptateur rétrocompatible `chart/v1` -> contrat public `bar` ou `line`.
+    """Adaptateur rétrocompatible `chart/v1` -> contrat public.
 
-    Refuse explicitement les types non représentables, les spécifications
-    multi-séries (le rendu public actuel ne dessine que la première série) et
-    les valeurs manquantes (le contrat public n'a pas de représentation). Pour
-    `line`, l'ordre chronologique est déjà garanti par le validateur et les
-    points conservent les libellés de `data.x` dans cet ordre.
+    `bar`, `line`, `grouped_bar` et `stacked_bar` sont représentables. Refuse
+    explicitement les types non représentables, les spécifications multi-séries
+    pour `bar`/`line` (jamais de rendu silencieux de la première série), les
+    séries hors 2..8 pour `grouped_bar`/`stacked_bar` et les valeurs manquantes
+    (le contrat public n'a pas de représentation). Pour `line`, l'ordre
+    chronologique est déjà garanti par le validateur et les points conservent
+    les libellés de `data.x` dans cet ordre.
     """
     validated = validate_chart_v1(spec)
     chart_type = validated["type"]
@@ -661,8 +664,8 @@ def to_public_chart(spec: Mapping[str, Any]) -> dict[str, Any]:
             )
     elif len(series) != 1:
         raise ChartSpecError(
-            "Le contrat public actuel ne rend qu'une série : spécification "
-            "multi-séries refusée explicitement."
+            f"Le contrat public ne rend qu'une série pour {chart_type!r} : "
+            "spécification multi-séries refusée explicitement."
         )
 
     public_series: list[dict[str, Any]] = []

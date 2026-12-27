@@ -160,10 +160,17 @@ Cette distinction doit apparaître dans `trust-boundaries.md` et guider l'implé
 - `BUDGET_DAILY_CALLS` (défaut 100) et `BUDGET_DAILY_TOKENS` (défaut 250 000)
   appliquent des plafonds UTC par principal, persistés dans SQLite (`BUDGET_DB`).
   Chaque tentative fournisseur réelle est réservée avant le réseau : un appel
-  logique qui bascule sur le modèle de repli consomme deux appels. Les jetons
-  sont débités après chaque tentative. Ces valeurs par défaut ne doivent pas
-  être augmentées sans décision explicite : le durcissement de la comptabilité
-  (réel / estimé / débité) ne les modifie pas, et un dépassement reste un `429`.
+  logique qui bascule sur le modèle de repli consomme deux appels. Le plafond de
+  **tokens est préventif** : la même transaction atomique réserve l'appel et son
+  pire cas `BUDGET_WORST_CASE_TOKENS`, puis la réservation est régularisée avec
+  l'usage réel ou estimé après la tentative. Plusieurs requêtes concurrentes du
+  même principal ne peuvent donc pas démarrer si leur pire cas cumulé dépasse
+  le budget restant. Seul un usage rapporté supérieur au pire cas réservé peut
+  encore dépasser le plafond ; il est débité puis signalé (`429`). Le restant
+  exposé tient compte du débité et des réservations en cours
+  (`tokens_reserved`). Ces valeurs par défaut ne doivent pas être augmentées
+  sans décision explicite : le durcissement de la comptabilité (réel / estimé /
+  débité) ne les modifie pas, et un dépassement reste un `429`.
 - Chaque tentative est comptabilisée séparément :
   - si elle renvoie un usage exploitable (même si le contenu JSON est ensuite
     invalide), cet usage est débité comme rapporté ;
@@ -197,8 +204,10 @@ Cette distinction doit apparaître dans `trust-boundaries.md` et guider l'implé
   coût USD réel est ignoré sur l’endpoint NVIDIA gratuit (aucune facturation
   par jeton), donc `cost_usd` reste `null` sans tarif configuré.
 - La concurrence locale des réservations SQLite est couverte par
-  `tests/test_provider_errors.py` (plafond respecté sous 40 réservations
-  concurrentes ; quotas et jetons isolés entre quatre principaux).
+  `tests/test_provider_errors.py` (plafond d'appels respecté sous 40
+  réservations concurrentes, plafond de tokens respecté sous 30 réservations
+  concurrentes du même principal, régularisation libérant le pire cas, quotas et
+  jetons isolés entre quatre principaux).
 - Les questions sont limitées à 4 000 caractères ; les limites de pagination
   sont bornées par le serveur.
 

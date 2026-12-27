@@ -28,6 +28,13 @@ class DailyUsageBudget:
 
     `calls` compte les requêtes fournisseur réellement tentées, repli compris :
     un appel logique qui bascule sur le modèle de repli consomme deux appels.
+
+    Le plafond de tokens est préventif : chaque tentative réserve atomiquement
+    son pire cas (`worst_case_tokens`) avant le réseau, puis `record_tokens`
+    régularise la réservation avec l'usage réel ou estimé. Une requête
+    concurrente ne peut donc pas démarrer si le pire cas ne tient pas dans le
+    budget restant ; seul un usage rapporté supérieur au pire cas peut encore
+    dépasser le plafond, et il est alors débité puis signalé.
     """
 
     def __init__(
@@ -70,6 +77,7 @@ class DailyUsageBudget:
                     calls INTEGER NOT NULL DEFAULT 0,
                     tokens INTEGER NOT NULL DEFAULT 0,
                     estimated_tokens INTEGER NOT NULL DEFAULT 0,
+                    reserved_tokens INTEGER NOT NULL DEFAULT 0,
                     PRIMARY KEY (principal_id, usage_date)
                 )
                 """
@@ -85,22 +93,43 @@ class DailyUsageBudget:
                     "ALTER TABLE daily_usage "
                     "ADD COLUMN estimated_tokens INTEGER NOT NULL DEFAULT 0"
                 )
+            if "reserved_tokens" not in columns:
+                # Base existante : aucune réservation en cours au moment de la
+                # migration, le compteur préventif démarre à zéro.
+                connection.execute(
+                    "ALTER TABLE daily_usage "
+                    "ADD COLUMN reserved_tokens INTEGER NOT NULL DEFAULT 0"
+                )
 
     def reserve_call(self, principal_id: str) -> None:
-        """Réserve un appel avant chaque tentative réseau, repli compris."""
+        """Réserve atomiquement un appel et son pire cas de tokens avant le réseau.
+
+        Le compteur d'appels et la réservation de tokens sont incrémentés dans la
+        même transaction `BEGIN IMMEDIATE` : plusieurs requêtes concurrentes du
+        même principal ne peuvent pas toutes franchir un plafond de tokens qui
+        semble encore disponible. La réservation est libérée et remplacée par
+        l'usage réel dans `record_tokens`.
+        """
         with self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
-            calls, tokens, _ = self._usage(connection, principal_id)
+            calls, tokens, _, reserved = self._usage(connection, principal_id)
             if calls >= self.daily_call_limit:
                 raise BudgetExceeded("Daily LLM call budget exceeded.")
-            if tokens >= self.daily_token_limit:
+            committed = tokens + reserved
+            if committed >= self.daily_token_limit:
                 raise BudgetExceeded("Daily LLM token budget exceeded.")
+            if committed + self.worst_case_tokens > self.daily_token_limit:
+                raise BudgetExceeded(
+                    "Daily LLM token budget exceeded: worst-case reservation "
+                    "exceeds remaining budget."
+                )
             connection.execute(
                 """
-                UPDATE daily_usage SET calls = calls + 1
+                UPDATE daily_usage
+                SET calls = calls + 1, reserved_tokens = reserved_tokens + ?
                 WHERE principal_id = ? AND usage_date = ?
                 """,
-                (principal_id, self._today()),
+                (self.worst_case_tokens, principal_id, self._today()),
             )
 
     def record_tokens(
@@ -111,27 +140,30 @@ class DailyUsageBudget:
         *,
         usage_estimated: bool,
     ) -> None:
-        """Débite l'usage réel ou le pire-cas de chaque tentative LLM."""
+        """Régularise la réservation avec l'usage réel ou le pire-cas de la tentative."""
         token_count = prompt_tokens + completion_tokens
         exceeded = False
         with self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
-            self._usage(connection, principal_id)
+            _, _, _, reserved = self._usage(connection, principal_id)
+            released = min(reserved, self.worst_case_tokens)
             connection.execute(
                 """
                 UPDATE daily_usage
-                SET tokens = tokens + ?, estimated_tokens = estimated_tokens + ?
+                SET tokens = tokens + ?, estimated_tokens = estimated_tokens + ?,
+                    reserved_tokens = reserved_tokens - ?
                 WHERE principal_id = ? AND usage_date = ?
                 """,
                 (
                     token_count,
                     token_count if usage_estimated else 0,
+                    released,
                     principal_id,
                     self._today(),
                 ),
             )
-            _, total_tokens, _ = self._usage(connection, principal_id)
-            exceeded = total_tokens > self.daily_token_limit
+            _, total_tokens, _, outstanding = self._usage(connection, principal_id)
+            exceeded = total_tokens + outstanding > self.daily_token_limit
         if exceeded:
             estimate = " estimated" if usage_estimated else ""
             raise BudgetExceeded(
@@ -139,10 +171,11 @@ class DailyUsageBudget:
             )
 
     def snapshot(self, principal_id: str) -> dict[str, object]:
-        """Usage du jour, en distinguant tokens rapportés et tokens estimés."""
+        """Usage du jour : consommé, estimé et réservations en cours."""
         with self._connect() as connection:
-            calls, tokens, estimated = self._usage(connection, principal_id)
+            calls, tokens, estimated, reserved = self._usage(connection, principal_id)
         reported = max(tokens - estimated, 0)
+        committed = tokens + reserved
         return {
             "date": self._today(),
             "principal_id": principal_id,
@@ -150,13 +183,14 @@ class DailyUsageBudget:
             "tokens_total": tokens,
             "tokens_estimated": estimated,
             "tokens_reported": reported,
+            "tokens_reserved": reserved,
             "limits": {
                 "calls": self.daily_call_limit,
                 "tokens": self.daily_token_limit,
             },
             "remaining": {
                 "calls": max(self.daily_call_limit - calls, 0),
-                "tokens": max(self.daily_token_limit - tokens, 0),
+                "tokens": max(self.daily_token_limit - committed, 0),
             },
             # D4 : ne jamais présenter un pire cas de sécurité comme une
             # consommation mesurée. Le budget est débité du total, dont une
@@ -173,21 +207,27 @@ class DailyUsageBudget:
                     "pire cas réservé quand le fournisseur ne renvoie pas "
                     "d'usage : ce n'est pas une consommation mesurée"
                 ),
+                "reserved_tokens": reserved,
+                "reserved_source": (
+                    "pire cas des tentatives en cours, réservé avant le réseau "
+                    "puis régularisé avec l'usage réel"
+                ),
                 "charged_tokens": tokens,
                 "charged_note": (
                     "tokens débités du budget ; ils incluent les estimations, "
                     "donc charged_tokens n'est pas la consommation réelle"
                 ),
                 "remaining_note": (
-                    "restant calculé sur le total débité : il peut sous-estimer "
-                    "le disponible réel après une estimation"
+                    "restant calculé sur le total débité et les réservations en "
+                    "cours : il peut sous-estimer le disponible réel après une "
+                    "estimation"
                 ),
             },
         }
 
     def _usage(
         self, connection: sqlite3.Connection, principal_id: str
-    ) -> tuple[int, int, int]:
+    ) -> tuple[int, int, int, int]:
         today = self._today()
         connection.execute(
             """
@@ -198,14 +238,15 @@ class DailyUsageBudget:
         )
         row = connection.execute(
             """
-            SELECT calls, tokens, estimated_tokens FROM daily_usage
+            SELECT calls, tokens, estimated_tokens, reserved_tokens
+            FROM daily_usage
             WHERE principal_id = ? AND usage_date = ?
             """,
             (principal_id, today),
         ).fetchone()
         if row is None:
             raise RuntimeError("Unable to read daily LLM usage.")
-        return int(row[0]), int(row[1]), int(row[2])
+        return int(row[0]), int(row[1]), int(row[2]), int(row[3])
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
