@@ -54,6 +54,9 @@ Règles :
 - Si la nouvelle question nomme un autre axe (« et par État ? »), réécris une
   question de décomposition complète avec ce **nouvel axe** et les périodes du
   tour précédent.
+- Conserve aussi l'intention de vue demandée (« composition », « répartition »,
+  « part de chaque segment » ou « comparaison par segment ») dans la question
+  réécrite : elle guide le graphique sans changer le calcul.
 - Si la nouvelle question est déjà autoportante, recopie-la telle quelle.
 - Si le contexte ne permet pas de la rendre autoportante, mets
   `standalone_question` à null : une clarification sera demandée.

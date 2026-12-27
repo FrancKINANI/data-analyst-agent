@@ -10,7 +10,8 @@ refus explicite du multi-séries), **incrément 4 livré le 2026-12-25** (type
 indicative des recommandations, renderer Recharts `line` chargé en différé) et
 **incrément 5 livré le 2026-12-26** : types `grouped_bar` et `stacked_bar` de
 bout en bout depuis le résultat déjà calculé de `revenue_drivers`, sélection
-par objectifs explicites, renderer Recharts multi-séries chargé en différé.
+par objectifs explicites puis déduits de la question en langage naturel dans
+`/api/ask` (2026-12-27), renderer Recharts multi-séries chargé en différé.
 Le contrat public expose `bar`, `line` (mono-série) et `grouped_bar` /
 `stacked_bar` (multi-séries, 2 à 8 séries) ; les autres types restent non
 implémentés.

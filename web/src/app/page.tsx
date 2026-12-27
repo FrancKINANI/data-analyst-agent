@@ -29,6 +29,16 @@ const EXAMPLES = [
       "quelles catégories expliquent la variation du revenu entre le T1 2017 et le T1 2018 ?",
   },
   {
+    label: "Voir la composition",
+    question:
+      "quelle est la répartition du revenu par catégorie entre le T1 2017 et le T1 2018 ?",
+  },
+  {
+    label: "Comparer par segment",
+    question:
+      "compare le revenu de chaque catégorie entre le T1 2017 et le T1 2018",
+  },
+  {
     label: "Comprendre les données",
     question: "décris les données dont tu disposes et ce qu'on peut en faire",
   },

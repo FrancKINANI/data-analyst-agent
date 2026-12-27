@@ -299,3 +299,58 @@ def test_workflow_reconciles_and_states_no_causality(monkeypatch) -> None:
     assert "aucune causalité" in result.answer
     assert "Réconciliation" in result.answer
     assert result.to_dict()["dimension_version"] == 1
+
+
+@pytest.mark.parametrize(
+    ("data", "expected_top"),
+    [
+        ({"visualization_objective": "composition"}, 7),
+        ({"visualization_objective": "composition", "top": 12}, 7),
+        ({"visualization_objective": "composition", "top": 5}, 5),
+        ({"visualization_objective": "segment_comparison", "top": 12}, 12),
+        ({}, 12),
+    ],
+)
+def test_workflow_bounds_top_for_composition(
+    monkeypatch, data: dict, expected_top: int
+) -> None:
+    from types import SimpleNamespace
+
+    from agent.core.orchestration.state import RunState
+    from agent.packs.olist.workflows.revenue_drivers import RevenueDriversStep
+
+    seen: list[int] = []
+
+    def fake_compare(*args, **kwargs):
+        seen.append(kwargs["top"])
+        decomposition = SimpleNamespace(
+            dimension="category",
+            dimension_version=1,
+            reconciled=True,
+            segments=[object()],
+        )
+        return SimpleNamespace(
+            decomposition=decomposition,
+            answer="décomposition factice",
+            to_dict=lambda: {"dimension": "category"},
+        )
+
+    monkeypatch.setattr(workflow, "compare_revenue_drivers", fake_compare)
+    state = RunState(
+        question="composition par catégorie",
+        data={
+            "periods": {
+                "base": ["2017-01-01", "2017-03-31"],
+                "current": ["2018-01-01", "2018-03-31"],
+                "status_filter": None,
+            },
+            "dimension": "category",
+            **data,
+        },
+    )
+
+    outcome = RevenueDriversStep().run(state)
+
+    assert outcome.message is None
+    assert state.data["answer"] == "décomposition factice"
+    assert seen == [expected_top]

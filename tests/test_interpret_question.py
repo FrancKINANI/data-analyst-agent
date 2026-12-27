@@ -361,6 +361,80 @@ def test_step_routes_drivers_to_their_own_step(make_llm) -> None:
     assert outcome.state.data["periods"]["dimension"] == "customer_state"
 
 
+def test_prompt_documents_driver_chart_objectives() -> None:
+    prompt = build_system_prompt()
+
+    assert '"objective": null' in prompt
+    for objective in ("decomposition", "composition", "segment_comparison"):
+        assert objective in prompt
+    assert "barres empilées" in prompt
+    assert "barres groupées" in prompt
+
+
+@pytest.mark.parametrize(
+    "objective", ["decomposition", "composition", "segment_comparison"]
+)
+def test_drivers_objective_is_validated_and_kept(objective: str) -> None:
+    result = parse_interpretation(
+        payload(capability="revenue_drivers", objective=objective)
+    )
+
+    assert isinstance(result, PeriodsRequest)
+    assert result.objective == objective
+
+
+def test_unknown_driver_objective_is_refused() -> None:
+    with pytest.raises(ToolInputError, match="Objectif de graphique inconnu"):
+        parse_interpretation(
+            payload(capability="revenue_drivers", objective="pie_chart")
+        )
+
+
+def test_comparison_selection_never_carries_a_driver_objective() -> None:
+    result = parse_interpretation(payload(objective="composition"))
+
+    assert isinstance(result, PeriodsRequest)
+    assert result.objective is None
+
+
+def test_step_writes_the_inferred_driver_objective(make_llm) -> None:
+    llm = make_llm(
+        payload=payload(
+            capability="revenue_drivers",
+            dimension="category",
+            objective="segment_comparison",
+        )
+    )
+    state = RunState(
+        question="compare le revenu de chaque catégorie entre le T1 2017 et le T1 2018"
+    )
+
+    outcome = QuestionInterpreterStep(llm=llm).run(state)
+
+    assert outcome.outcome is Outcome.CONTINUE
+    assert state.data["visualization_objective"] == "segment_comparison"
+    assert state.data["interpretation"]["objective"] == "segment_comparison"
+
+
+def test_step_keeps_an_explicit_client_objective(make_llm) -> None:
+    llm = make_llm(
+        payload=payload(
+            capability="revenue_drivers",
+            dimension="category",
+            objective="segment_comparison",
+        )
+    )
+    state = RunState(
+        question="compare le revenu de chaque catégorie entre le T1 2017 et le T1 2018",
+        data={"visualization_objective": "composition"},
+    )
+
+    QuestionInterpreterStep(llm=llm).run(state)
+
+    assert state.data["visualization_objective"] == "composition"
+    assert state.data["interpretation"]["objective"] == "composition"
+
+
 # ---------------------------------------------------------------------------
 # Évolution mensuelle (incrément 4)
 # ---------------------------------------------------------------------------

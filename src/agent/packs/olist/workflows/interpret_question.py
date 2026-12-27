@@ -53,6 +53,7 @@ Réponds UNIQUEMENT avec un objet JSON de cette forme :
   "status_filter": null,
   "dimension": null,
   "top": null,
+  "objective": null,
   "reasoning": "une phrase courte"
 }}
 
@@ -70,6 +71,15 @@ Règles :
   liste ci-dessus (jamais un libellé) ; omets-la seulement si la question ne
   précise aucun axe, auquel cas `category` s'applique. `top` peut fixer le
   nombre de segments détaillés (entier de 1 à 50), sinon null.
+- Pour `revenue_drivers`, `objective` précise la vue attendue :
+  `decomposition` (où la variation apparaît, défaut), `composition`
+  (« répartition », « composition », « part de chaque segment », barres empilées)
+  ou `segment_comparison` (« comparaison par segment », montants de
+  chaque segment côte à côte entre les deux périodes, barres groupées).
+  Choisis-le d'après la formulation de la question ; sinon null. Pour une
+  `composition`, `top` doit rester au plus à 7 (ou null) : chaque segment est
+  une série et le total est plafonné à 8 séries avec « autres ».
+- Pour les autres capacités, `objective` vaut null.
 - `order_count` : une seule période suffit ; renseigne `start_date` et
   `end_date` (incluses), et laisse les quatre autres dates à null. Réponds au
   nombre de commandes distinctes, pas au revenu.
@@ -125,6 +135,7 @@ class PeriodsRequest:
     capability: str = "revenue_comparison"
     dimension: str | None = None
     top: int | None = None
+    objective: str | None = None
 
     def to_periods(self) -> dict[str, Any]:
         periods: dict[str, Any] = {
@@ -428,7 +439,27 @@ def parse_interpretation(
         _validate_window(label, start, end)
 
     dimension: str | None = None
+    objective: str | None = None
     if capability.name == "revenue_drivers":
+        raw_objective = payload.get("objective")
+        if raw_objective is not None and str(raw_objective).strip() != "":
+            if not isinstance(raw_objective, str):
+                raise ToolInputError(
+                    "objective doit être une chaîne ou null."
+                )
+            normalized_objective = raw_objective.strip()
+            if normalized_objective not in {
+                "decomposition",
+                "composition",
+                "segment_comparison",
+            }:
+                raise ToolInputError(
+                    f"Objectif de graphique inconnu : {raw_objective!r}. "
+                    "Valeurs possibles : decomposition, composition, "
+                    "segment_comparison."
+                )
+            objective = normalized_objective
+
         raw_dimension = payload.get("dimension")
         if raw_dimension is None or str(raw_dimension).strip() == "":
             raw_dimension = "category"
@@ -466,6 +497,7 @@ def parse_interpretation(
         capability=capability.name,
         dimension=dimension,
         top=top,
+        objective=objective,
     )
 
 
@@ -648,6 +680,14 @@ class QuestionInterpreterStep:
             if result.top is not None:
                 state.data["top"] = result.top
                 state.data["interpretation"]["top"] = result.top
+            # L'objectif explicite du client reste prioritaire ; sinon la vue
+            # choisie dans la formulation de la question est retenue.
+            effective_objective = (
+                state.data.get("visualization_objective") or result.objective
+            )
+            if effective_objective is not None:
+                state.data["visualization_objective"] = effective_objective
+                state.data["interpretation"]["objective"] = effective_objective
             state.data["next"] = "revenue_drivers"
         else:
             state.data["next"] = self._next_step

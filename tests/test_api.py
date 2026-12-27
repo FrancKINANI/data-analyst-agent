@@ -346,6 +346,74 @@ def test_ask_can_select_revenue_drivers(
     assert payload["result"]["valeurs_annexes"]["segments"]
 
 
+def test_ask_infers_composition_objective_and_bounds_top(
+    api, monkeypatch, make_llm
+) -> None:
+    """Une question de répartition produit un empilé, avec un top compatible."""
+    from types import SimpleNamespace
+
+    seen: list[int] = []
+    decomposition = _decomposition_payload(
+        segments=[
+            {"label": "A", "base": 100.0, "current": 150.0, "change": 50.0, "unknown": False},
+            {"label": "catégorie inconnue", "base": 10.0, "current": 15.0, "change": 5.0, "unknown": True},
+            {"label": "B", "base": 20.0, "current": 18.0, "change": -2.0, "unknown": False},
+        ],
+        others={"label": "autres", "base": 50.0, "current": 62.0, "change": 12.0},
+    )
+
+    def fake_compare(*args, **kwargs):
+        seen.append(kwargs["top"])
+        return SimpleNamespace(
+            decomposition=SimpleNamespace(
+                dimension="category",
+                dimension_version=1,
+                reconciled=True,
+                segments=decomposition["segments"],
+            ),
+            answer="décomposition factice",
+            to_dict=lambda: decomposition,
+        )
+
+    fake = make_llm(
+        payload={
+            "capability": "revenue_drivers",
+            "dimension": "category",
+            "objective": "composition",
+            "clarification_required": False,
+            "base_start": "2017-01-01",
+            "base_end": "2017-03-31",
+            "current_start": "2018-01-01",
+            "current_end": "2018-03-31",
+            "reasoning": "composition du revenu par catégorie",
+        }
+    )
+    monkeypatch.setattr(
+        "agent.core.llm.OpenAICompatibleLLM.from_env", classmethod(lambda cls: fake)
+    )
+    monkeypatch.setattr(
+        "agent.packs.olist.workflows.revenue_drivers.compare_revenue_drivers",
+        fake_compare,
+    )
+
+    response = api.post(
+        "/api/ask",
+        json={
+            "question": (
+                "quelle est la répartition du revenu par catégorie "
+                "entre le T1 2017 et le T1 2018 ?"
+            )
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert seen == [7]
+    assert payload["visualization"]["type"] == "stacked_bar"
+    assert payload["charts"] == [payload["visualization"]]
+    assert payload["interpretation"]["objective"] == "composition"
+
+
 @pytest.mark.db
 def test_ask_can_select_schema_introspection(api, monkeypatch, make_llm, olist_dsn) -> None:
     monkeypatch.setenv("DATABASE_URL", olist_dsn)

@@ -267,7 +267,8 @@ class AskRequest(BaseModel):
         default=None,
         description=(
             "Intention de graphique explicite pour une décomposition "
-            "(`composition` ou `segment_comparison`) ; absente = défaut."
+            "(`composition` ou `segment_comparison`) ; absente = objectif "
+            "déduit de la question par l'interpréteur (défaut `decomposition`)."
         ),
     )
 

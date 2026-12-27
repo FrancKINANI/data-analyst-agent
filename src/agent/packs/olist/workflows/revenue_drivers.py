@@ -21,6 +21,7 @@ from agent.core.orchestration.state import RunState
 from agent.core.orchestration.step import Outcome, StepOutcome
 from agent.core.semantic import get_dimension, get_measure
 from agent.core.types import ToolInputError
+from agent.core.visualizations import MAX_SERIES
 from agent.packs.olist import schema
 from agent.packs.olist.analysis.revenue_drivers import Decomposition, build_decomposition
 from agent.packs.olist.analysis.period_comparison import (
@@ -330,6 +331,10 @@ class RevenueDriversStep:
 
         dimension = str(state.data.get("dimension") or "category")
         top = state.data.get("top", 12)
+        # Une composition consacre une série à chaque segment (seau « autres »
+        # compris) : borner le top évite de dépasser le plafond de séries.
+        if state.data.get("visualization_objective") == "composition":
+            top = min(top, MAX_SERIES - 1)
         try:
             result = compare_revenue_drivers(
                 periods["base"][0],

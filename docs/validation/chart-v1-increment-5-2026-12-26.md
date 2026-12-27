@@ -112,10 +112,9 @@ de brotli dans cet environnement.
   addendum.
 - Aucun test `-m db` ni `-m llm` exécuté localement ; aucune mesure de stabilité
   fournisseur ni clôture de D4 dans cet incrément.
-- Le sélecteur de vue de `/drivers` expose les trois objectifs, mais les
-  prompts ne choisissent pas encore d'eux-mêmes `composition` ou
-  `segment_comparison` dans `/api/ask` (aucune modification de prompt dans cet
-  incrément).
+- Le sélecteur de vue de `/drivers` expose les trois objectifs ; depuis
+  l'addendum du 2026-12-27 (§ 7), l'interpréteur les déduit aussi de la
+  formulation dans `/api/ask`.
 - Les incréments 6 à 9 (histogramme, nuage/heatmap, boîte à moustaches,
   export) restent non implémentés.
 
@@ -171,3 +170,39 @@ Périodes testées : `2017-01-01 → 2017-03-31` contre
 
 **Contrôles après correctifs** : backend `532 passed, 42 skipped, 2 xfailed` ;
 frontend `51 tests passés`, `npm run lint` et `npm run build` OK.
+
+## 7. Addendum — objectif de graphique depuis le chat (2026-12-27)
+
+Sabi peut désormais produire `grouped_bar` et `stacked_bar` directement depuis
+une question libre dans `/api/ask`, sans champ `objective` fourni par le client.
+
+- **Interprétation** (`interpret_question.py`) : le schéma de réponse inclut
+  `objective` (`decomposition`, `composition` ou `segment_comparison`) ; le
+  prompt demande de le choisir d'après la formulation pour `revenue_drivers`
+  (« répartition », « composition », « part de chaque segment » →
+  `composition` ; « comparaison par segment » → `segment_comparison`). Une
+  valeur inconnue est refusée avec la boucle de correction guidée ; les autres
+  capacités gardent `objective: null`. L'objectif effectif est inscrit dans
+  `state.data["visualization_objective"]` et dans `interpretation`.
+- **Priorité** : un `objective` explicite du client reste prioritaire sur celui
+  déduit de la question.
+- **Plafond des séries** : en composition, `RevenueDriversStep` borne `top` à
+  `MAX_SERIES - 1` (7) pour réserver la série « autres » et respecter la limite
+  de 8 séries, que `top` soit absent (défaut 12) ou plus grand.
+- **Suivi conversationnel** : la réécriture des questions de suivi conserve
+  l'intention de vue demandée (« composition », « répartition », « comparaison
+  par segment »).
+
+**Contrôles** : `pytest -q -m "not db and not llm"` → `546 passed, 42 deselected,
+2 xfailed` ; tests ciblés `test_interpret_question.py`, `test_revenue_drivers.py`,
+`test_resolve_followup.py`, `test_api.py` → `126 passed, 9 skipped` ;
+`git diff --check` propre.
+
+**Test réel du 2026-12-27** : un appel par objectif au modèle principal
+`super-vl-120b-a12b` (repli désactivé) classe correctement les trois objectifs
+(`decomposition`, `composition`, `segment_comparison`) ; la question
+`decomposition` a dépassé le délai par défaut de 30 s au premier passage puis
+réussi en 14,4 s avec `LLM_TIMEOUT_S=60`. Ce n'est pas une mesure de stabilité.
+La validation navigateur du chat (exemples + `stacked_bar`/`grouped_bar` avec
+un fournisseur factice déterministe) est dans
+[`chat-objectives-2026-12-27.md`](chat-objectives-2026-12-27.md).

@@ -31,7 +31,20 @@ function interpretation(system, user) {
       reasoning: "question sur l'assistant",
     };
   }
-  if (/break down.*by category|décompose|by category/.test(question)) {
+  if (
+    /répartition|repartition|composition/.test(question) ||
+    /comparaison par segment|compare.*chaque catégorie|comparer.*chaque catégorie/.test(
+      question,
+    ) ||
+    /break down.*by category|décompose|by category/.test(question)
+  ) {
+    const objective = /répartition|repartition|composition/.test(question)
+      ? "composition"
+      : /comparaison par segment|compare.*chaque catégorie|comparer.*chaque catégorie/.test(
+            question,
+          )
+        ? "segment_comparison"
+        : "decomposition";
     return {
       capability: "revenue_drivers",
       clarification_required: false,
@@ -40,6 +53,7 @@ function interpretation(system, user) {
       current_start: "2018-01-01",
       current_end: "2018-03-31",
       dimension: "category",
+      objective,
       status_filter: null,
       reasoning: "décomposition trimestrielle",
     };
